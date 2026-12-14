@@ -15,7 +15,10 @@
   .total { min-width:56px; text-align:right; font-weight:700; font-size:20px; }
   .pos { color:var(--pos); } .neg { color:var(--neg); }
   input, select { font-size:18px; padding:10px; border-radius:8px; border:1px solid #374151; background:#111827; color:var(--fg); }
-  input.hand { width:90px; }
+  input.hand { width:84px; }
+  input.autofill { border-color:#fbbf24; }
+  input.autofill::placeholder { color:#fbbf24; opacity:1; }
+  input.err.autofill::placeholder { color:#f87171; }
   input.err { border-color:var(--neg); }
   button { font-size:16px; padding:10px 14px; border:0; border-radius:8px; background:var(--accent); color:#fff; }
   button.sec { background:#374151; }
@@ -84,10 +87,12 @@
   </div>
 
   <div class="card owner-only">
-    <div class="muted">Result per player for this hand, e.g. <b>-3</b> or <b>-3 + 6</b>. Blank = 0 (fold).<br>
-      <b>±</b> flips the sign. <b>=</b> fills in whatever makes the hand sum to 0.
-      <b>All-in</b> marks the player as all-in and, if the box is empty, fills in minus the all-in amount.</div>
+    <div class="muted">Result per player, e.g. <b>-3</b> or <b>-3 + 6</b>. <b>Fold</b> enters 0.<br>
+      When every player but one is entered, the last one is filled in automatically so the hand sums to 0.
+      Only one positive value is allowed, unless players split the same amount.<br>
+      <b>±</b> flips the sign. <b>All-in</b> marks the player as all-in and, if the box is empty, enters minus the all-in amount.</div>
     <div id="entries" style="margin-top:8px"></div>
+    <div id="entryCheck" class="check" style="margin:0 0 8px"></div>
     <div class="actions">
       <button id="addHand">Add hand</button>
       <button class="sec" id="undo">Undo last</button>
@@ -192,7 +197,13 @@ const COLORS = ['#60a5fa', '#34d399', '#fbbf24', '#f87171', '#a78bfa', '#f472b6'
 // ---- Live sync (optional). Paste your Firebase web config here to enable it; leave null to run fully offline.
 // Example: { apiKey: '...', authDomain: '...', databaseURL: 'https://YOUR-DB.firebasedatabase.app', projectId: '...', appId: '...' }
 // (These values identify your project; they are not secrets. Access is enforced by the database rules in firebase-rules.json.)
-const FIREBASE_CONFIG = null;
+const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyD9_A2dBiGV_FJduMcqtxKPZ41ipDNkLbY',
+  authDomain: 'poker-5b4a1.firebaseapp.com',
+  databaseURL: 'https://poker-5b4a1-default-rtdb.europe-west1.firebasedatabase.app',
+  projectId: 'poker-5b4a1',
+  appId: '1:729955627170:web:aa6b645f96eae8c07867fb',
+};
 const FB_VERSION = '10.12.2';
 const GID_RE = /^[a-z0-9]{20}$/;                 // must match the pattern in firebase-rules.json
 const liveMatch = location.hash.match(/^#v=([a-z0-9]{20})$/);
@@ -231,7 +242,7 @@ const pending = []; // all-in flags for the hand being entered
 const VALID = /^\s*[+-]?\s*\d+(\.\d+)?(\s*[+-]\s*\d+(\.\d+)?)*\s*$/;
 function parseExpr(s) {
   s = s.trim();
-  if (s === '') return 0;
+  if (s === '' || /^fold$/i.test(s)) return 0;
   if (!VALID.test(s)) return null;
   const tokens = s.match(/[+-]?\s*\d+(\.\d+)?/g);
   return tokens.reduce((a, t) => a + parseFloat(t.replace(/\s+/g, '')), 0);
@@ -244,20 +255,72 @@ const totals = () => state.players.map((_, i) => state.hands.reduce((a, h) => a 
 const el = (tag, props = {}, text) => { const e = document.createElement(tag); Object.assign(e, props); if (text !== undefined) e.textContent = text; return e; };
 
 // ======================= GAME PAGE =======================
+const r2 = n => Math.round(n * 100) / 100;
+// Rule check for a finished hand: totals must be 0, and only one positive value is allowed
+// (several players may win the SAME amount: that is a split).
+function handProblems(vals) {
+  const out = [];
+  const sum = r2(vals.reduce((a, v) => a + v, 0));
+  if (sum !== 0) out.push('Totals sum to ' + fmt(sum) + ', not 0.');
+  const pos = new Set(vals.filter(v => v > 0).map(r2));
+  if (pos.size > 1) out.push('Different positive results (' + [...pos].map(x => '+' + fmt(x)).join(', ') + '): only one winner, or an equal split, is allowed.');
+  return out;
+}
+
+// Reads the entry boxes. Blank = not entered yet. "fold" or 0 = entered as 0.
+// If exactly one player is left blank, that player gets the value that makes the hand sum to 0.
+function evalEntry() {
+  const inputs = [...document.querySelectorAll('#entries input')];
+  const vals = inputs.map(inp => inp.value.trim() === '' ? undefined : parseExpr(inp.value));
+  const empties = [], invalid = [];
+  vals.forEach((v, i) => { if (v === undefined) empties.push(i); else if (v === null) invalid.push(i); });
+  let auto = null;
+  if (!invalid.length && empties.length === 1) {
+    auto = { i: empties[0], v: r2(-vals.reduce((a, v) => a + (v || 0), 0)) || 0 };
+  }
+  const resolved = vals.map((v, i) => auto && i === auto.i ? auto.v : v);
+  const complete = !invalid.length && resolved.every(v => v !== undefined && v !== null);
+  const problems = complete ? handProblems(resolved) : [];
+  return { inputs, vals, empties, invalid, auto, resolved, complete, problems };
+}
+
+function updateEntryUi() {
+  const ev = evalEntry();
+  const winnerRule = ev.problems.some(m => m.startsWith('Different'));
+  ev.inputs.forEach((inp, i) => {
+    const isAuto = !!(ev.auto && ev.auto.i === i);
+    inp.classList.toggle('autofill', isAuto);
+    inp.placeholder = isAuto ? '→ ' + (ev.auto.v > 0 ? '+' : '') + fmt(ev.auto.v) : '—';
+    inp.classList.toggle('err', ev.invalid.includes(i) || (winnerRule && ev.resolved[i] > 0));
+  });
+  const chk = document.getElementById('entryCheck');
+  const name = i => state.players[i] || 'Player ' + (i + 1);
+  let msg = '', cls2 = 'check pos';
+  if (!ev.vals.some(v => v !== undefined)) msg = '';
+  else if (ev.invalid.length) { msg = '⚠ Invalid entry'; cls2 = 'check neg'; }
+  else if (ev.problems.length) { msg = '⚠ ' + ev.problems.join(' '); cls2 = 'check neg'; }
+  else if (ev.auto) msg = '✓ ' + name(ev.auto.i) + ' gets ' + (ev.auto.v > 0 ? '+' : '') + fmt(ev.auto.v) + ' (automatic), so the hand sums to 0.';
+  else if (ev.empties.length) { msg = 'Still to enter (or tap Fold): ' + ev.empties.map(name).join(', '); cls2 = 'check muted'; }
+  else msg = '✓ Hand is valid';
+  chk.textContent = msg;
+  chk.className = cls2;
+}
+
 // ---- editing an existing hand ----
 let editing = null, editFlags = [];
 function closeEdit() { editing = null; document.getElementById('editCard').classList.add('hidden'); }
 
 function updateEditCheck() {
   const chk = document.getElementById('editCheck');
-  let sum = 0;
+  const vals = [];
   for (const inp of document.querySelectorAll('#editRows input')) {
     const v = parseExpr(inp.value);
     if (v === null) { chk.textContent = '⚠ Invalid entry'; chk.className = 'check neg'; return; }
-    sum += v;
+    vals.push(v);
   }
-  if (Math.abs(sum) < 1e-9) { chk.textContent = '✓ Sums to 0'; chk.className = 'check pos'; }
-  else { chk.textContent = '⚠ Sums to ' + fmt(sum) + ' (should be 0)'; chk.className = 'check neg'; }
+  const probs = handProblems(vals);
+  if (!probs.length) { chk.textContent = '✓ Hand is valid'; chk.className = 'check pos'; }
+  else { chk.textContent = '⚠ ' + probs.join(' '); chk.className = 'check neg'; }
 }
 
 function openEdit(n) {
@@ -272,7 +335,7 @@ function openEdit(n) {
     const row = el('div', { className: 'row' });
     const v = state.hands[n][i] || 0;
     const inp = el('input', { className: 'hand', placeholder: '0', inputMode: 'text', autocomplete: 'off' });
-    inp.value = v === 0 ? '' : fmt(v);
+    inp.value = v === 0 ? 'fold' : fmt(v);
     inp.oninput = updateEditCheck;
 
     const flip = el('button', { className: 'sec mini' }, '±');
@@ -339,8 +402,9 @@ function render() {
   entries.replaceChildren();
   state.players.forEach((p, i) => {
     const row = el('div', { className: 'row' });
-    const inp = el('input', { className: 'hand', placeholder: '0', inputMode: 'text', autocomplete: 'off', enterKeyHint: 'next' });
+    const inp = el('input', { className: 'hand', placeholder: '—', inputMode: 'text', autocomplete: 'off', enterKeyHint: 'next' });
     inp.value = old[i] || '';
+    inp.oninput = updateEntryUi;
     inp.onkeydown = e => {
       if (e.key !== 'Enter') return;
       const all = [...document.querySelectorAll('#entries input')];
@@ -348,25 +412,19 @@ function render() {
       if (next) next.focus(); else document.getElementById('addHand').click();
     };
 
+    const fold = el('button', { className: 'sec ai' }, 'Fold');
+    fold.onclick = () => {
+      inp.value = /^fold$/i.test(inp.value.trim()) ? '' : 'fold';
+      updateEntryUi();
+    };
+
     const flip = el('button', { className: 'sec mini' }, '±');
     flip.onclick = () => {
       const v = parseExpr(inp.value);
       if (inp.value.trim() === '') inp.value = '-';
       else if (v !== null) inp.value = v === 0 ? '' : fmt(-v);
+      updateEntryUi();
       inp.focus();
-    };
-
-    const bal = el('button', { className: 'sec mini' }, '=');
-    bal.onclick = () => {
-      let sum = 0;
-      const others = [...document.querySelectorAll('#entries input')].filter(x => x !== inp);
-      for (const o of others) {
-        const v = parseExpr(o.value);
-        if (v === null) { o.classList.add('err'); return; }
-        o.classList.remove('err');
-        sum += v;
-      }
-      inp.value = sum === 0 ? '' : fmt(-sum);
     };
 
     const ai = el('button', { className: 'sec ai' + (pending[i] ? ' on' : '') }, 'All-in');
@@ -376,11 +434,13 @@ function render() {
       if (pending[i] && inp.value.trim() === '') inp.value = target;
       else if (!pending[i] && inp.value.trim() === target) inp.value = '';
       ai.classList.toggle('on', pending[i]);
+      updateEntryUi();
     };
 
-    row.append(el('div', { className: 'name' }, p), inp, flip, bal, ai);
+    row.append(el('div', { className: 'name' }, p), inp, fold, flip, ai);
     entries.append(row);
   });
+  updateEntryUi();
 
   const sum = t.reduce((a, b) => a + b, 0);
   const chk = document.getElementById('check');
@@ -396,8 +456,10 @@ function render() {
   head.append(el('th', {}, 'Σ'));
   hist.append(head);
   state.hands.forEach((h, n) => {
-    const handSum = state.players.reduce((a, _, i) => a + (h[i] || 0), 0);
-    const bad = Math.abs(handSum) > 1e-9;
+    const vals = state.players.map((_, i) => h[i] || 0);
+    const probs = handProblems(vals);
+    const handSum = r2(vals.reduce((a, v) => a + v, 0));
+    const bad = probs.length > 0;
     const tr = el('tr', { className: (viewer ? '' : 'clickable') + (bad ? ' bad' : '') + (editing === n ? ' editing' : '') });
     if (!viewer) tr.onclick = () => openEdit(n);
     tr.append(el('td', {}, String(n + 1)));
@@ -405,7 +467,7 @@ function render() {
       const f = state.flags[n] && state.flags[n][i];
       tr.append(el('td', { className: cls(h[i]) }, fmt(h[i] || 0) + (f ? ' ⚡' : '')));
     });
-    tr.append(el('td', { className: bad ? 'neg' : 'muted' }, bad ? '⚠ ' + fmt(handSum) : '✓'));
+    tr.append(el('td', { className: bad ? 'neg' : 'muted', title: probs.join(' ') }, bad ? '⚠ ' + (handSum !== 0 ? fmt(handSum) : 'winners') : '✓'));
     hist.append(tr);
   });
 
@@ -1087,22 +1149,24 @@ document.getElementById('allInAmt').onchange = e => {
 };
 
 document.getElementById('addHand').onclick = () => {
-  const inputs = [...document.querySelectorAll('#entries input')];
-  const hand = [];
-  let bad = false;
-  inputs.forEach(inp => {
-    const v = parseExpr(inp.value);
-    inp.classList.toggle('err', v === null);
-    if (v === null) bad = true;
-    hand.push(v);
-  });
-  if (bad || !inputs.length) return;
+  const ev = evalEntry();
+  if (!ev.inputs.length) return;
+  if (ev.invalid.length) { updateEntryUi(); return; }
+  if (ev.empties.length > 1) {
+    ev.empties.forEach(i => ev.inputs[i].classList.add('err'));
+    const chk = document.getElementById('entryCheck');
+    chk.textContent = '⚠ Enter a result, or tap Fold, for: ' + ev.empties.map(i => state.players[i]).join(', ');
+    chk.className = 'check neg';
+    return;
+  }
+  const hand = ev.resolved;
   if (hand.every(v => v === 0)) return;
+  if (ev.problems.length && !confirm(ev.problems.join('\n') + '\n\nAdd this hand anyway?')) return;
   state.hands.push(hand);
   state.flags.push(state.players.map((_, i) => !!pending[i]));
   pending.fill(false);
   save();
-  inputs.forEach(i => i.value = '');
+  ev.inputs.forEach(i => i.value = '');
   render();
   document.querySelector('#entries input').focus();
 };
