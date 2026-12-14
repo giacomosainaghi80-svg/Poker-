@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Poker Score</title>
+<style>
+  :root { --bg:#111827; --card:#1f2937; --fg:#f9fafb; --muted:#9ca3af; --pos:#34d399; --neg:#f87171; --accent:#3b82f6; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--fg); padding:12px; max-width:600px; margin:auto; }
+  h1 { font-size:20px; margin:4px 0 12px; }
+  .card { background:var(--card); border-radius:12px; padding:12px; margin-bottom:12px; }
+  .row { display:flex; align-items:center; gap:6px; margin-bottom:8px; }
+  .name { flex:1; font-size:17px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .total { min-width:56px; text-align:right; font-weight:700; font-size:20px; }
+  .pos { color:var(--pos); } .neg { color:var(--neg); }
+  input { font-size:18px; padding:10px; border-radius:8px; border:1px solid #374151; background:#111827; color:var(--fg); }
+  input.hand { width:110px; }
+  input.err { border-color:var(--neg); }
+  button { font-size:16px; padding:10px 14px; border:0; border-radius:8px; background:var(--accent); color:#fff; }
+  button.sec { background:#374151; }
+  button.mini { padding:10px 11px; }
+  button.danger { background:#991b1b; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; }
+  .muted { color:var(--muted); font-size:14px; }
+  .check { font-size:14px; margin-top:8px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td, th { padding:5px 6px; text-align:right; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; color:var(--muted); }
+  .tabs { display:flex; gap:8px; margin-bottom:12px; }
+  .tabs button { flex:1; background:#374151; }
+  .tabs button.on { background:var(--accent); }
+  .hidden { display:none; }
+  svg { width:100%; height:auto; display:block; }
+  .legend { display:flex; flex-wrap:wrap; gap:10px; font-size:13px; margin-top:6px; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; }
+</style>
+</head>
+<body>
+<h1>♠ Poker Score</h1>
+<div class="tabs">
+  <button id="tabGame" class="on">Game</button>
+  <button id="tabStats">Stats</button>
+</div>
+
+<div id="gamePage">
+  <div class="card">
+    <div id="players"></div>
+    <div class="row" style="margin-top:8px">
+      <input id="newName" placeholder="Add player" style="flex:1; min-width:0" maxlength="20">
+      <button class="sec" id="addPlayer">Add</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="muted">Result per player for this hand, e.g. <b>-3</b> or <b>-3 + 6</b>. Blank = 0 (fold).<br>
+      <b>±</b> flips the sign. <b>=</b> fills in whatever makes the hand sum to 0.</div>
+    <div id="entries" style="margin-top:8px"></div>
+    <div class="actions">
+      <button id="addHand">Add hand</button>
+      <button class="sec" id="undo">Undo last</button>
+    </div>
+    <div class="check" id="check"></div>
+  </div>
+
+  <div class="card">
+    <div class="muted" style="margin-bottom:6px">History</div>
+    <div style="overflow-x:auto"><table id="history"></table></div>
+  </div>
+
+  <div class="actions">
+    <button class="sec" id="copy">Copy results</button>
+    <button class="danger" id="reset">New game</button>
+  </div>
+</div>
+
+<div id="statsPage" class="hidden">
+  <div class="card">
+    <div class="muted" style="margin-bottom:6px">Per player (win = positive, fold = 0, loss = negative)</div>
+    <div style="overflow-x:auto"><table id="stats"></table></div>
+  </div>
+  <div class="card">
+    <div class="muted" style="margin-bottom:6px">Running total</div>
+    <div id="chart"></div>
+    <div class="legend" id="legend"></div>
+  </div>
+</div>
+
+<script>
+const KEY = 'pokerScoreV1';
+const COLORS = ['#60a5fa', '#34d399', '#fbbf24', '#f87171', '#a78bfa', '#f472b6', '#22d3ee', '#fb923c'];
+let state = load() || { players: [], hands: [] };
+
+function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }
+function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+
+// Safe expression parser: only numbers joined by + and -. No eval.
+const VALID = /^\s*[+-]?\s*\d+(\.\d+)?(\s*[+-]\s*\d+(\.\d+)?)*\s*$/;
+function parseExpr(s) {
+  s = s.trim();
+  if (s === '') return 0;
+  if (!VALID.test(s)) return null;
+  const tokens = s.match(/[+-]?\s*\d+(\.\d+)?/g);
+  return tokens.reduce((a, t) => a + parseFloat(t.replace(/\s+/g, '')), 0);
+}
+
+const fmt = n => (Math.round(n * 100) / 100).toString();
+const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '-';
+const cls = n => n > 0 ? 'pos' : n < 0 ? 'neg' : '';
+const totals = () => state.players.map((_, i) => state.hands.reduce((a, h) => a + (h[i] || 0), 0));
+const el = (tag, props = {}, text) => { const e = document.createElement(tag); Object.assign(e, props); if (text !== undefined) e.textContent = text; return e; };
+
+// ---------- Game page ----------
+function render() {
+  const t = totals();
+  const players = document.getElementById('players');
+  players.replaceChildren();
+  state.players.forEach((p, i) => {
+    const row = el('div', { className: 'row' });
+    row.append(el('div', { className: 'name' }, p), el('div', { className: 'total ' + cls(t[i]) }, fmt(t[i])));
+    const rm = el('button', { className: 'sec' }, '✕');
+    rm.onclick = () => {
+      if (!confirm('Remove ' + p + ' and their history?')) return;
+      state.players.splice(i, 1);
+      state.hands.forEach(h => h.splice(i, 1));
+      save(); render();
+    };
+    row.append(rm);
+    players.append(row);
+  });
+
+  const entries = document.getElementById('entries');
+  const old = [...entries.querySelectorAll('input')].map(x => x.value);
+  entries.replaceChildren();
+  state.players.forEach((p, i) => {
+    const row = el('div', { className: 'row' });
+    const inp = el('input', { className: 'hand', placeholder: '0', inputMode: 'text', autocomplete: 'off', enterKeyHint: 'next' });
+    inp.value = old[i] || '';
+    inp.dataset.i = i;
+    inp.onkeydown = e => {
+      if (e.key !== 'Enter') return;
+      const all = [...document.querySelectorAll('#entries input')];
+      const next = all[i + 1];
+      if (next) next.focus(); else document.getElementById('addHand').click();
+    };
+
+    const flip = el('button', { className: 'sec mini' }, '±');
+    flip.onclick = () => {
+      const v = parseExpr(inp.value);
+      if (inp.value.trim() === '') inp.value = '-';
+      else if (v !== null) inp.value = v === 0 ? '' : fmt(-v);
+      inp.focus();
+    };
+
+    const bal = el('button', { className: 'sec mini' }, '=');
+    bal.onclick = () => {
+      let sum = 0;
+      const others = [...document.querySelectorAll('#entries input')].filter(x => x !== inp);
+      for (const o of others) {
+        const v = parseExpr(o.value);
+        if (v === null) { o.classList.add('err'); return; }
+        o.classList.remove('err');
+        sum += v;
+      }
+      inp.value = sum === 0 ? '' : fmt(-sum);
+    };
+
+    row.append(el('div', { className: 'name' }, p), inp, flip, bal);
+    entries.append(row);
+  });
+
+  const sum = t.reduce((a, b) => a + b, 0);
+  const chk = document.getElementById('check');
+  if (!state.hands.length) { chk.textContent = ''; chk.className = 'check'; }
+  else if (Math.abs(sum) < 1e-9) { chk.textContent = '✓ Totals sum to 0'; chk.className = 'check pos'; }
+  else { chk.textContent = '⚠ Totals sum to ' + fmt(sum) + ' (should be 0)'; chk.className = 'check neg'; }
+
+  const hist = document.getElementById('history');
+  hist.replaceChildren();
+  const head = el('tr');
+  head.append(el('th', {}, '#'));
+  state.players.forEach(p => head.append(el('th', {}, p)));
+  hist.append(head);
+  state.hands.forEach((h, n) => {
+    const tr = el('tr');
+    tr.append(el('td', {}, String(n + 1)));
+    state.players.forEach((_, i) => tr.append(el('td', { className: cls(h[i]) }, fmt(h[i] || 0))));
+    hist.append(tr);
+  });
+
+  renderStats();
+}
+
+// ---------- Stats page ----------
+function playerStats(i) {
+  const vals = state.hands.map(h => h[i] || 0);
+  const n = vals.length;
+  const wins = vals.filter(v => v > 0), losses = vals.filter(v => v < 0);
+  const folds = n - wins.length - losses.length;
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  let bestW = 0, bestL = 0, w = 0, l = 0;
+  vals.forEach(v => {
+    w = v > 0 ? w + 1 : 0; l = v < 0 ? l + 1 : 0;
+    bestW = Math.max(bestW, w); bestL = Math.max(bestL, l);
+  });
+  const played = wins.length + losses.length;
+  return {
+    n, wins: wins.length, losses: losses.length, folds, played,
+    net: sum(vals),
+    avgWin: wins.length ? sum(wins) / wins.length : null,
+    avgLoss: losses.length ? sum(losses) / losses.length : null,
+    bigWin: wins.length ? Math.max(...wins) : null,
+    bigLoss: losses.length ? Math.min(...losses) : null,
+    avgPlayed: played ? sum(vals) / played : null,
+    bestW, bestL,
+  };
+}
+
+function renderStats() {
+  const table = document.getElementById('stats');
+  table.replaceChildren();
+  if (!state.players.length || !state.hands.length) {
+    table.append(el('tr', {}, '')); table.firstChild.append(el('td', {}, 'No hands yet.'));
+    document.getElementById('chart').replaceChildren();
+    document.getElementById('legend').replaceChildren();
+    return;
+  }
+  const S = state.players.map((_, i) => playerStats(i));
+  const num = v => v === null ? '-' : fmt(v);
+  const rows = [
+    ['Hands', s => String(s.n)],
+    ['Wins', s => s.wins + ' (' + pct(s.wins, s.n) + ')'],
+    ['Folds (0)', s => s.folds + ' (' + pct(s.folds, s.n) + ')'],
+    ['Losses', s => s.losses + ' (' + pct(s.losses, s.n) + ')'],
+    ['Win % when played', s => pct(s.wins, s.played)],
+    ['Net total', s => num(s.net), s => s.net],
+    ['Avg per played hand', s => num(s.avgPlayed), s => s.avgPlayed],
+    ['Avg win', s => num(s.avgWin)],
+    ['Avg loss', s => num(s.avgLoss)],
+    ['Biggest win', s => num(s.bigWin)],
+    ['Biggest loss', s => num(s.bigLoss)],
+    ['Longest win streak', s => String(s.bestW)],
+    ['Longest losing streak', s => String(s.bestL)],
+  ];
+  const head = el('tr');
+  head.append(el('th', {}, ''));
+  state.players.forEach(p => head.append(el('th', {}, p)));
+  table.append(head);
+  rows.forEach(([label, f, c]) => {
+    const tr = el('tr');
+    tr.append(el('td', {}, label));
+    S.forEach(s => tr.append(el('td', { className: c ? cls(c(s) || 0) : '' }, f(s))));
+    table.append(tr);
+  });
+  renderChart();
+}
+
+function renderChart() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const W = 560, H = 220, P = 28;
+  const series = state.players.map((_, i) => {
+    let run = 0;
+    return [0, ...state.hands.map(h => (run += h[i] || 0))];
+  });
+  const all = series.flat();
+  let min = Math.min(...all), max = Math.max(...all);
+  if (min === max) { min -= 1; max += 1; }
+  const n = state.hands.length;
+  const x = k => P + (n ? k / n : 0) * (W - 2 * P);
+  const y = v => H - P - (v - min) / (max - min) * (H - 2 * P);
+
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const zero = document.createElementNS(NS, 'line');
+  zero.setAttribute('x1', P); zero.setAttribute('x2', W - P);
+  zero.setAttribute('y1', y(0)); zero.setAttribute('y2', y(0));
+  zero.setAttribute('stroke', '#4b5563'); zero.setAttribute('stroke-dasharray', '4');
+  svg.append(zero);
+  [min, max].forEach(v => {
+    const t = document.createElementNS(NS, 'text');
+    t.setAttribute('x', 2); t.setAttribute('y', y(v) + 4);
+    t.setAttribute('fill', '#9ca3af'); t.setAttribute('font-size', '11');
+    t.textContent = fmt(v);
+    svg.append(t);
+  });
+  series.forEach((s, i) => {
+    const pl = document.createElementNS(NS, 'polyline');
+    pl.setAttribute('points', s.map((v, k) => x(k) + ',' + y(v)).join(' '));
+    pl.setAttribute('fill', 'none');
+    pl.setAttribute('stroke', COLORS[i % COLORS.length]);
+    pl.setAttribute('stroke-width', '2.5');
+    svg.append(pl);
+  });
+  document.getElementById('chart').replaceChildren(svg);
+
+  const legend = document.getElementById('legend');
+  legend.replaceChildren();
+  state.players.forEach((p, i) => {
+    const item = el('span');
+    const dot = el('span', { className: 'dot' });
+    dot.style.background = COLORS[i % COLORS.length];
+    item.append(dot, document.createTextNode(p));
+    legend.append(item);
+  });
+}
+
+// ---------- Wiring ----------
+function showTab(name) {
+  document.getElementById('gamePage').classList.toggle('hidden', name !== 'game');
+  document.getElementById('statsPage').classList.toggle('hidden', name !== 'stats');
+  document.getElementById('tabGame').classList.toggle('on', name === 'game');
+  document.getElementById('tabStats').classList.toggle('on', name === 'stats');
+}
+document.getElementById('tabGame').onclick = () => showTab('game');
+document.getElementById('tabStats').onclick = () => showTab('stats');
+
+document.getElementById('addPlayer').onclick = () => {
+  const inp = document.getElementById('newName');
+  const name = inp.value.trim();
+  if (!name) return;
+  state.players.push(name);
+  state.hands.forEach(h => h.push(0));
+  inp.value = '';
+  save(); render();
+};
+
+document.getElementById('addHand').onclick = () => {
+  const inputs = [...document.querySelectorAll('#entries input')];
+  const hand = [];
+  let bad = false;
+  inputs.forEach(inp => {
+    const v = parseExpr(inp.value);
+    inp.classList.toggle('err', v === null);
+    if (v === null) bad = true;
+    hand.push(v);
+  });
+  if (bad || !inputs.length) return;
+  if (hand.every(v => v === 0)) return;
+  state.hands.push(hand);
+  save();
+  inputs.forEach(i => i.value = '');
+  render();
+  inputs[0] && document.querySelector('#entries input').focus();
+};
+
+document.getElementById('undo').onclick = () => { state.hands.pop(); save(); render(); };
+
+document.getElementById('reset').onclick = () => {
+  if (!confirm('Start a new game? This clears all players and hands.')) return;
+  state = { players: [], hands: [] };
+  save(); render();
+};
+
+document.getElementById('copy').onclick = async () => {
+  const t = totals();
+  const text = state.players.map((p, i) => p + ': ' + fmt(t[i])).join('\n');
+  try { await navigator.clipboard.writeText(text); alert('Copied'); } catch { alert(text); }
+};
+
+render();
+</script>
+</body>
+</html>
