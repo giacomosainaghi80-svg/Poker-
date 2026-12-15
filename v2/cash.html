@@ -81,6 +81,7 @@
   .tabs { display:flex; gap:4px; margin-bottom:10px; }
   .tabs button { flex:1; background:#374151; padding:9px 2px; font-size:13px; }
   .tabs button.on { background:var(--accent); }
+  .tabs button.locked { opacity:.35; }
   .toprow { display:grid; grid-template-columns:72% 28%; align-items:center; padding:8px 4px 8px 10px; }
   .potside { text-align:center; border-right:1px solid #374151; padding-right:6px; min-width:0; }
   .dialbox svg { width:100%; height:auto; display:block; }
@@ -133,6 +134,13 @@
   .rebuybox { margin-top:8px; background:#3b2a05; border:1px solid var(--gold); border-radius:10px; padding:8px; }
   .rebuybox .wide { margin:6px 0 0; }
   .bust { border:1px solid var(--gold); }
+  table.stats { font-size:13px; }
+  table.stats td, table.stats th { white-space:nowrap; padding:5px 5px; }
+  table.stats td:first-child, table.stats th:first-child { position:sticky; left:0; background:var(--card); color:var(--muted); z-index:1; }
+  .swipe { font-size:12px; color:var(--muted); text-align:right; margin-top:4px; }
+  #tabInfo { flex:1.5; }
+  .legend { display:flex; flex-wrap:wrap; gap:10px; font-size:13px; margin-top:6px; }
+  .ldot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; }
   .highlights { background:#111827; border-radius:10px; padding:8px 10px; margin-bottom:8px; font-size:14px; line-height:1.6; }
   .bar .potbox { padding-top:6px; margin-top:6px; }
   @keyframes turnflash { 0% { background:#a16207; box-shadow:0 -6px 24px rgba(251,191,36,.6); } 100% { background:#3b2a05; box-shadow:none; } }
@@ -921,7 +929,7 @@
         const dealer = (cur.players.find(p => p.seat === cur.button) || {}).name || '';
         hands.push({
           no: cur.no, t: cur.t, button: cur.button, dealer, pot, sb: cur.sb, bb: cur.bb, players: cur.players, actions: cur.actions,
-          kind: res.kind, net: res.net, pots: res.pots || [], winner: res.winner === undefined ? null : res.winner,
+          kind: res.kind, net: res.net, pots: res.pots || [], winner: res.winner === undefined ? null : res.winner, seats: info.seats,
         });
         cur = null;
       }
@@ -1762,20 +1770,36 @@ function actionText(a) {
   return VERB[a.kind] + amt;
 }
 
-// ---- tabs (Table, Leaderboard, Stats, Odds)
+// ---- tabs (Table, Stats, Odds, Invite / History)
+// During a hand nobody may use the odds calculator, and (multi-phone) a player still in the hand stays on the Table.
+function inHandPlayer(d) {
+  const me = mySeat();
+  return isMulti() && me !== null && d.players[me] && d.players[me].inHand && !d.players[me].folded;
+}
+function tabLocked(k, d) {
+  if (k === 'table' || !d || d.phase === 'idle') return false;
+  if (k === 'odds') return true;
+  return inHandPlayer(d);
+}
 function renderGame() {
   const d = E.describe(game);
   app.replaceChildren();
   const tabs = el('div', { className: 'tabs', id: 'tabs' });
   const me = mySeat();
   const myTurn = d.phase === 'betting' && ((isMulti() && d.toAct === me && me !== null));
-  [['table', 'Table'], ['odds', 'Odds'], ['info', 'Invite / History']].forEach(([k, n]) => {
-    const b = el('button', { id: 'tab' + k[0].toUpperCase() + k.slice(1), className: ui.tab === k ? 'on' : '' }, n + (k === 'table' && myTurn && ui.tab !== 'table' ? ' ●' : ''));
-    b.onclick = () => { ui.tab = k; render(); };
+  if (tabLocked(ui.tab, d)) ui.tab = 'table';
+  [['table', 'Table'], ['stats', 'Stats'], ['odds', 'Odds'], ['info', 'Invite / History']].forEach(([k, n]) => {
+    const locked = tabLocked(k, d);
+    const b = el('button', { id: 'tab' + k[0].toUpperCase() + k.slice(1), className: (ui.tab === k ? 'on' : '') + (locked ? ' locked' : ''), title: locked ? 'Available when the hand is over' : '' }, n + (k === 'table' && myTurn && ui.tab !== 'table' ? ' ●' : ''));
+    b.onclick = () => {
+      if (tabLocked(k, E.describe(game))) { toast(k === 'odds' ? 'The odds calculator is locked until the hand is over.' : 'You are in the hand: the other tabs open when you fold or the hand is over.'); return; }
+      ui.tab = k; render();
+    };
     tabs.append(b);
   });
   app.append(tabs);
   if (ui.tab === 'info') renderInfoTab();
+  else if (ui.tab === 'stats') renderStatsTab();
   else if (ui.tab === 'odds') renderOddsTab();
   else renderTable(d);
 }
@@ -2513,6 +2537,101 @@ function pastGamesCard() {
   return c;
 }
 
+// ---- Stats tab: the point tracker's table and running-total chart, built from the hand history.
+// A hand is a win when the player ended it with more chips, a fold when they folded, a loss when they lost chips
+// (a folded blind counts as a loss). Players are matched by name, so moving seats does not mix them up.
+const COLORS = ['#60a5fa', '#34d399', '#fbbf24', '#f87171', '#a78bfa', '#f472b6', '#22d3ee', '#fb923c', '#e879f9'];
+function perPlayerStats(s) {
+  const byName = new Map();
+  s.hands.forEach(h => {
+    h.players.forEach(p => {
+      const key = p.name.toLowerCase();
+      let r = byName.get(key);
+      if (!r) { r = { name: p.name, vals: [], folds: 0, allIns: 0, played: [], series: [] }; byName.set(key, r); }
+      const net = h.net[p.seat] || 0, seat = h.seats && h.seats[p.seat];
+      r.vals.push(net);
+      if (seat && seat.folded) r.folds++; else r.played.push(net);
+      if (seat && seat.allIn) r.allIns++;
+      r.series.push({ hand: h.no, total: r.vals.reduce((a, b) => a + b, 0) });
+    });
+  });
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  return [...byName.values()].map(r => {
+    const wins = r.vals.filter(v => v > 0), losses = r.vals.filter(v => v < 0);
+    let bestW = 0, bestL = 0, w = 0, l = 0;
+    r.vals.forEach(v => { w = v > 0 ? w + 1 : 0; l = v < 0 ? l + 1 : 0; bestW = Math.max(bestW, w); bestL = Math.max(bestL, l); });
+    return {
+      name: r.name, n: r.vals.length, wins: wins.length, folds: r.folds, allIns: r.allIns, played: r.played.length,
+      winsPlayed: r.played.filter(v => v > 0).length, net: sum(r.vals),
+      avgPlayed: r.played.length ? sum(r.played) / r.played.length : null,
+      avgWin: wins.length ? sum(wins) / wins.length : null, avgLoss: losses.length ? sum(losses) / losses.length : null,
+      bigWin: wins.length ? Math.max(...wins) : null, bestW, bestL, series: r.series,
+    };
+  });
+}
+const pctOf = (a, b) => (b ? Math.round(a / b * 100) + '%' : '-');
+const amt = v => (v === null ? '-' : chipsText(Math.round(v)));
+function renderStatsTab() {
+  const s = currentStats();
+  const c = el('div', { className: 'card' });
+  c.append(el('h2', {}, 'Stats'));
+  const S = s ? perPlayerStats(s) : [];
+  if (!S.length) { c.append(el('div', { className: 'muted' }, 'Stats appear after the first hand.')); app.append(c); return; }
+  c.append(el('div', { className: 'muted small', style: 'margin-bottom:6px' }, 'Win = ended the hand with more chips · fold = folded · loss = lost chips (a folded blind counts as a loss).'));
+  const wrap = el('div', { style: 'overflow-x:auto' });
+  const t = el('table', { id: 'statsTable', className: 'stats' });
+  const head = el('tr');
+  head.append(el('th', {}, ''));
+  S.forEach(p => head.append(el('th', {}, p.name)));
+  t.append(head);
+  const cls = v => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+  const rows = [
+    ['Hands', p => String(p.n)],
+    ['Wins', p => p.wins + ' (' + pctOf(p.wins, p.n) + ')'],
+    ['Folds', p => p.folds + ' (' + pctOf(p.folds, p.n) + ')'],
+    ['All-ins', p => p.allIns + ' (' + pctOf(p.allIns, p.n) + ')'],
+    ['Win % when played', p => pctOf(p.winsPlayed, p.played)],
+    ['Net total', p => (p.net > 0 ? '+' : '') + amt(p.net), p => p.net],
+    ['Avg per played hand', p => amt(p.avgPlayed), p => p.avgPlayed],
+    ['Avg win', p => amt(p.avgWin)],
+    ['Avg loss', p => amt(p.avgLoss)],
+    ['Biggest win', p => amt(p.bigWin)],
+    ['Longest win streak', p => String(p.bestW)],
+    ['Longest losing streak', p => String(p.bestL)],
+  ];
+  rows.forEach(([label, f, colour]) => {
+    const tr = el('tr');
+    tr.append(el('td', {}, label));
+    S.forEach(p => tr.append(el('td', { className: colour ? cls(colour(p) || 0) : '' }, f(p))));
+    t.append(tr);
+  });
+  wrap.append(t);
+  c.append(wrap);
+  if (S.length > 3) c.append(el('div', { className: 'swipe' }, 'Swipe the table sideways to see everyone →'));
+  app.append(c);
+
+  // running total chart
+  const ch = el('div', { className: 'card' });
+  ch.append(el('h2', {}, 'Running total'));
+  const NS = 'http://www.w3.org/2000/svg', W = 560, H = 220, P = 28;
+  const series = S.map(p => [0].concat(p.series.map(x => x.total)));
+  const n = Math.max(1, ...series.map(x => x.length - 1));
+  let min = Math.min(0, ...series.flat()), max = Math.max(0, ...series.flat());
+  if (min === max) { min -= 1; max += 1; }
+  const x = k => P + k / n * (W - 2 * P), y = v => H - P - (v - min) / (max - min) * (H - 2 * P);
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.setAttribute('id', 'statsChart'); svg.style.width = '100%';
+  const add = (tag, a, text) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (text !== undefined) e.textContent = text; svg.append(e); return e; };
+  add('line', { x1: P, x2: W - P, y1: y(0), y2: y(0), stroke: '#4b5563', 'stroke-dasharray': 4 });
+  [min, max].forEach(v => add('text', { x: 2, y: y(v) + 4, fill: '#9ca3af', 'font-size': 11 }, chipsText(Math.round(v))));
+  series.forEach((pts, i) => add('polyline', { points: pts.map((v, k) => x(k) + ',' + y(v)).join(' '), fill: 'none', stroke: COLORS[i % COLORS.length], 'stroke-width': 2.5 }));
+  ch.append(svg);
+  const legend = el('div', { className: 'legend' });
+  S.forEach((p, i) => { const it = el('span'); const dot = el('span', { className: 'ldot' }); dot.style.background = COLORS[i % COLORS.length]; it.append(dot, document.createTextNode(p.name)); legend.append(it); });
+  ch.append(legend);
+  app.append(ch);
+}
+
 // ---- Odds tab (same calculator as the point tracker)
 const OD = PokerOdds;
 const eq = { n: 0, slots: new Array(23).fill(null), sel: 0, results: null };
@@ -2692,7 +2811,7 @@ function openMenu() {
       add('Leave my seat', () => { if (confirm('Leave the table? If a hand is running you fold it. Your result stays in the results and your seat becomes free.')) { closeModal(); act('leave', { seat: me }); } }, 'danger', 'mnuLeave');
     }
     add('Show amounts as ' + (bbMode ? 'chips' : 'big blinds'), () => { closeModal(); toggleBB(); });
-    add('Invite / history / results', () => { closeModal(); ui.tab = 'info'; render(); });
+    if (!tabLocked('info', E.describe(game))) add('Invite / history / results', () => { closeModal(); ui.tab = 'info'; render(); });
     if (!isMulti() && !game.ended) add('Add a player', () => { closeModal(); ui.tab = 'info'; render(); });
     if (control && !game.hand) add('Finish game · final score', () => { if (confirm('Finish the game' + (isMulti() ? ' for everyone' : '') + ' and show the final score?')) { closeModal(); act('endGame'); } }, 'danger', 'mnuEnd');
     if (!isMulti()) add('New game (clears this one)', () => { if (!confirm('Discard this game and start a new one?')) return; events = []; saveEvents(); closeModal(); render(); }, 'danger');
