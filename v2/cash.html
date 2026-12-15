@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Poker Score v2 · Cash game</title>
+<style>
+  :root { --bg:#111827; --card:#1f2937; --fg:#f9fafb; --muted:#9ca3af; --pos:#34d399; --neg:#f87171; --accent:#3b82f6; --gold:#fbbf24; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--fg); padding:12px; max-width:600px; margin:auto; }
+  h1 { font-size:20px; margin:4px 0 4px; }
+  h2 { font-size:17px; margin:0 0 10px; }
+  a { color:#93c5fd; }
+  .card { background:var(--card); border-radius:12px; padding:12px; margin-bottom:12px; }
+  .center { text-align:center; }
+  .row { display:flex; align-items:center; gap:6px; margin-bottom:8px; }
+  .muted { color:var(--muted); font-size:14px; }
+  .pos { color:var(--pos); } .neg { color:var(--neg); }
+  input, select { font-size:18px; padding:10px; border-radius:8px; border:1px solid #374151; background:#111827; color:var(--fg); }
+  input[type=checkbox] { width:20px; height:20px; padding:0; vertical-align:middle; margin-right:6px; }
+  input[type=range] { width:100%; padding:0; border:0; height:34px; }
+  button { font-size:16px; padding:11px 14px; border:0; border-radius:8px; background:var(--accent); color:#fff; }
+  button.sec { background:#374151; }
+  button.danger { background:#991b1b; }
+  button.gold { background:#b45309; }
+  button:disabled { opacity:.35; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; }
+  .actions button { flex:1 1 28%; min-width:90px; }
+  .hidden { display:none !important; }
+  /* setup */
+  .prow2 { display:flex; align-items:center; gap:6px; margin-bottom:8px; background:#111827; border-radius:10px; padding:6px; }
+  .prow2.dragging { outline:2px solid var(--accent); opacity:.85; }
+  .handle { font-size:24px; padding:4px 8px; cursor:grab; touch-action:none; user-select:none; color:var(--muted); }
+  .pname { flex:1; min-width:0; }
+  .pchips { width:92px; }
+  button.tiny { padding:8px 10px; font-size:14px; }
+  /* table */
+  .potlabel { font-size:12px; letter-spacing:2px; color:var(--muted); margin-top:6px; }
+  .pot { font-size:44px; font-weight:800; color:var(--gold); line-height:1.1; }
+  .sidepots { font-size:14px; color:var(--muted); margin-top:2px; }
+  .timer { font-size:13px; color:var(--muted); margin-top:6px; }
+  .seat { display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; margin-bottom:6px; background:#111827; border:2px solid transparent; }
+  .seat.turn { border-color:var(--gold); }
+  .seat.folded { opacity:.45; }
+  .seat .who { flex:1; min-width:0; }
+  .seat .nm { font-size:17px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .seat .st { font-size:13px; color:var(--muted); }
+  .seat .stack { font-size:20px; font-weight:700; cursor:pointer; }
+  .badge { display:inline-block; font-size:11px; font-weight:700; border-radius:10px; padding:1px 7px; margin-left:4px; background:#374151; }
+  .badge.d { background:#fff; color:#111; }
+  .turnbanner { font-size:20px; font-weight:700; margin-bottom:4px; }
+  .raisebox { background:#111827; border-radius:10px; padding:10px; margin-top:10px; }
+  .raiselabel { font-size:20px; font-weight:700; text-align:center; margin-bottom:4px; }
+  .presets { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0; }
+  .presets button { flex:1 1 18%; padding:9px 4px; font-size:14px; }
+  .stepper { display:flex; gap:8px; align-items:center; }
+  .stepper input { flex:1; min-width:0; text-align:center; }
+  .pick { margin:4px 6px 4px 0; }
+  .pick.on { background:#15803d; }
+  .potbox { border-top:1px solid #374151; padding-top:8px; margin-top:8px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td, th { padding:5px 6px; text-align:right; }
+  th:first-child, td:first-child { text-align:left; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:flex-end; justify-content:center; z-index:10; }
+  .modal .box { background:var(--card); width:100%; max-width:600px; border-radius:16px 16px 0 0; padding:16px; max-height:85vh; overflow:auto; }
+  .modal .box button { width:100%; margin-bottom:8px; }
+  .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#7f1d1d; padding:10px 16px; border-radius:10px; z-index:20; max-width:90%; }
+</style>
+</head>
+<body>
+<h1>♠ Cash game</h1>
+<div class="muted" style="margin-bottom:10px"><a href="./">← Menu</a> · one phone plays every seat (pass it around)</div>
+<div id="app"></div>
+<div id="modal" class="modal hidden"><div class="box" id="modalBox"></div></div>
+<div id="toast" class="toast hidden"></div>
+
+<script>
+/*
+ * Poker engine for Poker Score v2 (no-limit Texas Hold'em chips only; real or dealt cards are handled elsewhere).
+ *
+ * Pure functions, no DOM, no network. The game is an append-only list of EVENTS; the state is whatever
+ * replaying those events produces. Illegal events are ignored (identically on every phone) and `undo` cancels
+ * the last effective event.
+ *
+ * Event types:
+ *   init       { config: { players:[{name,chips}], sb, levelMinutes?, ladder? } }     (first event, via replay())
+ *   startHand  { t }                     t = timestamp in ms (used for the blind timer)
+ *   action     { seat, kind, amount? }   kind: fold | check | call | bet | raise | allin   (amount = "raise TO", street total)
+ *   pickWinners{ picks:[{pot, winners:[seat,...]}] }   host picks winners of contested pots
+ *   rebuy      { seat, amount }          between hands
+ *   adjust     { seat, delta }           host edit, between hands
+ *   join       { name, chips }           between hands
+ *   leave      { seat }                  folds the hand if one is running
+ *   setBlinds  { sb }                    between hands, only when the blind timer is off
+ *   pause / resume { t }                 blind timer
+ *   undo       {}                        handled by replay()
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.PokerEngine = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const VERSION = 1;
+  const MAX_PLAYERS = 9;
+  const STREET_NAMES = ['preflop', 'flop', 'turn', 'river'];
+
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const fail = error => ({ error });
+  const isInt = n => Number.isInteger(n);
+
+  // ------------------------------------------------------------------ blinds
+  // Ladder of small blinds: 1,2,3,4,5,6,8,10,15,20,25,30,40,50,60,80,100,150,... starting at `startSb`.
+  function makeLadder(startSb, count) {
+    count = count || 20;
+    const out = [startSb];
+    const mult = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
+    for (let k = 1; out.length < count; k *= 10) {
+      for (const m of mult) {
+        const v = m * k;
+        if (Number.isInteger(v) && v > out[out.length - 1]) out.push(v);
+        if (out.length >= count) break;
+      }
+    }
+    return out;
+  }
+
+  function blindsAt(st, t) {
+    if (st.levelMinutes > 0 && st.ladder && st.timer.startT !== null) {
+      let elapsed = t - st.timer.startT - st.timer.pausedMs;
+      if (st.timer.pausedAt !== null) elapsed -= (t - st.timer.pausedAt);
+      const level = Math.max(0, Math.floor(elapsed / (st.levelMinutes * 60000)));
+      const i = Math.min(level, st.ladder.length - 1);
+      return { sb: st.ladder[i], bb: st.ladder[i] * 2, level: i };
+    }
+    return { sb: st.sb, bb: st.sb * 2, level: 0 };
+  }
+
+  // ------------------------------------------------------------------ setup
+  function createGame(cfg) {
+    if (!cfg || !Array.isArray(cfg.players)) throw new Error('players are required');
+    if (cfg.players.length < 2 || cfg.players.length > MAX_PLAYERS) throw new Error('2 to ' + MAX_PLAYERS + ' players');
+    if (!isInt(cfg.sb) || cfg.sb < 1) throw new Error('small blind must be a whole number of at least 1');
+    const players = cfg.players.map((p, i) => {
+      if (!isInt(p.chips) || p.chips < 1) throw new Error('starting chips must be a whole number of at least 1');
+      return { seat: i, name: String(p.name || 'Player ' + (i + 1)).slice(0, 20), chips: p.chips, buyIn: p.chips, status: 'active' };
+    });
+    const levelMinutes = cfg.levelMinutes > 0 ? cfg.levelMinutes : 0;
+    return {
+      v: VERSION, players, sb: cfg.sb, bb: cfg.sb * 2,
+      levelMinutes, ladder: levelMinutes ? (cfg.ladder || makeLadder(cfg.sb, 25)) : null,
+      timer: { startT: null, pausedMs: 0, pausedAt: null },
+      button: null, handNo: 0, hand: null, lastResult: null,
+    };
+  }
+
+  // ------------------------------------------------------------------ helpers
+  const potTotal = h => Object.values(h.seats).reduce((a, s) => a + s.total, 0);
+
+  // Sum of every chip in the game (stacks + chips in the pot). Must stay constant during play.
+  function chipsTotal(st) {
+    return st.players.reduce((a, p) => {
+      const hs = st.hand && st.hand.seats[p.seat];
+      return a + (hs ? hs.chips + hs.total : p.chips);
+    }, 0);
+  }
+
+  function nextAfter(list, seat) {
+    for (const s of list) if (s > seat) return s;
+    return list[0];
+  }
+
+  function findNext(h, from, can) {
+    const n = h.order.length;
+    const i0 = h.order.indexOf(from);
+    for (let k = 1; k <= n; k++) {
+      const s = h.order[(i0 + k) % n];
+      if (!can.includes(s)) continue;
+      const x = h.seats[s];
+      if (!x.acted || x.bet < h.currentBet) return s;
+    }
+    return null;
+  }
+
+  function pay(s, amount) {
+    const p = Math.min(amount, s.chips);
+    s.chips -= p; s.bet += p; s.total += p;
+    if (s.chips === 0) s.allIn = true;
+    return p;
+  }
+
+  // ------------------------------------------------------------------ pots
+  // entries: [{seat, total, folded}]. Returns contested/auto pots and refunds (see V2_SPEC section 4).
+  function buildPots(entries) {
+    const levels = [...new Set(entries.map(e => e.total).filter(t => t > 0))].sort((a, b) => a - b);
+    const raw = [], refunds = [];
+    let prev = 0;
+    for (const L of levels) {
+      let amount = 0;
+      const contributors = [];
+      for (const e of entries) {
+        const part = Math.min(e.total, L) - Math.min(e.total, prev);
+        if (part > 0) { amount += part; contributors.push({ seat: e.seat, part }); }
+      }
+      const eligible = entries.filter(e => !e.folded && e.total >= L).map(e => e.seat).sort((a, b) => a - b);
+      if (eligible.length === 0) {
+        contributors.forEach(c => refunds.push({ seat: c.seat, amount: c.part }));
+      } else {
+        const uncalled = eligible.length === 1 && contributors.length === 1 && contributors[0].seat === eligible[0];
+        raw.push({ amount, eligible, auto: eligible.length === 1, uncalled });
+      }
+      prev = L;
+    }
+    const pots = [];
+    for (const p of raw) {
+      const last = pots[pots.length - 1];
+      if (last && last.uncalled === p.uncalled && last.eligible.join() === p.eligible.join()) last.amount += p.amount;
+      else pots.push({ ...p });
+    }
+    return { pots, refunds };
+  }
+
+  // Splits `amount` between winners; odd chips go to the winners closest to the left of the button.
+  function splitPot(amount, winners, button, nSeats) {
+    const order = winners.slice().sort((a, b) => ((a - button - 1 + nSeats) % nSeats) - ((b - button - 1 + nSeats) % nSeats));
+    const base = Math.floor(amount / order.length);
+    let rem = amount - base * order.length;
+    const out = {};
+    for (const w of order) { out[w] = base + (rem > 0 ? 1 : 0); if (rem > 0) rem--; }
+    return out;
+  }
+
+  // Suggested winners for pot `i` given the picks made so far: the previous contested pot's winners who are eligible.
+  function suggestWinners(pots, picks, i) {
+    for (let j = i - 1; j >= 0; j--) {
+      if (picks[j] && picks[j].length) return picks[j].filter(w => pots[i].eligible.includes(w));
+    }
+    return [];
+  }
+
+  // ------------------------------------------------------------------ hand lifecycle
+  function startHand(st, ev) {
+    if (st.hand) return fail('a hand is already in progress');
+    const t = Number.isFinite(ev.t) ? ev.t : 0;
+    const active = st.players.filter(p => p.status === 'active' && p.chips > 0).map(p => p.seat);
+    if (active.length < 2) return fail('need at least 2 players with chips');
+    if (st.levelMinutes > 0 && st.timer.startT === null) st.timer.startT = t;
+    const b = blindsAt(st, t);
+    st.sb = b.sb; st.bb = b.bb;
+    const button = st.button === null ? active[0] : nextAfter(active, st.button);
+    st.button = button;
+    let sbSeat, bbSeat;
+    if (active.length === 2) { sbSeat = button; bbSeat = nextAfter(active, button); }
+    else { sbSeat = nextAfter(active, button); bbSeat = nextAfter(active, sbSeat); }
+    const seats = {};
+    for (const s of active) {
+      seats[s] = { seat: s, start: st.players[s].chips, chips: st.players[s].chips, bet: 0, total: 0, folded: false, allIn: false, acted: false, faced: 0 };
+    }
+    pay(seats[sbSeat], st.sb);
+    pay(seats[bbSeat], st.bb);
+    st.handNo += 1;
+    st.hand = {
+      no: st.handNo, button, sbSeat, bbSeat, sb: st.sb, bb: st.bb, street: 0, phase: 'betting',
+      order: active, seats, currentBet: st.bb, lastRaise: st.bb, toAct: null, cursor: bbSeat, runout: false,
+      pots: null, refunds: null,
+    };
+    st.lastResult = null;
+    return settle(st);
+  }
+
+  function closeHand(st, payouts, result) {
+    const h = st.hand;
+    for (const s of Object.values(h.seats)) st.players[s.seat].chips = s.chips + (payouts[s.seat] || 0);
+    st.lastResult = result;
+    st.hand = null;
+  }
+
+  function endUncontested(st, winner) {
+    const h = st.hand;
+    const amount = potTotal(h);
+    const net = {};
+    for (const s of Object.values(h.seats)) net[s.seat] = -s.total;
+    net[winner] += amount;
+    closeHand(st, { [winner]: amount }, { hand: h.no, kind: 'uncontested', winner, amount, pots: [], net });
+  }
+
+  function toShowdown(st) {
+    const h = st.hand;
+    h.phase = 'showdown';
+    h.toAct = null;
+    const bp = buildPots(h.order.map(s => ({ seat: s, total: h.seats[s].total, folded: h.seats[s].folded })));
+    h.pots = bp.pots; h.refunds = bp.refunds;
+    if (h.pots.every(p => p.auto)) return award(st, []);
+  }
+
+  // Decides who acts next, or ends the street / hand. Called after every change to the hand.
+  function settle(st) {
+    const h = st.hand;
+    const live = h.order.filter(s => !h.seats[s].folded);
+    if (live.length === 1) return endUncontested(st, live[0]);
+    const can = live.filter(s => !h.seats[s].allIn);
+    const matched = can.every(s => h.seats[s].bet >= h.currentBet);
+    const acted = can.every(s => h.seats[s].acted);
+    const complete = can.length === 0 || (can.length === 1 && matched) || (acted && matched);
+    if (!complete) {
+      const nxt = findNext(h, h.cursor, can);
+      if (nxt !== null) { h.toAct = nxt; return; }
+    }
+    h.toAct = null;
+    if (h.street === 3 || can.length <= 1) {
+      if (h.street < 3) h.runout = true;
+      return toShowdown(st);
+    }
+    h.street += 1;
+    h.currentBet = 0;
+    h.lastRaise = h.bb;
+    for (const s of h.order) { const x = h.seats[s]; x.bet = 0; x.acted = false; x.faced = 0; }
+    h.cursor = h.button;
+    h.toAct = findNext(h, h.cursor, can);
+  }
+
+  // ------------------------------------------------------------------ actions
+  function legalActions(st, seat) {
+    const h = st.hand;
+    if (!h || h.phase !== 'betting' || h.toAct !== seat) return { canAct: false };
+    const s = h.seats[seat];
+    const toCall = Math.max(0, h.currentBet - s.bet);
+    const maxTo = s.chips + s.bet;
+    const hasRights = !s.acted || (h.currentBet - s.faced) >= h.lastRaise;
+    const aggressive = maxTo > h.currentBet && hasRights;
+    const minTo = Math.min(maxTo, h.currentBet + h.lastRaise);
+    const P = potTotal(h);
+    const at = f => Math.max(minTo, Math.min(maxTo, Math.round(h.currentBet + f * (P + toCall))));
+    return {
+      canAct: true, pot: P, toCall, callAmount: Math.min(toCall, s.chips), currentBet: h.currentBet,
+      canFold: true, canCheck: toCall === 0, canCall: toCall > 0,
+      canBet: h.currentBet === 0 && aggressive, canRaise: h.currentBet > 0 && aggressive,
+      canAllIn: s.chips > 0 && (maxTo <= h.currentBet || aggressive),
+      minTo, maxTo, allInTo: maxTo,
+      presets: aggressive ? { min: minTo, half: at(0.5), threeQuarter: at(0.75), pot: at(1), allIn: maxTo } : null,
+    };
+  }
+
+  function raiseTo(h, s, to) {
+    pay(s, to - s.bet);
+    const inc = to - h.currentBet;
+    if (inc >= h.lastRaise) h.lastRaise = inc;
+    h.currentBet = to;
+  }
+
+  function applyAction(st, ev) {
+    const h = st.hand;
+    if (!h || h.phase !== 'betting') return fail('no betting round in progress');
+    const L = legalActions(st, ev.seat);
+    if (!L.canAct) return fail('not this player\'s turn');
+    const s = h.seats[ev.seat];
+    switch (ev.kind) {
+      case 'fold': s.folded = true; break;
+      case 'check': if (!L.canCheck) return fail('cannot check, there is a bet to call'); break;
+      case 'call': if (!L.canCall) return fail('nothing to call'); pay(s, L.callAmount); break;
+      case 'bet': case 'raise': {
+        if (ev.kind === 'bet' ? !L.canBet : !L.canRaise) return fail('cannot ' + ev.kind + ' now');
+        const to = ev.amount;
+        if (!isInt(to)) return fail('amount must be a whole number');
+        if (to > L.maxTo) return fail('more chips than the player has');
+        if (to < L.minTo) return fail('below the minimum ' + ev.kind);
+        raiseTo(h, s, to);
+        break;
+      }
+      case 'allin':
+        if (!L.canAllIn) return fail('cannot go all-in now');
+        if (L.maxTo <= h.currentBet) pay(s, L.callAmount); else raiseTo(h, s, L.maxTo);
+        break;
+      default: return fail('unknown action');
+    }
+    s.acted = true;
+    s.faced = h.currentBet;
+    h.cursor = ev.seat;
+    return settle(st);
+  }
+
+  // ------------------------------------------------------------------ showdown / award
+  function award(st, picks) {
+    const h = st.hand;
+    const chosen = {};
+    for (const p of picks || []) chosen[p.pot] = p.winners;
+    const payouts = {};
+    const potResults = [];
+    for (let i = 0; i < h.pots.length; i++) {
+      const pot = h.pots[i];
+      let winners;
+      if (pot.auto) winners = pot.eligible;
+      else {
+        winners = chosen[i];
+        if (!Array.isArray(winners) || winners.length === 0) return fail('pick at least one winner for pot ' + (i + 1));
+        if (new Set(winners).size !== winners.length) return fail('duplicate winner');
+        if (!winners.every(w => pot.eligible.includes(w))) return fail('a winner is not eligible for pot ' + (i + 1));
+      }
+      const shares = splitPot(pot.amount, winners, h.button, st.players.length);
+      for (const w of Object.keys(shares)) payouts[w] = (payouts[w] || 0) + shares[w];
+      potResults.push({ amount: pot.amount, eligible: pot.eligible, winners: winners.slice(), shares, uncalled: !!pot.uncalled });
+    }
+    for (const r of h.refunds || []) payouts[r.seat] = (payouts[r.seat] || 0) + r.amount;
+    const net = {};
+    for (const s of Object.values(h.seats)) net[s.seat] = (payouts[s.seat] || 0) - s.total;
+    closeHand(st, payouts, { hand: h.no, kind: 'showdown', pots: potResults, refunds: h.refunds || [], net });
+  }
+
+  function pickWinners(st, ev) {
+    if (!st.hand || st.hand.phase !== 'showdown') return fail('no showdown in progress');
+    return award(st, ev.picks);
+  }
+
+  // ------------------------------------------------------------------ other events
+  function seatOf(st, seat) { return isInt(seat) ? st.players[seat] : undefined; }
+
+  function apply(state, ev) {
+    if (!ev || typeof ev.type !== 'string') return fail('bad event');
+    const st = clone(state);
+    let r;
+    switch (ev.type) {
+      case 'startHand': r = startHand(st, ev); break;
+      case 'action': r = applyAction(st, ev); break;
+      case 'pickWinners': r = pickWinners(st, ev); break;
+      case 'rebuy': {
+        const p = seatOf(st, ev.seat);
+        if (!p) return fail('no such seat');
+        if (st.hand) return fail('rebuy is only allowed between hands');
+        if (!isInt(ev.amount) || ev.amount < 1) return fail('amount must be a positive whole number');
+        p.chips += ev.amount; p.buyIn += ev.amount; p.status = 'active';
+        break;
+      }
+      case 'adjust': {
+        const p = seatOf(st, ev.seat);
+        if (!p) return fail('no such seat');
+        if (st.hand) return fail('adjust is only allowed between hands');
+        if (!isInt(ev.delta) || p.chips + ev.delta < 0) return fail('invalid adjustment');
+        p.chips += ev.delta;
+        break;
+      }
+      case 'join': {
+        if (st.hand) return fail('players can join between hands');
+        if (st.players.length >= MAX_PLAYERS) return fail('table is full');
+        if (!isInt(ev.chips) || ev.chips < 1) return fail('chips must be a positive whole number');
+        const seat = st.players.length;
+        st.players.push({ seat, name: String(ev.name || 'Player ' + (seat + 1)).slice(0, 20), chips: ev.chips, buyIn: ev.chips, status: 'active' });
+        break;
+      }
+      case 'leave': {
+        const p = seatOf(st, ev.seat);
+        if (!p) return fail('no such seat');
+        if (st.hand && st.hand.phase === 'showdown') return fail('pick the winners first');
+        p.status = 'left';
+        if (st.hand) {
+          const s = st.hand.seats[ev.seat];
+          if (s && !s.folded) {
+            s.folded = true;
+            if (st.hand.toAct === ev.seat) st.hand.cursor = ev.seat;
+            r = settle(st);
+          }
+        }
+        break;
+      }
+      case 'setBlinds':
+        if (st.hand) return fail('change blinds between hands');
+        if (st.levelMinutes > 0) return fail('the blind timer controls the blinds');
+        if (!isInt(ev.sb) || ev.sb < 1) return fail('invalid small blind');
+        st.sb = ev.sb; st.bb = ev.sb * 2;
+        break;
+      case 'pause':
+        if (st.levelMinutes > 0 && st.timer.pausedAt === null && Number.isFinite(ev.t)) st.timer.pausedAt = ev.t;
+        else return fail('cannot pause');
+        break;
+      case 'resume':
+        if (st.timer.pausedAt !== null && Number.isFinite(ev.t)) { st.timer.pausedMs += ev.t - st.timer.pausedAt; st.timer.pausedAt = null; }
+        else return fail('not paused');
+        break;
+      default: return fail('unknown event type');
+    }
+    if (r && r.error) return r;
+    return { state: st };
+  }
+
+  // Replays an event list. The first event must be `init`. Illegal events are skipped; `undo` reverts the last effective event.
+  function replay(events) {
+    let state = null;
+    const stack = [], ignored = [];
+    (events || []).forEach((ev, i) => {
+      if (ev && ev.type === 'init') {
+        if (state !== null) { ignored.push({ i, error: 'already initialised' }); return; }
+        try { state = createGame(ev.config); } catch (e) { ignored.push({ i, error: e.message }); }
+        return;
+      }
+      if (state === null) { ignored.push({ i, error: 'game not initialised' }); return; }
+      if (ev && ev.type === 'undo') {
+        const prev = stack.pop();
+        if (prev) state = prev; else ignored.push({ i, error: 'nothing to undo' });
+        return;
+      }
+      const r = apply(state, ev);
+      if (r.error) { ignored.push({ i, error: r.error }); return; }
+      stack.push(state);
+      state = r.state;
+    });
+    return { state, ignored };
+  }
+
+  // ------------------------------------------------------------------ view model for the UI
+  function describe(st) {
+    const h = st.hand;
+    const players = st.players.map(p => {
+      const hs = h && h.seats[p.seat];
+      return {
+        seat: p.seat, name: p.name, status: p.status,
+        chips: hs ? hs.chips : p.chips, bet: hs ? hs.bet : 0, total: hs ? hs.total : 0,
+        inHand: !!hs, folded: hs ? hs.folded : false, allIn: hs ? hs.allIn : false,
+        isButton: st.button === p.seat, isSB: !!h && h.sbSeat === p.seat, isBB: !!h && h.bbSeat === p.seat, isToAct: !!h && h.toAct === p.seat,
+      };
+    });
+    let pots = [];
+    if (h) {
+      pots = h.phase === 'showdown' && h.pots ? h.pots
+        : buildPots(h.order.map(s => ({ seat: s, total: h.seats[s].total, folded: h.seats[s].folded }))).pots;
+    }
+    return {
+      handNo: st.handNo, phase: h ? h.phase : 'idle', street: h ? STREET_NAMES[h.street] : null, runout: h ? h.runout : false,
+      pot: h ? potTotal(h) : 0, pots, currentBet: h ? h.currentBet : 0, toAct: h ? h.toAct : null,
+      sb: st.sb, bb: st.bb, button: st.button, players, lastResult: st.lastResult,
+    };
+  }
+
+  return {
+    VERSION, STREET_NAMES, createGame, apply, replay, legalActions, buildPots, splitPot, suggestWinners,
+    makeLadder, blindsAt, describe, potTotal, chipsTotal,
+  };
+});
+
+</script>
+<script>
+'use strict';
+const E = PokerEngine;
+const KEY = 'pokerV2Cash', SETUP_KEY = 'pokerV2CashSetup', BB_KEY = 'pokerV2BB';
+const app = document.getElementById('app');
+
+const el = (tag, props = {}, text) => { const e = document.createElement(tag); Object.assign(e, props); if (text !== undefined) e.textContent = text; return e; };
+const nfmt = n => Number(n).toLocaleString('en-US');
+const fmtBB = (n, bb) => (Math.round(n / bb * 10) / 10).toString().replace(/\.0$/, '') + ' BB';
+
+let events = (() => { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch { return []; } })();
+let bbMode = localStorage.getItem(BB_KEY) === '1';   // show chips as big blinds
+const ui = { raise: null, picks: {} };
+let game = null;
+const saveEvents = () => localStorage.setItem(KEY, JSON.stringify(events));
+const chipsText = n => (bbMode && game) ? fmtBB(n, game.bb) : nfmt(n);
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.add('hidden'), 3500);
+}
+
+// ------------------------------------------------------------ modal helper
+function closeModal() { document.getElementById('modal').classList.add('hidden'); }
+function modal(title, build) {
+  const box = document.getElementById('modalBox');
+  box.replaceChildren(el('h2', {}, title));
+  build(box);
+  const close = el('button', { className: 'sec' }, 'Close');
+  close.onclick = closeModal;
+  box.append(close);
+  document.getElementById('modal').classList.remove('hidden');
+}
+document.getElementById('modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
+
+// ------------------------------------------------------------ committing events
+function commit(ev) {
+  const trial = E.replay(events.concat([ev]));
+  const bad = trial.ignored.find(x => x.i === events.length);
+  if (bad) { toast('Not allowed: ' + bad.error); return false; }
+  events.push(ev);
+  saveEvents();
+  ui.raise = null; ui.picks = {};
+  render();
+  return true;
+}
+
+// ------------------------------------------------------------ setup screen
+let uid = 100;
+let setup = (() => {
+  try { const s = JSON.parse(localStorage.getItem(SETUP_KEY)); if (s && Array.isArray(s.players) && s.players.length >= 2) { s.players.forEach(p => { p.uid = ++uid; }); return s; } } catch (e) { /* use defaults */ }
+  return { chips: 1000, sb: 10, timerOn: false, minutes: 15, players: [1, 2, 3].map(() => ({ uid: ++uid, name: '', chips: 1000 })) };
+})();
+const saveSetup = () => localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
+
+function ladderPreview() {
+  if (!(setup.sb >= 1)) return '';
+  return E.makeLadder(setup.sb, 6).map(s => s + '/' + s * 2).join(' → ') + ' …';
+}
+
+function renderSetup() {
+  app.replaceChildren();
+  const players = el('div', { className: 'card' });
+  players.append(el('h2', {}, 'Players'));
+  players.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'Drag ≡ (or use ▲▼) to set the turn order. The first player is the first dealer. Each player can have their own starting chips.'));
+  const list = el('div', { id: 'plist' });
+  setup.players.forEach((p, i) => {
+    const row = el('div', { className: 'prow2' });
+    row.dataset.uid = p.uid;
+    const handle = el('span', { className: 'handle', title: 'Drag to reorder' }, '≡');
+    const name = el('input', { className: 'pname', placeholder: 'Player ' + (i + 1), maxLength: 20 });
+    name.value = p.name;
+    name.oninput = () => { p.name = name.value; saveSetup(); };
+    const chips = el('input', { className: 'pchips', type: 'number', inputMode: 'numeric', min: 1 });
+    chips.value = p.chips;
+    chips.oninput = () => { p.chips = Number(chips.value); saveSetup(); };
+    const up = el('button', { className: 'sec tiny', title: 'Move up' }, '▲');
+    up.disabled = i === 0;
+    up.onclick = () => { [setup.players[i - 1], setup.players[i]] = [setup.players[i], setup.players[i - 1]]; saveSetup(); renderSetup(); };
+    const down = el('button', { className: 'sec tiny', title: 'Move down' }, '▼');
+    down.disabled = i === setup.players.length - 1;
+    down.onclick = () => { [setup.players[i + 1], setup.players[i]] = [setup.players[i], setup.players[i + 1]]; saveSetup(); renderSetup(); };
+    const rm = el('button', { className: 'danger tiny', title: 'Remove' }, '✕');
+    rm.disabled = setup.players.length <= 2;
+    rm.onclick = () => { setup.players.splice(i, 1); saveSetup(); renderSetup(); };
+    row.append(handle, name, chips, up, down, rm);
+
+    handle.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      if (handle.setPointerCapture) { try { handle.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
+      row.classList.add('dragging');
+      const move = ev => {
+        const others = [...list.children].filter(r => r !== row);
+        let placed = false;
+        for (const r of others) {
+          const b = r.getBoundingClientRect();
+          if (ev.clientY < b.top + b.height / 2) { list.insertBefore(row, r); placed = true; break; }
+        }
+        if (!placed) list.appendChild(row);
+      };
+      const finish = () => {
+        handle.removeEventListener('pointermove', move);
+        handle.removeEventListener('pointerup', finish);
+        handle.removeEventListener('pointercancel', finish);
+        row.classList.remove('dragging');
+        const order = [...list.children].map(r => Number(r.dataset.uid));
+        setup.players.sort((a, b) => order.indexOf(a.uid) - order.indexOf(b.uid));
+        saveSetup(); renderSetup();
+      };
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', finish);
+      handle.addEventListener('pointercancel', finish);
+    });
+    list.append(row);
+  });
+  players.append(list);
+
+  const add = el('button', { className: 'sec', id: 'btnAddPlayer' }, '+ Add player');
+  add.disabled = setup.players.length >= 9;
+  add.onclick = () => { setup.players.push({ uid: ++uid, name: '', chips: setup.chips }); saveSetup(); renderSetup(); };
+  players.append(add);
+  app.append(players);
+
+  const rules = el('div', { className: 'card' });
+  rules.append(el('h2', {}, 'Chips and blinds'));
+  const r1 = el('div', { className: 'row' });
+  r1.append(el('div', { className: 'muted', style: 'flex:1' }, 'Starting chips (all players)'));
+  const sc = el('input', { id: 'inChips', type: 'number', inputMode: 'numeric', min: 1, style: 'width:110px' });
+  sc.value = setup.chips;
+  sc.onchange = () => { setup.chips = Number(sc.value); setup.players.forEach(p => { p.chips = setup.chips; }); saveSetup(); renderSetup(); };
+  r1.append(sc);
+  rules.append(r1);
+  const r2 = el('div', { className: 'row' });
+  r2.append(el('div', { className: 'muted', style: 'flex:1' }, 'Small blind (big blind is automatically double)'));
+  const sb = el('input', { id: 'inSb', type: 'number', inputMode: 'numeric', min: 1, style: 'width:110px' });
+  sb.value = setup.sb;
+  sb.onchange = () => { setup.sb = Number(sb.value); saveSetup(); renderSetup(); };
+  r2.append(sb);
+  rules.append(r2);
+  rules.append(el('div', { className: 'muted', id: 'bbLine' }, 'Big blind: ' + (setup.sb * 2)));
+
+  const tl = el('label', { className: 'muted', style: 'display:block;margin-top:12px' });
+  const tcb = el('input', { type: 'checkbox', id: 'inTimerOn' });
+  tcb.checked = !!setup.timerOn;
+  tcb.onchange = () => { setup.timerOn = tcb.checked; saveSetup(); renderSetup(); };
+  tl.append(tcb, document.createTextNode('Increase the blinds automatically'));
+  rules.append(tl);
+  if (setup.timerOn) {
+    const r3 = el('div', { className: 'row', style: 'margin-top:8px' });
+    r3.append(el('div', { className: 'muted', style: 'flex:1' }, 'Every (minutes)'));
+    const mi = el('input', { id: 'inMinutes', type: 'number', inputMode: 'numeric', min: 1, style: 'width:110px' });
+    mi.value = setup.minutes;
+    mi.onchange = () => { setup.minutes = Number(mi.value); saveSetup(); };
+    r3.append(mi);
+    rules.append(r3);
+    rules.append(el('div', { className: 'muted' }, 'Blinds (small/big): ' + ladderPreview() + ' The change applies from the next hand.'));
+  }
+  app.append(rules);
+
+  const start = el('button', { id: 'btnStartGame', style: 'width:100%;font-size:18px;padding:14px' }, 'Start game');
+  start.onclick = startGame;
+  app.append(start);
+}
+
+function startGame() {
+  const players = setup.players.map((p, i) => ({ name: (p.name || '').trim() || 'Player ' + (i + 1), chips: p.chips }));
+  if (players.some(p => !Number.isInteger(p.chips) || p.chips < 1)) { toast('Starting chips must be whole numbers of at least 1.'); return; }
+  if (!Number.isInteger(setup.sb) || setup.sb < 1) { toast('The small blind must be a whole number of at least 1.'); return; }
+  if (setup.timerOn && !(Number.isInteger(setup.minutes) && setup.minutes >= 1)) { toast('Enter the blind timer in whole minutes.'); return; }
+  const config = { players, sb: setup.sb, levelMinutes: setup.timerOn ? setup.minutes : 0, engineVersion: E.VERSION };
+  const trial = E.replay([{ type: 'init', config }]);
+  if (!trial.state) { toast(trial.ignored[0] ? trial.ignored[0].error : 'Cannot start'); return; }
+  events = [{ type: 'init', config }];
+  saveEvents();
+  render();
+}
+
+// ------------------------------------------------------------ table screen
+function levelInfo() {
+  if (!(game.levelMinutes > 0)) return '';
+  if (game.timer.startT === null) return 'Blind timer starts with the first hand · every ' + game.levelMinutes + ' min';
+  const now = Date.now(), ms = game.levelMinutes * 60000;
+  let elapsed = now - game.timer.startT - game.timer.pausedMs;
+  if (game.timer.pausedAt !== null) elapsed -= (now - game.timer.pausedAt);
+  const level = Math.max(0, Math.floor(elapsed / ms));
+  const last = level >= game.ladder.length - 1;
+  if (game.timer.pausedAt !== null) return 'Timer paused';
+  if (last) return 'Top blind level reached';
+  const left = Math.max(0, (level + 1) * ms - elapsed);
+  const nxt = game.ladder[level + 1];
+  const mm = Math.floor(left / 60000), ss = Math.floor(left / 1000) % 60;
+  return 'Next blinds ' + nxt + '/' + nxt * 2 + ' in ' + mm + ':' + String(ss).padStart(2, '0') + ' (from the next hand)';
+}
+function tickTimer() { const t = document.getElementById('timerLine'); if (t && game) t.textContent = levelInfo(); }
+setInterval(tickTimer, 1000);
+
+const pname = seat => game.players[seat] ? game.players[seat].name : '?';
+
+function resultText() {
+  const r = game.lastResult;
+  if (!r) return '';
+  if (r.kind === 'uncontested') return 'Hand ' + r.hand + ': ' + pname(r.winner) + ' won ' + chipsText(r.amount) + ' (everyone else folded).';
+  const won = {};
+  r.pots.forEach(p => { for (const s of Object.keys(p.shares)) won[s] = (won[s] || 0) + p.shares[s]; });
+  r.refunds.forEach(x => { won[x.seat] = (won[x.seat] || 0) + x.amount; });
+  const parts = Object.keys(won).map(Number).sort((a, b) => a - b).map(s => pname(s) + ' ' + chipsText(won[s]));
+  return 'Hand ' + r.hand + ' paid: ' + parts.join(', ') + '.';
+}
+
+function render() {
+  const r = E.replay(events);
+  game = r.state;
+  if (!game) { events = []; saveEvents(); renderSetup(); return; }
+  renderTable();
+}
+
+function renderTable() {
+  const d = E.describe(game);
+  app.replaceChildren();
+
+  // ---- pot
+  const top = el('div', { className: 'card center' });
+  const head = el('div', { className: 'row', style: 'justify-content:space-between;margin-bottom:0' });
+  head.append(el('div', { className: 'muted' }, d.handNo ? 'Hand ' + d.handNo + (d.street ? ' · ' + d.street : '') + (d.runout ? ' · all-in run-out' : '') : 'Not started'));
+  head.append(el('div', { className: 'muted' }, 'Blinds ' + d.sb + '/' + d.bb));
+  const menu = el('button', { id: 'btnMenu', className: 'sec tiny' }, '⋮ Menu');
+  menu.onclick = openMenu;
+  head.append(menu);
+  top.append(head);
+  top.append(el('div', { className: 'potlabel' }, 'TOTAL POT'));
+  top.append(el('div', { className: 'pot', id: 'potValue' }, chipsText(d.pot)));
+  if (d.phase !== 'idle' && d.pots.length > 1) {
+    top.append(el('div', { className: 'sidepots' }, d.pots.map((p, i) => (i === 0 ? 'Main ' : 'Side ' + i + ' ') + chipsText(p.amount)).join(' · ')));
+  }
+  top.append(el('div', { className: 'timer', id: 'timerLine' }, levelInfo()));
+  app.append(top);
+
+  // ---- seats
+  const seats = el('div', { className: 'card' });
+  d.players.forEach(p => {
+    const row = el('div', { className: 'seat' + (p.isToAct ? ' turn' : '') + (p.folded || p.status === 'left' ? ' folded' : '') });
+    const who = el('div', { className: 'who' });
+    const nm = el('div', { className: 'nm' }, p.name);
+    if (p.isButton) nm.append(el('span', { className: 'badge d' }, 'D'));
+    if (p.isSB) nm.append(el('span', { className: 'badge' }, 'SB'));
+    if (p.isBB) nm.append(el('span', { className: 'badge' }, 'BB'));
+    who.append(nm);
+    let st = '';
+    if (p.status === 'left') st = 'Left the table';
+    else if (p.inHand && p.folded) st = 'Folded';
+    else if (p.inHand && p.allIn) st = 'All-in · in for ' + chipsText(p.total);
+    else if (p.inHand) st = p.bet > 0 ? 'Bet ' + chipsText(p.bet) : (p.isToAct ? 'To act' : 'In hand');
+    else if (p.chips === 0) st = 'Out of chips';
+    else if (d.phase !== 'idle') st = 'Sitting out';
+    who.append(el('div', { className: 'st' }, st));
+    const stack = el('div', { className: 'stack', title: 'Tap to switch between chips and big blinds' }, chipsText(p.chips));
+    stack.onclick = () => { bbMode = !bbMode; localStorage.setItem(BB_KEY, bbMode ? '1' : '0'); render(); };
+    row.append(who, stack);
+    seats.append(row);
+  });
+  seats.append(el('div', { className: 'muted' }, 'Tap any chip count to switch between chips and big blinds.'));
+  app.append(seats);
+
+  // ---- action area
+  const box = el('div', { className: 'card' });
+  if (d.phase === 'betting') renderBetting(d, box);
+  else if (d.phase === 'showdown') renderShowdown(d, box);
+  else renderIdle(d, box);
+  app.append(box);
+}
+
+function renderIdle(d, box) {
+  if (game.lastResult) box.append(el('div', { className: 'pos', style: 'margin-bottom:10px', id: 'resultLine' }, resultText()));
+  const ready = game.players.filter(p => p.status === 'active' && p.chips > 0).length;
+  if (ready >= 2) {
+    const b = el('button', { id: 'btnStartHand', style: 'width:100%;font-size:18px;padding:14px' }, game.handNo ? 'Deal next hand' : 'Deal first hand');
+    b.onclick = () => commit({ type: 'startHand', t: Date.now() });
+    box.append(b);
+  } else {
+    box.append(el('div', { className: 'turnbanner' }, 'Game over'));
+    box.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'Fewer than two players have chips. Use the menu to rebuy, or see the results.'));
+    const b = el('button', { id: 'btnResults' }, 'Show results');
+    b.onclick = showResults;
+    box.append(b);
+  }
+  const out = game.players.filter(p => p.status === 'active' && p.chips === 0).map(p => p.name);
+  if (out.length) box.append(el('div', { className: 'muted', style: 'margin-top:8px' }, out.join(', ') + (out.length > 1 ? ' are' : ' is') + ' out of chips. Menu → Rebuy to let them back in.'));
+}
+
+function renderBetting(d, box) {
+  const seat = d.toAct;
+  const L = E.legalActions(game, seat);
+  box.append(el('div', { className: 'turnbanner', id: 'turnBanner' }, pname(seat) + '\'s turn'));
+  box.append(el('div', { className: 'muted', style: 'margin-bottom:10px' }, L.toCall > 0 ? 'To call: ' + chipsText(L.callAmount) + (L.callAmount < L.toCall ? ' (all you have)' : '') : 'Nothing to call'));
+  const bar = el('div', { className: 'actions' });
+
+  const fold = el('button', { className: 'danger', id: 'btnFold' }, 'Fold');
+  fold.onclick = () => {
+    if (L.canCheck && !confirm('You can check for free. Fold anyway?')) return;
+    commit({ type: 'action', seat, kind: 'fold' });
+  };
+  bar.append(fold);
+
+  if (L.canCheck) {
+    const c = el('button', { className: 'sec', id: 'btnCheck' }, 'Check');
+    c.onclick = () => commit({ type: 'action', seat, kind: 'check' });
+    bar.append(c);
+  } else {
+    const c = el('button', { id: 'btnCall' }, 'Call ' + chipsText(L.callAmount));
+    c.onclick = () => commit({ type: 'action', seat, kind: 'call' });
+    bar.append(c);
+  }
+  if ((L.canBet || L.canRaise) && L.minTo < L.maxTo) {
+    const r = el('button', { className: 'gold', id: 'btnRaise' }, (L.canBet ? 'Bet' : 'Raise') + (ui.raise ? ' ▲' : '…'));
+    r.onclick = () => { ui.raise = ui.raise ? null : { amount: L.minTo }; render(); };
+    bar.append(r);
+  }
+  if (L.canAllIn) {
+    const a = el('button', { className: 'gold', id: 'btnAllIn' }, 'All-in ' + chipsText(L.maxTo));
+    a.onclick = () => { if (confirm('All-in for ' + nfmt(L.maxTo) + '?')) commit({ type: 'action', seat, kind: 'allin' }); };
+    bar.append(a);
+  }
+  box.append(bar);
+  if (ui.raise && (L.canBet || L.canRaise) && L.minTo < L.maxTo) box.append(raisePanel(L, seat));
+}
+
+function raisePanel(L, seat) {
+  const wrap = el('div', { className: 'raisebox' });
+  const label = el('div', { className: 'raiselabel', id: 'raiseLabel' });
+  const range = el('input', { type: 'range', id: 'rangeRaise', min: L.minTo, max: L.maxTo, step: 1 });
+  const num = el('input', { type: 'number', id: 'numRaise', inputMode: 'numeric', min: L.minTo, max: L.maxTo });
+  const confirmBtn = el('button', { id: 'btnConfirmRaise', style: 'width:100%;margin-top:10px;font-size:18px;padding:14px' });
+  const verb = L.canBet ? 'Bet' : 'Raise to';
+
+  const set = v => {
+    v = Math.round(Number(v));
+    if (!Number.isFinite(v)) return;
+    v = Math.max(L.minTo, Math.min(L.maxTo, v));
+    ui.raise.amount = v;
+    range.value = v; num.value = v;
+    label.textContent = nfmt(v) + ' · ' + fmtBB(v, game.bb);
+    confirmBtn.textContent = v === L.maxTo ? 'All-in ' + chipsText(v) : verb + ' ' + chipsText(v);
+  };
+
+  const step = Math.max(1, game.bb);
+  const minus = el('button', { className: 'sec', id: 'btnMinus' }, '−');
+  minus.onclick = () => set(ui.raise.amount - step);
+  const plus = el('button', { className: 'sec', id: 'btnPlus' }, '+');
+  plus.onclick = () => set(ui.raise.amount + step);
+  range.oninput = () => set(range.value);
+  num.onchange = () => set(num.value);
+
+  const presets = el('div', { className: 'presets' });
+  const seen = new Set();
+  [['Min', L.presets.min], ['½ pot', L.presets.half], ['¾ pot', L.presets.threeQuarter], ['Pot', L.presets.pot], ['All-in', L.presets.allIn]].forEach(([name, v]) => {
+    if (seen.has(v)) return;
+    seen.add(v);
+    const b = el('button', { className: 'sec', title: nfmt(v) }, name);
+    b.dataset.value = v;
+    b.onclick = () => set(v);
+    presets.append(b);
+  });
+
+  confirmBtn.onclick = () => commit({ type: 'action', seat, kind: L.canBet ? 'bet' : 'raise', amount: ui.raise.amount });
+
+  const stepper = el('div', { className: 'stepper' });
+  stepper.append(minus, num, plus);
+  wrap.append(label, range, stepper, presets, confirmBtn);
+  set(ui.raise.amount);
+  return wrap;
+}
+
+function effectivePicks(h) {
+  const eff = {};
+  h.pots.forEach((p, i) => {
+    if (p.auto) return;
+    eff[i] = ui.picks[i] !== undefined ? ui.picks[i] : E.suggestWinners(h.pots, eff, i);
+  });
+  return eff;
+}
+
+function renderShowdown(d, box) {
+  const h = game.hand;
+  box.append(el('div', { className: 'turnbanner' }, 'Who won?'));
+  box.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'Tap the winner of each pot. Tap two players for a split. ' + (d.runout ? 'Everyone is all-in: deal the remaining cards, then pick.' : '')));
+  const eff = effectivePicks(h);
+  h.pots.forEach((p, i) => {
+    const sec = el('div', { className: 'potbox' });
+    const title = (h.pots.length === 1 ? 'Pot' : i === 0 ? 'Main pot' : 'Side pot ' + i) + ' · ' + chipsText(p.amount);
+    sec.append(el('div', {}, title));
+    if (p.auto) {
+      sec.append(el('div', { className: 'muted' }, p.uncalled ? 'Returned to ' + pname(p.eligible[0]) + ' (nobody called)' : pname(p.eligible[0]) + ' wins this pot (no contest)'));
+    } else {
+      p.eligible.forEach(s => {
+        const on = (eff[i] || []).includes(s);
+        const b = el('button', { className: 'sec pick' + (on ? ' on' : '') }, pname(s));
+        b.dataset.pot = i; b.dataset.seat = s;
+        b.onclick = () => {
+          const cur = (eff[i] || []).slice();
+          const at = cur.indexOf(s);
+          if (at >= 0) cur.splice(at, 1); else cur.push(s);
+          ui.picks[i] = cur;
+          render();
+        };
+        sec.append(b);
+      });
+    }
+    box.append(sec);
+  });
+  const ok = h.pots.every((p, i) => p.auto || (eff[i] && eff[i].length));
+  const confirmBtn = el('button', { id: 'btnConfirmWinners', style: 'width:100%;margin-top:12px;font-size:18px;padding:14px' }, 'Confirm winners');
+  confirmBtn.disabled = !ok;
+  confirmBtn.onclick = () => {
+    const picks = [];
+    h.pots.forEach((p, i) => { if (!p.auto) picks.push({ pot: i, winners: eff[i] }); });
+    commit({ type: 'pickWinners', picks });
+  };
+  box.append(confirmBtn);
+}
+
+// ------------------------------------------------------------ menu and dialogs
+function playerSelect(filter) {
+  const s = el('select', { style: 'width:100%;margin-bottom:8px' });
+  game.players.filter(filter || (() => true)).forEach(p => s.append(el('option', { value: p.seat }, p.name)));
+  return s;
+}
+
+function openMenu() {
+  modal('Menu', box => {
+    const add = (text, fn, cls) => { const b = el('button', { className: cls || 'sec' }, text); b.onclick = fn; box.append(b); return b; };
+    add('Undo last step', () => { closeModal(); commit({ type: 'undo' }); });
+    add('Rebuy / add chips', () => dialogAmount('Rebuy', 'Chips to add', game.players.map(p => p.buyIn)[0] || 1000, (seat, v) => commit({ type: 'rebuy', seat, amount: v }), () => true));
+    add('Adjust chips (fix a mistake)', () => dialogAmount('Adjust chips', 'Change (use a minus to remove)', 0, (seat, v) => commit({ type: 'adjust', seat, delta: v }), () => true, true));
+    add('A player leaves the table', () => dialogLeave());
+    if (game.levelMinutes > 0) {
+      const paused = game.timer.pausedAt !== null;
+      add(paused ? 'Resume blind timer' : 'Pause blind timer', () => { closeModal(); commit({ type: paused ? 'resume' : 'pause', t: Date.now() }); });
+    } else {
+      add('Change blinds (between hands)', () => dialogBlinds());
+    }
+    add('Show chips as ' + (bbMode ? 'chips' : 'big blinds'), () => { bbMode = !bbMode; localStorage.setItem(BB_KEY, bbMode ? '1' : '0'); closeModal(); render(); });
+    add('Results so far', () => showResults());
+    add('New game (clears this one)', () => {
+      if (!confirm('Discard this game and start a new one?')) return;
+      events = []; saveEvents(); closeModal(); render();
+    }, 'danger');
+  });
+}
+
+function dialogAmount(title, labelText, def, onOk, filter, allowNegative) {
+  modal(title, box => {
+    const sel = playerSelect(filter);
+    const inp = el('input', { type: 'number', inputMode: 'numeric', style: 'width:100%;margin-bottom:8px', id: 'dlgAmount' });
+    inp.value = def;
+    box.append(sel, el('div', { className: 'muted' }, labelText), inp);
+    const ok = el('button', { id: 'dlgOk' }, 'OK');
+    ok.onclick = () => {
+      const v = Number(inp.value);
+      if (!Number.isInteger(v) || (!allowNegative && v < 1) || v === 0) { toast('Enter a whole number' + (allowNegative ? '' : ' of at least 1') + '.'); return; }
+      if (onOk(Number(sel.value), v)) closeModal();
+    };
+    box.append(ok);
+  });
+}
+
+function dialogLeave() {
+  modal('A player leaves', box => {
+    const sel = playerSelect(p => p.status === 'active');
+    box.append(sel, el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'If a hand is running, they fold. Their chips stay recorded in the results.'));
+    const ok = el('button', { className: 'danger' }, 'Remove from the table');
+    ok.onclick = () => { if (commit({ type: 'leave', seat: Number(sel.value) })) closeModal(); };
+    box.append(ok);
+  });
+}
+
+function dialogBlinds() {
+  modal('Change blinds', box => {
+    const inp = el('input', { type: 'number', inputMode: 'numeric', style: 'width:100%;margin-bottom:8px' });
+    inp.value = game.sb;
+    box.append(el('div', { className: 'muted' }, 'Small blind (big blind is double). Only between hands.'), inp);
+    const ok = el('button', {}, 'OK');
+    ok.onclick = () => { if (commit({ type: 'setBlinds', sb: Number(inp.value) })) closeModal(); };
+    box.append(ok);
+  });
+}
+
+function showResults() {
+  modal('Results so far', box => {
+    const t = el('table');
+    const head = el('tr');
+    ['Player', 'Bought in', 'Chips', 'Net'].forEach(h => head.append(el('th', {}, h)));
+    t.append(head);
+    game.players.forEach(p => {
+      const hs = game.hand && game.hand.seats[p.seat];
+      const chips = hs ? hs.chips + hs.total : p.chips;
+      const net = chips - p.buyIn;
+      const tr = el('tr');
+      tr.append(el('td', {}, p.name + (p.status === 'left' ? ' (left)' : '')), el('td', {}, nfmt(p.buyIn)), el('td', {}, nfmt(chips)),
+        el('td', { className: net > 0 ? 'pos' : net < 0 ? 'neg' : '' }, (net > 0 ? '+' : '') + nfmt(net)));
+      t.append(tr);
+    });
+    box.append(t, el('div', { className: 'muted', style: 'margin:8px 0' }, 'Net = chips now minus everything the player bought in. During a hand, chips already bet are counted.'));
+  });
+}
+
+// ------------------------------------------------------------ keep the screen on
+let wakeLock = null;
+async function requestWake() {
+  if (!('wakeLock' in navigator) || wakeLock) return;
+  try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch (e) { /* retried on next tap */ }
+}
+document.addEventListener('pointerdown', requestWake);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWake(); });
+
+render();
+</script>
+</body>
+</html>
