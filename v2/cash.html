@@ -80,6 +80,17 @@
   .pick.on.split::after { content:'SPLIT'; }
   .seat.tap { cursor:pointer; }
   .seat.tap .chev { color:#6b7280; font-size:20px; margin-left:2px; }
+  .codebox { font-size:44px; font-weight:800; letter-spacing:10px; text-align:center; color:var(--gold); margin:4px 0 2px; font-family:ui-monospace, Menlo, monospace; }
+  .codein { width:100%; font-size:30px; letter-spacing:8px; text-align:center; text-transform:uppercase; font-family:ui-monospace, Menlo, monospace; margin-bottom:8px; }
+  .backcard { border:2px solid var(--gold); }
+  .hostcard { border:2px solid var(--gold); background:#3b2a05; }
+  .seatmap { position:relative; width:100%; aspect-ratio:1.3; margin:4px 0 8px; }
+  .seatmap .felt { position:absolute; inset:15% 13%; border-radius:50%; background:radial-gradient(#15803d,#064e2b); border:5px solid #78350f;
+                   display:flex; align-items:center; justify-content:center; color:#d1fae5; font-size:13px; text-align:center; padding:0 12%; }
+  .seatmap .sp { position:absolute; transform:translate(-50%,-50%); width:22%; min-height:44px; padding:6px 2px; font-size:13px; border-radius:12px;
+                 text-align:center; line-height:1.2; overflow:hidden; text-overflow:ellipsis; }
+  .seatmap button.sp { background:#111827; border:2px dashed var(--gold); color:var(--gold); font-weight:700; }
+  .seatmap div.sp { background:#374151; color:#e5e7eb; border:2px solid #4b5563; }
   .mhead { font-size:12px; letter-spacing:1px; text-transform:uppercase; color:var(--muted); margin:12px 0 6px; }
   .mhead:first-of-type { margin-top:4px; }
   .mhint { font-size:13px; color:var(--muted); margin:-2px 0 8px; }
@@ -209,6 +220,8 @@
  *   sitOut / sitIn { seat }              owner (or host)
  *   timeout    { seat }                  anyone seated: valid only when the turn clock has run out; auto-check or fold
  *   setCoHost  { uid }                   host only
+ *   setHost    { uid }                   the host hands over hosting, or a player takes it (uid = themselves; the database rules
+ *                                        decide when: the creator at any time, others after the host has been away 5 minutes). Never undone.
  *   settings   { json }                  host: {turnClock, autoDeal}
  *   endGame    {}                        host, between hands
  *   claim on a TAKEN seat = a request to get that seat back (new phone, browser data lost); the host answers with
@@ -225,7 +238,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const VERSION = 3;   // 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer
+  const VERSION = 4;   // 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost
   const MAX_PLAYERS = 9;
   const STREET_NAMES = ['preflop', 'flop', 'turn', 'river'];
 
@@ -588,6 +601,7 @@
       case 'settings': case 'endGame': case 'undo': case 'reassign': case 'dismissRequest': case 'arrange': case 'setDealer':
         return host ? null : fail('host only');
       case 'setCoHost': return by === st.host ? null : fail('host only');
+      case 'setHost': return (by === st.host || ev.uid === by) ? null : fail('host only');
       case 'rebuy': case 'action': case 'sitOut': case 'sitIn': case 'leave':
         return (owner || host) ? null : fail('not your seat');
       case 'timeout':
@@ -689,6 +703,11 @@
       case 'setCoHost':
         st.coHost = (typeof ev.uid === 'string' && ev.uid) ? ev.uid : null;
         break;
+      case 'setHost':
+        if (!st.multi || typeof ev.uid !== 'string' || !ev.uid) return fail('missing user');
+        st.host = ev.uid;
+        if (st.coHost === ev.uid) st.coHost = null;
+        break;
       case 'reassign': {
         const p = seatOf(st, ev.seat);
         if (!st.multi || !p || p.status !== 'active') return fail('no such player');
@@ -773,6 +792,7 @@
       if (state === null) { ignored.push({ i, error: 'game not initialised' }); return; }
       if (ev && ev.type === 'undo') {
         if (state.multi && !isHostBy(state, ev.by)) { ignored.push({ i, error: 'host only' }); return; }
+        if (effective.length && effective[effective.length - 1].type === 'setHost') { ignored.push({ i, error: 'a host change cannot be undone' }); return; }
         const prev = stack.pop();
         if (prev) { state = prev; effective.pop(); } else ignored.push({ i, error: 'nothing to undo' });
         return;
@@ -1054,12 +1074,15 @@
  * Backend contract (all methods may be async where noted):
  *   uid()                         -> this phone's user id (string) or null (watch only)
  *   now()                         -> server time estimate in ms
- *   createTable(gid, meta, code)  -> Promise     (host: writes tables/<gid>/meta, then joinCodes/<gid>)
- *   join(gid, code)               -> Promise     (writes claims/<gid>/<uid> = code: proof of knowing the join code)
+ *   createTable(gid, meta, code)  -> Promise     (host: writes tables/<gid>/meta, joinCodes/<gid> and rooms/<code>; rejects 'code taken')
+ *   readRoom(code)                -> Promise<gid|null>   (rooms/<code>: which table a code opens)
+ *   join(gid, code)               -> Promise     (writes claims/<gid>/<uid> = code: proof of knowing the table code)
+ *   setHost(gid, uid, wire)       -> { key, promise }   (one atomic write: meta.host, meta.hostSeen and the setHost event)
+ *   heartbeat(gid)                -> Promise     (host: meta.hostSeen = server time, so players can tell the host is still there)
  *   subscribe(gid, handlers)      -> unsubscribe  handlers: onMeta(meta|null), onEvent(key, wire), onRemoved(key), onError(err)
  *   push(gid, wireEvent)          -> { key, promise }   (adds the server timestamp `t` itself; local echo appears at once)
  *   setCoHost(gid, uid)           -> Promise     (mirrors the co-host into meta so the database rules can see it)
- *   deleteTable(gid)              -> Promise     (host: removes events, claims and join code)
+ *   deleteTable(gid, code)        -> Promise     (host, or anyone once the table is idle 12 h: removes the table, claims, join code and room)
  *
  * The game state is never stored: every phone replays the event log (ordered by server timestamp, then push key) with PokerEngine and gets the same table.
  */
@@ -1070,7 +1093,11 @@
   'use strict';
 
   const GID_RE = /^[a-z0-9]{20}$/;
-  const CODE_RE = /^[A-Za-z0-9]{16}$/;
+  // Table codes: 5 capitals without I, L and O (easy to read out loud), about 6.4 million codes.
+  const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+  const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ]{5}$/;
+  const HOST_AWAY_MS = 5 * 60 * 1000;      // players may take over hosting after this (the rules check the same number)
+  const HEARTBEAT_MS = 60 * 1000;
   const WIRE_FIELDS = ['by', 't', 'type', 'seat', 'kind', 'amount', 'delta', 'sb', 'name', 'uid'];
 
   function randomId(n, alphabet) {
@@ -1081,17 +1108,19 @@
     return Array.from(a, x => alphabet[x % alphabet.length]).join('');
   }
   const newGid = () => randomId(20, 'abcdefghijklmnopqrstuvwxyz0123456789');
-  const newCode = () => randomId(16, 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789');
+  const newCode = () => randomId(5, CODE_ALPHABET);
+  // What a person typed as a code: capitals, no spaces; returns null if it cannot be a code.
+  const cleanCode = s => { const c = String(s || '').toUpperCase().replace(/[^A-Z]/g, ''); return CODE_RE.test(c) ? c : null; };
 
-  // #join=<gid>.<code> opens a table and lets you take a seat; #watch=<gid> only watches.
+  // #t=<CODE> opens a table to join (the app looks the code up); #watch=<gid> only watches.
   function parseLink(hash) {
-    let m = /^#join=([a-z0-9]{20})\.([A-Za-z0-9]{16})$/.exec(hash || '');
-    if (m) return { mode: 'join', gid: m[1], code: m[2] };
+    let m = /^#t=([A-Za-z]{5})$/.exec(hash || '');
+    if (m && cleanCode(m[1])) return { mode: 'join', gid: null, code: cleanCode(m[1]) };
     m = /^#watch=([a-z0-9]{20})$/.exec(hash || '');
     if (m) return { mode: 'watch', gid: m[1], code: null };
     return null;
   }
-  const joinLink = (base, gid, code) => base.split('#')[0] + '#join=' + gid + '.' + code;
+  const joinLink = (base, code) => base.split('#')[0] + '#t=' + code;
   const watchLink = (base, gid) => base.split('#')[0] + '#watch=' + gid;
 
   // ---- wire format: only the fields the database rules allow; complex payloads travel as a JSON string in `json`
@@ -1108,7 +1137,7 @@
     for (const k of WIRE_FIELDS) if (w[k] !== undefined) ev[k] = w[k];
     if (typeof w.json === 'string') {
       if (w.type === 'pickWinners') { try { ev.picks = JSON.parse(w.json).picks; } catch (e) { ev.picks = null; } }
-      else if (w.type === 'init') { try { ev.config = Object.assign({}, JSON.parse(w.json), { multi: true, host: meta && meta.host }); } catch (e) { ev.config = null; } }
+      else if (w.type === 'init') { try { ev.config = Object.assign({}, JSON.parse(w.json), { multi: true, host: meta && (meta.creator || meta.host) }); } catch (e) { ev.config = null; } }
       else ev.json = w.json;
     }
     return ev;
@@ -1118,16 +1147,31 @@
   async function createTable(backend, config) {
     const uid = backend.uid();
     if (!uid) throw new Error('not signed in');
-    const gid = newGid(), code = newCode();
     const cfg = Object.assign({}, config, { multi: true, host: uid });
     E.createGame(cfg);                                           // validates the settings (throws if they are bad)
-    await backend.createTable(gid, { host: uid, createdAt: backend.now(), v: 1 }, code);
-    const { promise } = backend.push(gid, toWire({ by: uid, type: 'init', config: cfg }));
-    await promise;
-    return { gid, code };
+    // A code still used by an open table is refused by the database; try a few others (it almost never happens).
+    for (let attempt = 0; ; attempt++) {
+      const gid = newGid(), code = newCode();
+      try {
+        await backend.createTable(gid, { host: uid, creator: uid, createdAt: backend.now(), v: 2, code }, code);
+      } catch (e) {
+        if (attempt < 4 && /code taken|permission/i.test(String(e && e.message))) continue;
+        throw e;
+      }
+      const { promise } = backend.push(gid, toWire({ by: uid, type: 'init', config: cfg }));
+      await promise;
+      return { gid, code };
+    }
+  }
+  // Looks a code up: the table id, or null when no open table has this code.
+  async function findTable(backend, code) {
+    const c = cleanCode(code);
+    if (!c) return null;
+    const gid = await backend.readRoom(c);
+    return typeof gid === 'string' && GID_RE.test(gid) ? gid : null;
   }
   async function joinTable(backend, gid, code) {
-    if (!GID_RE.test(gid) || !CODE_RE.test(code)) throw new Error('that join link is not valid');
+    if (!GID_RE.test(gid) || !CODE_RE.test(code)) throw new Error('that table code is not valid');
     await backend.join(gid, code);
   }
 
@@ -1159,7 +1203,7 @@
       const tOf = k => { const t = events.get(k).t; return Number.isFinite(t) ? t : Infinity; };
       const keys = [...events.keys()].sort((x, y) => (tOf(x) - tOf(y)) || (x < y ? -1 : x > y ? 1 : 0));
       let initKey = null;
-      if (meta) initKey = keys.find(k => events.get(k).type === 'init' && events.get(k).by === meta.host) || null;
+      if (meta) initKey = keys.find(k => events.get(k).type === 'init' && events.get(k).by === (meta.creator || meta.host)) || null;
       if (!meta || !initKey) { cache = { status, error, meta, state: null, init: null, effective: [], ignored: [], keys: [] }; return cache; }
       const list = [fromWire(events.get(initKey), meta)], used = [initKey];
       for (const k of keys) if (k !== initKey) { list.push(fromWire(events.get(k), meta)); used.push(k); }
@@ -1193,6 +1237,22 @@
       gid, ready: () => ready, snapshot: compute, send,
       uid: () => backend.uid(), status: () => status,
       isHost: () => !!meta && backend.uid() === meta.host,
+      isCreator: () => !!meta && !!meta.creator && backend.uid() === meta.creator,
+      code: () => (meta && meta.code) || null,
+      // true when the host's phone has not checked in for 5 minutes (closed app, locked phone, lost battery)
+      hostAway: () => !!meta && Number.isFinite(meta.hostSeen) && backend.now() - meta.hostSeen > HOST_AWAY_MS,
+      hostSeenAgo: () => (meta && Number.isFinite(meta.hostSeen) ? backend.now() - meta.hostSeen : 0),
+      heartbeat: () => (meta && backend.uid() === meta.host ? backend.heartbeat(gid) : Promise.resolve()),
+      // Hand hosting to someone (host), or take it (yourself: the creator at any time, a player once the host is away).
+      setHost(uid) {
+        const snap = compute(), me = backend.uid();
+        if (!me || !snap.state) return { error: 'Not connected to the game yet.' };
+        const ev = { by: me, t: backend.now(), type: 'setHost', uid };
+        const r = E.apply(snap.state, ev);
+        if (r.error) return { error: r.error };
+        const wire = toWire(ev); delete wire.t;
+        return backend.setHost(gid, uid, wire);
+      },
       mySeat: () => { const s = compute().state; if (!s) return null; const p = s.players.find(q => q.uid === backend.uid() && q.status !== 'empty'); return p ? p.seat : null; },
       onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
       async setCoHost(uid) {
@@ -1201,12 +1261,12 @@
         await r.promise;
         await backend.setCoHost(gid, uid);
       },
-      async endTable() { await backend.deleteTable(gid); },
+      async endTable() { await backend.deleteTable(gid, meta && meta.code); },
       close() { unsubscribe(); listeners.clear(); },
     };
   }
 
-  return { GID_RE, CODE_RE, newGid, newCode, parseLink, joinLink, watchLink, toWire, fromWire, createTable, joinTable, connect };
+  return { GID_RE, CODE_RE, HOST_AWAY_MS, HEARTBEAT_MS, newGid, newCode, cleanCode, parseLink, joinLink, watchLink, toWire, fromWire, createTable, findTable, joinTable, connect };
 });
 
 // ---- backend-firebase.js
@@ -1233,8 +1293,18 @@
       now: () => Date.now() + offset,
 
       async createTable(gid, meta, code) {
-        await m.set(m.ref(db, 'tables/' + gid + '/meta'), meta);        // the join code can only be written once the table has a host
+        // order matters for the rules: the table first (it gets a host), then its join code, then the room that points to it
+        await m.set(m.ref(db, 'tables/' + gid + '/meta'), Object.assign({}, meta, { hostSeen: m.serverTimestamp() }));
         await m.set(m.ref(db, 'joinCodes/' + gid), code);
+        try { await m.set(m.ref(db, 'rooms/' + code), { gid }); }
+        catch (e) {                                                       // the code belongs to another open table
+          await m.update(m.ref(db), { ['tables/' + gid]: null, ['joinCodes/' + gid]: null }).catch(() => {});
+          throw new Error('code taken');
+        }
+      },
+      async readRoom(code) {
+        const snap = await m.get(m.ref(db, 'rooms/' + code + '/gid'));
+        return snap.exists() ? snap.val() : null;
       },
       async join(gid, code) {
         await m.set(m.ref(db, 'claims/' + gid + '/' + ctx.getUid()), code);
@@ -1256,11 +1326,25 @@
         const promise = m.set(r, Object.assign({}, wire, { t: m.serverTimestamp() }));
         return { key: r.key, promise };
       },
+      setHost(gid, uid, wire) {
+        const r = m.push(m.ref(db, 'tables/' + gid + '/events'));
+        const promise = m.update(m.ref(db), {                            // one write: the rules see the new host and the event together
+          ['tables/' + gid + '/meta/host']: uid,
+          ['tables/' + gid + '/meta/hostSeen']: m.serverTimestamp(),
+          ['tables/' + gid + '/events/' + r.key]: Object.assign({}, wire, { t: m.serverTimestamp() }),
+        });
+        return { key: r.key, promise };
+      },
+      async heartbeat(gid) {
+        await m.set(m.ref(db, 'tables/' + gid + '/meta/hostSeen'), m.serverTimestamp());
+      },
       async setCoHost(gid, uid) {
         await m.set(m.ref(db, 'tables/' + gid + '/meta/coHost'), uid);
       },
-      async deleteTable(gid) {
-        await m.update(m.ref(db), { ['tables/' + gid]: null, ['claims/' + gid]: null, ['joinCodes/' + gid]: null });
+      async deleteTable(gid, code) {
+        const u = { ['tables/' + gid]: null, ['claims/' + gid]: null, ['joinCodes/' + gid]: null };
+        if (code) u['rooms/' + code] = null;
+        await m.update(m.ref(db), u);
       },
     };
   }
@@ -1386,7 +1470,7 @@ const FIREBASE_CONFIG = {
   appId: '1:729955627170:web:aa6b645f96eae8c07867fb',
 };
 const FB_VERSION = '13.5.1';
-const KEY = 'pokerV2Cash', SETUP_KEY = 'pokerV2CashSetup', BB_KEY = 'pokerV2BB', LAST_TABLE_KEY = 'pokerV2LastTable', NAME_KEY = 'pokerV2Name';
+const KEY = 'pokerV2Cash', SETUP_KEY = 'pokerV2CashSetup', BB_KEY = 'pokerV2BB', LAST_TABLE_KEY = 'pokerV2LastTable', NAME_KEY = 'pokerV2Name', HOSTED_KEY = 'pokerV2Hosting';
 const app = document.getElementById('app');
 
 const el = (tag, props = {}, text) => { const e = document.createElement(tag); Object.assign(e, props); if (text !== undefined) e.textContent = text; return e; };
@@ -1541,21 +1625,38 @@ function renderSetup() {
   seg.append(one, multi);
   app.append(seg);
 
-  const last = localStorage.getItem(LAST_TABLE_KEY);
-  if (setup.where === 'multi' && last && SY.parseLink(last)) {
-    const back = el('div', { className: 'card' });
-    back.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'You were at a table on this phone.'));
-    const b = el('button', { id: 'btnRejoin', className: 'sec', style: 'width:100%' }, 'Go back to my last table');
-    b.onclick = () => { location.hash = last; };
+  const lastLink = SY.parseLink(localStorage.getItem(LAST_TABLE_KEY) || '');
+  if (setup.where === 'multi' && lastLink) {
+    const back = el('div', { className: 'card backcard', id: 'backCard' });
+    back.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'You are at a table on this phone.'));
+    const b = el('button', { id: 'btnRejoin', className: 'gold', style: 'width:100%;font-size:18px;padding:14px' }, lastLink.code ? 'Back to table ' + lastLink.code : 'Back to my table');
+    b.onclick = () => { location.hash = localStorage.getItem(LAST_TABLE_KEY); };
     back.append(b);
     app.append(back);
   }
 
   if (setup.where === 'one') renderPlayerList();
   else {
+    const join = el('div', { className: 'card', id: 'joinCard' });
+    join.append(el('h2', {}, 'Join a table'));
+    join.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'Type the 5-letter code the host gives you.'));
+    const code = el('input', { id: 'inJoinCode', maxLength: 5, className: 'codein', placeholder: 'CODE', autocomplete: 'off', spellcheck: false });
+    code.setAttribute('autocapitalize', 'characters');
+    code.oninput = () => { code.value = code.value.toUpperCase().replace(/[^A-Z]/g, ''); };
+    const go = el('button', { id: 'btnJoinCode', style: 'width:100%;font-size:18px;padding:14px' }, 'Join');
+    const doJoin = () => {
+      const c = SY.cleanCode(code.value);
+      if (!c) { toast('A table code has 5 letters, for example KXRTP.'); return; }
+      location.hash = '#t=' + c;
+    };
+    go.onclick = doJoin;
+    code.onkeydown = e => { if (e.key === 'Enter') doJoin(); };
+    join.append(code, go);
+    app.append(join);
+
     const you = el('div', { className: 'card' });
-    you.append(el('h2', {}, 'You'));
-    you.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'You create the table and share a link. Everyone opens it on their phone and picks a seat; seat order is the turn order.'));
+    you.append(el('h2', {}, 'Host a table'));
+    you.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'You create the table and tell everyone its code. They join on their own phone and pick a seat; seat order is the turn order.'));
     const name = el('input', { id: 'inHostName', placeholder: 'Your name', maxLength: 20, style: 'width:100%' });
     name.value = setup.hostName || localStorage.getItem(NAME_KEY) || '';
     name.oninput = () => { setup.hostName = name.value; saveSetup(); };
@@ -1594,7 +1695,7 @@ function renderSetup() {
   app.append(rules);
 
   const start = el('button', { id: 'btnStartGame', style: 'width:100%;font-size:18px;padding:14px' }, setup.where === 'one' ? 'Start game' : 'Create table');
-  start.onclick = setup.where === 'one' ? startGame : createTable;
+  start.onclick = setup.where === 'one' ? startGame : () => createTable(false);
   app.append(start);
 }
 
@@ -1689,7 +1790,7 @@ async function loadBackend() {
   };
 }
 
-async function createTable() {
+async function createTable(force) {
   const sb = setup.sb, chips = setup.chips;
   if (!Number.isInteger(chips) || chips < 1) { toast('Starting chips must be a whole number of at least 1.'); return; }
   if (!Number.isInteger(sb) || sb < 1) { toast('The small blind must be a whole number of at least 1.'); return; }
@@ -1700,13 +1801,33 @@ async function createTable() {
   try {
     fb = fb || await loadBackend();
     await fb.signIn();
+    let hosted = null;
+    try { hosted = JSON.parse(localStorage.getItem(HOSTED_KEY)); } catch (e) { hosted = null; }
+    if (!force && hosted && SY.cleanCode(hosted.code) && await SY.findTable(fb.be, hosted.code) === hosted.gid) {
+      btn.disabled = false; btn.textContent = 'Create table';
+      modal('You already have a table', box => {
+        box.append(el('div', { className: 'muted', style: 'margin-bottom:10px' }, 'Table ' + hosted.code + ', which you started on this phone, is still open. One table at a time keeps things simple.'));
+        const back = el('button', { id: 'dlgBackToTable' }, 'Go back to table ' + hosted.code);
+        back.onclick = () => { closeModal(); location.hash = '#t=' + hosted.code; };
+        const fresh = el('button', { className: 'danger', id: 'dlgCloseAndNew' }, 'Close it and create a new table');
+        fresh.onclick = async () => {
+          closeModal();
+          try { await fb.be.deleteTable(hosted.gid, hosted.code); } catch (e) { toast('Could not close table ' + hosted.code + ' (someone else is hosting it). Creating a new one.'); }
+          localStorage.removeItem(HOSTED_KEY);
+          createTable(true);
+        };
+        box.append(back, fresh);
+      });
+      return;
+    }
     const config = { sb, startChips: chips, levelMinutes: setup.timerOn ? setup.minutes : 0, turnClock: setup.clockOn ? setup.clockSecs : 0, engineVersion: E.VERSION };
     const t = await SY.createTable(fb.be, config);
     const name = (setup.hostName || '').trim();
     if (name) { autoClaim = name; localStorage.setItem(NAME_KEY, name); }
-    const hash = '#join=' + t.gid + '.' + t.code;
+    localStorage.setItem(HOSTED_KEY, JSON.stringify({ code: t.code, gid: t.gid }));
+    const hash = '#t=' + t.code;
     history.replaceState(null, '', location.pathname + location.search + hash);
-    await startMulti(SY.parseLink(hash));
+    await startMulti(Object.assign(SY.parseLink(hash), { gid: t.gid }));
   } catch (e) {
     toast('Could not create the table: ' + friendly(e));
     btn.disabled = false; btn.textContent = 'Create table';
@@ -1723,11 +1844,21 @@ async function startMulti(lk) {
   render();
   try {
     fb = fb || await loadBackend();
+    if (lk.mode === 'join' && !lk.gid) {
+      lk.gid = await SY.findTable(fb.be, lk.code);
+      if (!lk.gid) {
+        if (localStorage.getItem(LAST_TABLE_KEY) === '#t=' + lk.code) localStorage.removeItem(LAST_TABLE_KEY);
+        multiErr = 'No open table has the code ' + lk.code + '. Check the letters with the host, or the table was closed.';
+        render();
+        return;
+      }
+    }
     if (lk.mode === 'join') { await fb.signIn(); await SY.joinTable(fb.be, lk.gid, lk.code); }
     conn = SY.connect(fb.be, lk.gid);
     conn.onChange(scheduleRender);
     await conn.ready();
-    if (conn.status() === 'live') localStorage.setItem(LAST_TABLE_KEY, '#' + (lk.mode === 'join' ? 'join=' + lk.gid + '.' + lk.code : 'watch=' + lk.gid));
+    if (conn.status() === 'live') localStorage.setItem(LAST_TABLE_KEY, lk.mode === 'join' ? '#t=' + lk.code : '#watch=' + lk.gid);
+    if (conn.status() === 'live' && conn.isHost()) conn.heartbeat().catch(() => {});
     if (autoClaim && conn.mySeat() === null) {
       const st = conn.snapshot().state;
       const free = st && st.players.find(p => p.status === 'empty');
@@ -1735,7 +1866,7 @@ async function startMulti(lk) {
       autoClaim = null;
     }
   } catch (e) {
-    multiErr = lk.mode === 'join' && /permission/i.test(String(e && e.message)) ? 'Could not join: this link is wrong, or the game was closed.' : friendly(e);
+    multiErr = lk.mode === 'join' && /permission/i.test(String(e && e.message)) ? 'Could not join table ' + lk.code + ': it was closed.' : friendly(e);
   }
   render();
 }
@@ -1756,7 +1887,7 @@ function renderMulti() {
   if (multiErr) { app.replaceChildren(messageCard(multiErr, true)); return; }
   if (!conn) { app.replaceChildren(messageCard('Connecting to the table…')); return; }
   const snap = conn.snapshot();
-  if (snap.status === 'notfound') { app.replaceChildren(messageCard('This game does not exist, or it was closed.', true)); return; }
+  if (snap.status === 'notfound') { localStorage.removeItem(LAST_TABLE_KEY); app.replaceChildren(messageCard('This game does not exist, or it was closed.', true)); return; }
   if (snap.status === 'error') { app.replaceChildren(messageCard('Connection problem: ' + friendly(snap.error), true)); return; }
   if (snap.status === 'ended') { game = lastLive ? lastLive.state : null; renderFinal(true); return; }
   if (!snap.state) { app.replaceChildren(messageCard('Loading the game…')); return; }
@@ -1948,8 +2079,11 @@ function renderTable(d) {
   if (lvl) app.append(el('div', { className: 'timer', id: 'timerLine' }, lvl));
   if (d.phase !== 'idle' && d.lastAction) app.append(el('div', { className: 'lastline', id: 'lastAction' }, pname(d.lastAction.seat) + ' ' + actionText(d.lastAction) + (d.lastAction.timeout ? ' (time ran out)' : '')));
 
-  if (isMulti() && d.handNo === 0 && link && link.code) app.append(inviteCard());
+  const needSeat = isMulti() && me === null && link && link.mode === 'join' && !game.ended;
+  if (needSeat) app.append(takeSeatCard(d));                         // a new player: the seat picture comes first
+  if (isMulti() && d.handNo === 0 && link && link.code && !needSeat) app.append(inviteCard());
   if (isMulti() && canControl() && d.requests.length) app.append(requestsCard(d));
+  if (isMulti() && conn && !game.ended) { const hc = hostCard(me); if (hc) app.append(hc); }
 
   // ---- seats (compact rows so nine players fit)
   const seats = el('div', { className: 'card seats' });
@@ -1981,12 +2115,40 @@ function renderTable(d) {
   });
   app.append(seats);
 
-  if (isMulti() && me === null && link && link.mode === 'join' && !game.ended) app.append(takeSeatCard(d));
   if (!isMulti() && d.phase === 'idle') { const bust = bustCard(); if (bust) app.append(bust); }
 
   // ---- bottom bar: everything you tap lives here, in thumb reach
   const bar = renderBar(d);
   if (bar) { const u = undoButton(); if (u) bar.append(u); app.append(bar); }
+}
+
+// Hosting changes: the creator can take it back at any time; a seated player can take over when the host has been away 5 minutes.
+function takeHosting(question) {
+  if (!confirm(question)) return;
+  const r = conn.setHost(myUid());
+  if (r.error) { toast('Not allowed: ' + r.error); return; }
+  r.promise.then(() => toast('You are now the host.')).catch(e => toast('Not allowed: ' + friendly(e) + ' The host may be back.'));
+}
+function hostCard(me) {
+  ui.awayShown = conn.hostAway();
+  if (conn.isHost()) return null;
+  const host = game.players.find(p => p.uid === game.host && p.status === 'active');
+  const hostName = host ? host.name : 'the host';
+  if (conn.isCreator()) {
+    const c = el('div', { className: 'card hostcard', id: 'hostCard' });
+    c.append(el('div', { style: 'margin-bottom:8px' }, 'You started this table; ' + hostName + ' is hosting now.'));
+    const b = el('button', { id: 'btnTakeBack', className: 'gold', style: 'width:100%' }, 'Take back hosting');
+    b.onclick = () => takeHosting('Take back hosting from ' + hostName + '?');
+    c.append(b);
+    return c;
+  }
+  if (me === null || !conn.hostAway()) return null;
+  const c = el('div', { className: 'card hostcard', id: 'hostCard' });
+  c.append(el('div', { style: 'margin-bottom:8px' }, 'The host (' + hostName + ') has been away for ' + Math.floor(conn.hostSeenAgo() / 60000) + ' minutes. Someone needs to deal and pick the winners.'));
+  const b = el('button', { id: 'btnTakeOver', className: 'gold', style: 'width:100%' }, 'Take over hosting');
+  b.onclick = () => takeHosting('Become the host of this table? You will deal and pick the winners. ' + hostName + ' can get it back from you later.');
+  c.append(b);
+  return c;
 }
 
 function rebuyAmount(p) {
@@ -2201,10 +2363,13 @@ function renderButtons(d, L, bar) {
 
 function inviteCard() {
   const c = el('div', { className: 'card', id: 'inviteCard' });
-  const join = SY.joinLink(location.href, link.gid, link.code);
+  const code = (conn && conn.code()) || link.code;
+  const join = SY.joinLink(location.href, code);
   const watch = SY.watchLink(location.href, link.gid);
   c.append(el('h2', {}, 'Invite players'));
-  c.append(el('div', { className: 'muted' }, 'Players open this link and pick a seat. Tip: open it in Safari or Chrome, not inside WhatsApp, so the phone remembers your seat.'));
+  c.append(el('div', { className: 'muted' }, 'Table code:'));
+  c.append(el('div', { className: 'codebox', id: 'tableCode' }, code));
+  c.append(el('div', { className: 'muted', style: 'margin-bottom:6px' }, 'Players open Poker Score, tap Cash game, then Join a table and type the code. Or send them the link (open it in Safari or Chrome, not inside WhatsApp):'));
   c.append(el('div', { className: 'link', id: 'joinLink' }, join));
   const row = el('div', { className: 'actions' });
   const share = el('button', { id: 'btnShareJoin' }, 'Share link');
@@ -2237,15 +2402,20 @@ function takeSeatCard(d) {
   const free = d.players.filter(p => p.status === 'empty');
   if (!free.length) c.append(el('div', { className: 'muted' }, 'The table is full.'));
   else {
-    c.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'Seats go round in order: the player after you acts after you. You join with ' + nfmt(game.startChips) + ' chips.'));
-    const row = el('div', { className: 'actions' });
-    free.forEach(p => {
-      const b = el('button', { className: 'sec' }, 'Seat ' + (p.seat + 1));
-      b.dataset.seat = p.seat;
-      b.onclick = () => askName(p.seat, false);
-      row.append(b);
+    c.append(el('div', { className: 'muted', style: 'margin-bottom:4px' }, 'Tap a free seat. Play goes round the table clockwise. You join with ' + nfmt(game.startChips) + ' chips.'));
+    const map = el('div', { className: 'seatmap', id: 'seatMap' });
+    map.append(el('div', { className: 'felt' }, 'Table ' + ((conn && conn.code()) || (link && link.code) || '')));
+    d.players.forEach((p, i) => {
+      const a = Math.PI / 2 + i * 2 * Math.PI / d.players.length;     // seat 1 at the bottom, then clockwise
+      const pos = 'left:' + (50 + 41 * Math.cos(a)).toFixed(1) + '%;top:' + (50 + 41 * Math.sin(a)).toFixed(1) + '%';
+      if (p.status === 'empty') {
+        const b = el('button', { className: 'sp', style: pos, title: 'Sit in seat ' + (p.seat + 1) }, 'Sit here');
+        b.dataset.seat = p.seat;
+        b.onclick = () => askName(p.seat, false);
+        map.append(b);
+      } else map.append(el('div', { className: 'sp', style: pos }, p.name));
     });
-    c.append(row);
+    c.append(map);
   }
   const taken = d.players.filter(p => p.status === 'active');
   if (taken.length) {
@@ -2844,6 +3014,7 @@ function afterRenderMulti() {
 }
 
 function tick() {
+  if (isMulti() && conn && game && !game.ended && conn.hostAway() !== !!ui.awayShown) render();
   if (ui.undo && Date.now() > ui.undo.until) { ui.undo = null; if (document.getElementById('btnUndoBar')) render(); }
   const t = document.getElementById('timerLine');
   if (t && game) t.textContent = levelInfo();
@@ -2933,6 +3104,15 @@ function dialogPlayer(seat) {
         conn.setCoHost(isCo ? '' : p.uid).then(() => toast(isCo ? p.name + ' is no longer co-host' : p.name + ' is now co-host')).catch(e => toast('Not saved: ' + friendly(e)));
         closeModal();
       }, 'sec', 'plCoHost');
+    }
+    if (isMainHost() && p.uid && p.uid !== myUid()) {
+      add('Make ' + p.name + ' the host', () => {
+        if (!confirm('Make ' + p.name + ' the host? You become a normal player.' + (conn.isCreator() ? ' You started this table, so you can take hosting back at any time.' : ''))) return;
+        closeModal();
+        const r = conn.setHost(p.uid);
+        if (r.error) { toast('Not allowed: ' + r.error); return; }
+        r.promise.then(() => toast(p.name + ' is now the host.')).catch(e => toast('Not saved: ' + friendly(e)));
+      }, 'sec', 'plMakeHost');
     }
     add(isMulti() ? 'Remove from the table' : 'Leaves the table', () => {
       if (!confirm('Remove ' + p.name + ' from the table? If a hand is running they fold. Their result stays in the results.')) return;
@@ -3167,12 +3347,13 @@ function renderFinal(deleted) {
     sv.onclick = saveResults;
     c.append(sv);
   }
+  if (isMulti()) localStorage.removeItem(LAST_TABLE_KEY);
   if (!deleted && isMainHost()) {
-    const del = el('button', { className: 'danger', id: 'btnCloseTable', style: 'width:100%;margin-top:12px' }, 'Close the table (deletes it for everyone)');
-    del.onclick = () => {
-      if (!confirm('Delete the table? Everyone keeps seeing these results until they leave the page.')) return;
-      conn.endTable().then(() => localStorage.removeItem(LAST_TABLE_KEY)).catch(e => toast('Could not close: ' + friendly(e)));
-    };
+    const closeNow = () => conn.endTable().then(() => localStorage.removeItem(HOSTED_KEY)).catch(e => toast('Could not close: ' + friendly(e)));
+    if (!ui.closeTimer) ui.closeTimer = setTimeout(closeNow, 15000);   // everyone keeps these results on screen
+    c.append(el('div', { className: 'muted small', style: 'margin-top:12px' }, 'The table closes by itself in a few seconds; everyone keeps these results on screen.'));
+    const del = el('button', { className: 'sec', id: 'btnCloseTable', style: 'width:100%;margin-top:6px' }, 'Close the table now');
+    del.onclick = () => { clearTimeout(ui.closeTimer); closeNow(); };
     c.append(del);
   }
   const again = el('button', { className: 'sec', id: 'btnNewSetup', style: 'width:100%;margin-top:8px' }, 'New game');
@@ -3190,6 +3371,9 @@ async function requestWake() {
   if (!('wakeLock' in navigator) || wakeLock) return;
   try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch (e) { /* retried on next tap */ }
 }
+// The host's phone checks in every minute while the page is open, so players can tell when the host is gone.
+setInterval(() => { if (isMulti() && conn && conn.isHost()) conn.heartbeat().catch(() => {}); }, SY.HEARTBEAT_MS);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && isMulti() && conn && conn.isHost()) conn.heartbeat().catch(() => {}); });
 document.addEventListener('pointerdown', requestWake);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWake(); });
 window.addEventListener('hashchange', () => location.reload());
