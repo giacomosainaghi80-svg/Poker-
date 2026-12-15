@@ -181,6 +181,22 @@
   @keyframes pulse { 0%, 100% { transform:scale(1); } 50% { transform:scale(1.04); box-shadow:0 0 0 4px rgba(59,130,246,.4); } }
   .pulse { animation: pulse 1.2s ease-in-out infinite; }
   .banner { background:#1e3a8a; border-radius:10px; padding:8px 12px; margin-bottom:12px; font-size:14px; }
+  /* dealt cards */
+  .pc { display:inline-flex; align-items:center; justify-content:center; width:30px; height:42px; border-radius:5px; background:#f9fafb; color:#111827;
+        font-weight:800; font-size:15px; margin:0 2px; vertical-align:middle; letter-spacing:-1px; box-shadow:0 1px 2px rgba(0,0,0,.4); }
+  .pc.red { color:#dc2626; }
+  .pc.back { background:repeating-linear-gradient(45deg,#1d4ed8 0 4px,#1e40af 4px 8px); border:2px solid #e5e7eb; }
+  .pc.empty { background:transparent; border:2px dashed #374151; box-shadow:none; }
+  .pc.sm { width:22px; height:31px; font-size:11px; border-radius:4px; margin:0 1px; }
+  .pc.big { width:58px; height:80px; font-size:26px; border-radius:8px; margin:0 3px; }
+  .boardrow { display:flex; justify-content:center; margin:6px 0 2px; }
+  .mycards { display:flex; align-items:center; gap:10px; margin:0 0 8px; }
+  .mycards.folded .mycardrow { opacity:.4; }
+  .mycardrow { display:flex; cursor:pointer; flex:0 0 auto; }
+  .mycardtext { flex:1; min-width:0; }
+  .handname { font-size:16px; font-weight:700; color:var(--gold); }
+  .seat .hole { margin-left:4px; white-space:nowrap; }
+  .lasthands { font-size:13px; margin-top:6px; line-height:1.9; }
   .banner.err { background:#7f1d1d; }
 </style>
 </head>
@@ -192,6 +208,136 @@
 <div id="toast" class="toast hidden"></div>
 
 <script>
+// ---- odds.js
+/*
+ * Texas Hold'em hand evaluator and Monte Carlo equity simulator (copied unchanged from the point tracker's Odds tab).
+ * Card id = rank*4 + suit; rank 0..12 = 2..A, suit 0..3 = spades, hearts, diamonds, clubs.
+ *   PokerOdds.simulate(nPlayers, holes, boardKnown, trials) -> { win:[], tie:[], eq:[] }   (null hole cards are dealt at random)
+ *   PokerOdds.handName(cards)  -> "Flush, ace high", "Two pair, kings and fours", ... (best hand out of 2 to 7 cards)
+ *   PokerOdds.category(score)  -> 0 high card ... 8 straight flush (score = evalHand(cards))
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.PokerOdds = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const RANKS = '23456789TJQKA';
+  const SUITS = ['\u2660', '\u2665', '\u2666', '\u2663'];
+  const cardName = id => RANKS[id >> 2] + SUITS[id & 3];
+  const isRed = id => (id & 3) === 1 || (id & 3) === 2;
+
+  const B5 = 371293; // 13^5
+  function enc(a) { let v = 0; for (let i = 0; i < 5; i++) v = v * 13 + (a[i] || 0); return v; }
+  function straightHigh(m) {
+    for (let h = 12; h >= 4; h--) if (((m >> (h - 4)) & 31) === 31) return h;
+    if ((m & 15) === 15 && ((m >> 12) & 1)) return 3; // wheel A-2-3-4-5
+    return -1;
+  }
+  function topRanks(m, k) {
+    const out = [];
+    for (let r = 12; r >= 0 && out.length < k; r--) if ((m >> r) & 1) out.push(r);
+    return out;
+  }
+  // Best 5-card hand out of up to 7 cards -> comparable number (higher wins)
+  function evalHand(cs) {
+    const rc = new Array(13).fill(0), sc = [0, 0, 0, 0], sm = [0, 0, 0, 0];
+    let mask = 0;
+    for (let i = 0; i < cs.length; i++) {
+      const c = cs[i], r = c >> 2, s = c & 3;
+      rc[r]++; sc[s]++; sm[s] |= 1 << r; mask |= 1 << r;
+    }
+    for (let s = 0; s < 4; s++) {
+      if (sc[s] >= 5) {
+        const sh = straightHigh(sm[s]);
+        if (sh >= 0) return 8 * B5 + sh;
+        return 5 * B5 + enc(topRanks(sm[s], 5));
+      }
+    }
+    let quad = -1;
+    const trips = [], pairs = [], singles = [];
+    for (let r = 12; r >= 0; r--) {
+      const n = rc[r];
+      if (n === 4) quad = r; else if (n === 3) trips.push(r); else if (n === 2) pairs.push(r); else if (n === 1) singles.push(r);
+    }
+    if (quad >= 0) {
+      let k = -1;
+      for (let r = 12; r >= 0; r--) if (r !== quad && rc[r] > 0) { k = r; break; }
+      return 7 * B5 + enc([quad, k]);
+    }
+    if (trips.length && (trips.length > 1 || pairs.length)) {
+      const p = trips.length > 1 ? Math.max(trips[1], pairs.length ? pairs[0] : -1) : pairs[0];
+      return 6 * B5 + enc([trips[0], p]);
+    }
+    const sh = straightHigh(mask);
+    if (sh >= 0) return 4 * B5 + sh;
+    if (trips.length) return 3 * B5 + enc([trips[0], singles[0], singles[1]]);
+    if (pairs.length >= 2) {
+      const k = Math.max(pairs.length > 2 ? pairs[2] : -1, singles.length ? singles[0] : -1);
+      return 2 * B5 + enc([pairs[0], pairs[1], k]);
+    }
+    if (pairs.length === 1) return B5 + enc([pairs[0], singles[0], singles[1], singles[2]]);
+    return enc(topRanks(mask, 5));
+  }
+
+  // Monte Carlo: deal the unknown cards at random `trials` times.
+  function simulate(n, holes, boardKnown, trials) {
+    const used = new Set();
+    holes.forEach(h => h.forEach(c => { if (c !== null) used.add(c); }));
+    boardKnown.forEach(c => used.add(c));
+    const deck = [];
+    for (let c = 0; c < 52; c++) if (!used.has(c)) deck.push(c);
+    const nb = 5 - boardKnown.length;
+    let need = nb;
+    holes.forEach(h => h.forEach(c => { if (c === null) need++; }));
+    if (need === 0) trials = 1;
+    const win = new Array(n).fill(0), tie = new Array(n).fill(0), eqv = new Array(n).fill(0);
+    const seven = new Array(7), sc = new Array(n);
+    for (let t = 0; t < trials; t++) {
+      for (let j = 0; j < need; j++) {
+        const r = j + Math.floor(Math.random() * (deck.length - j));
+        const tmp = deck[j]; deck[j] = deck[r]; deck[r] = tmp;
+      }
+      for (let k = 0; k < 5; k++) seven[2 + k] = k < boardKnown.length ? boardKnown[k] : deck[k - boardKnown.length];
+      let di = nb, best = -1, cnt = 0;
+      for (let p = 0; p < n; p++) {
+        for (let q = 0; q < 2; q++) { const c = holes[p][q]; seven[q] = c !== null ? c : deck[di++]; }
+        const s = evalHand(seven);
+        sc[p] = s;
+        if (s > best) { best = s; cnt = 1; } else if (s === best) cnt++;
+      }
+      for (let p = 0; p < n; p++) {
+        if (sc[p] !== best) continue;
+        if (cnt === 1) { win[p]++; eqv[p] += 1; } else { tie[p]++; eqv[p] += 1 / cnt; }
+      }
+    }
+    return { win: win.map(x => x / trials), tie: tie.map(x => x / trials), eq: eqv.map(x => x / trials) };
+  }
+
+  // ---- hand names, decoded from the evalHand score
+  const RANK_ONE = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'jack', 'queen', 'king', 'ace'];
+  const RANK_MANY = ['twos', 'threes', 'fours', 'fives', 'sixes', 'sevens', 'eights', 'nines', 'tens', 'jacks', 'queens', 'kings', 'aces'];
+  const category = score => Math.floor(score / B5);
+  const CATEGORY_NAMES = ['High card', 'Pair', 'Two pair', 'Three of a kind', 'Straight', 'Flush', 'Full house', 'Four of a kind', 'Straight flush'];
+  function digits(score) { let v = score % B5; const d = []; for (let i = 0; i < 5; i++) { d.unshift(v % 13); v = Math.floor(v / 13); } return d; }
+  function nameOfScore(score) {
+    const c = category(score), d = digits(score);
+    switch (c) {
+      case 0: return 'High card, ' + RANK_ONE[d[0]];
+      case 1: return 'Pair of ' + RANK_MANY[d[0]];
+      case 2: return 'Two pair, ' + RANK_MANY[d[0]] + ' and ' + RANK_MANY[d[1]];
+      case 3: return 'Three of a kind, ' + RANK_MANY[d[0]];
+      case 4: return 'Straight, ' + RANK_ONE[d[4]] + ' high';
+      case 5: return 'Flush, ' + RANK_ONE[d[0]] + ' high';
+      case 6: return 'Full house, ' + RANK_MANY[d[0]] + ' full of ' + RANK_MANY[d[1]];
+      case 7: return 'Four of a kind, ' + RANK_MANY[d[0]];
+      default: return d[4] === 12 ? 'Royal flush' : 'Straight flush, ' + RANK_ONE[d[4]] + ' high';
+    }
+  }
+  const handName = cards => nameOfScore(evalHand(cards));
+
+  return { RANKS, SUITS, cardName, isRed, evalHand, simulate, handName, nameOfScore, category, CATEGORY_NAMES };
+});
+
 // ---- engine.js
 /*
  * Poker engine for Poker Score v2 (no-limit Texas Hold'em chips only; real or dealt cards are handled elsewhere).
@@ -231,20 +377,83 @@
  *   setDealer  { seat }                 between hands: this player gets the dealer button on the next hand
  *   action/leave/rebuy                   seat owner (host may act for any seat); self-serve rebuy only when busted, for the starting amount
  *   startHand/pickWinners/adjust/setBlinds/pause/resume/undo   host or co-host
+ *
+ * Dealt cards (multi-phone with config.dealt = true): the phone that writes startHand is the hand's DEALER. It shuffles, keeps
+ * the deck to itself, and publishes a fingerprint of every card (fp = first 24 hex of sha256(salt + ':' + card), with a secret
+ * random salt per card). Each player gets their two cards and salts privately (outside the event log). Every phone checks each
+ * card that is shown against its fingerprint, so nobody (not even the dealer) can change a card during the hand.
+ *   startHand  { json: {h:{seat:[fp,fp]}, b:[fp x5]} }   fingerprints of every hole card and of the five board cards
+ *   board      { json: {c:[card..], s:[salt..]} }        dealer only: the flop (3), turn (1) or river (1), when phase = 'deal'
+ *   show       { seat, json: {c:[c1,c2], s:[s1,s2]} }    the player (or host, or dealer): phase 'reveal' (all-in, every hand is
+ *                                                        turned up), phase 'show' (their turn at the river), or after the hand
+ *                                                        when they won it uncontested (optional)
+ *   muck       { seat }                                  phase 'show', their turn: give up the pot without showing
+ *   voidHand   {}                                        cancel the hand, everyone gets back what they had when it started:
+ *                                                        host/co-host when they are not the dealer (the dealer's phone is gone),
+ *                                                        or anyone seated once the table setting voidMinutes has passed while
+ *                                                        waiting for the dealer
+ * Phases: betting -> deal (waiting for board cards) -> betting ... ; all-in: reveal -> deal ... -> paid; river: show -> paid.
+ * The pot is paid automatically to the best hand shown. Dealt cards are never undone.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.PokerEngine = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./odds'));
+  else root.PokerEngine = factory(root.PokerOdds);
+})(typeof self !== 'undefined' ? self : this, function (OD) {
   'use strict';
 
-  const VERSION = 4;   // 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost
+  const VERSION = 5;   // 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards
   const MAX_PLAYERS = 9;
   const STREET_NAMES = ['preflop', 'flop', 'turn', 'river'];
 
   const clone = o => JSON.parse(JSON.stringify(o));
   const fail = error => ({ error });
   const isInt = n => Number.isInteger(n);
+
+  // ------------------------------------------------------------------ card fingerprints (SHA-256, synchronous, ASCII input)
+  const SHA_K = [], SHA_H = [];
+  (function () {
+    const frac = x => ((x - Math.floor(x)) * 4294967296) >>> 0;
+    for (let n = 2, found = 0; found < 64; n++) {
+      let prime = true;
+      for (let d = 2; d * d <= n; d++) if (n % d === 0) { prime = false; break; }
+      if (!prime) continue;
+      if (found < 8) SHA_H.push(frac(Math.sqrt(n)));
+      SHA_K.push(frac(Math.cbrt(n)));
+      found++;
+    }
+  })();
+  function sha256hex(str) {
+    const bytes = [];
+    for (let i = 0; i < str.length; i++) bytes.push(str.charCodeAt(i) & 0xff);
+    const bits = bytes.length * 8;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    for (let i = 7; i >= 0; i--) bytes.push(i >= 4 ? 0 : (bits >>> (i * 8)) & 0xff);
+    const H = SHA_H.slice(), W = new Array(64);
+    const rot = (x, n) => (x >>> n) | (x << (32 - n));
+    for (let o = 0; o < bytes.length; o += 64) {
+      for (let i = 0; i < 16; i++) W[i] = (bytes[o + 4 * i] << 24) | (bytes[o + 4 * i + 1] << 16) | (bytes[o + 4 * i + 2] << 8) | bytes[o + 4 * i + 3];
+      for (let i = 16; i < 64; i++) {
+        const s0 = rot(W[i - 15], 7) ^ rot(W[i - 15], 18) ^ (W[i - 15] >>> 3);
+        const s1 = rot(W[i - 2], 17) ^ rot(W[i - 2], 19) ^ (W[i - 2] >>> 10);
+        W[i] = (W[i - 16] + s0 + W[i - 7] + s1) | 0;
+      }
+      let [a, b, c, d, e, f, g, h] = H;
+      for (let i = 0; i < 64; i++) {
+        const t1 = (h + (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) + ((e & f) ^ (~e & g)) + SHA_K[i] + W[i]) | 0;
+        const t2 = ((rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+      H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+    }
+    return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+  }
+  const FP_RE = /^[0-9a-f]{24}$/, SALT_RE = /^[0-9a-f]{32}$/;
+  const isCard = c => isInt(c) && c >= 0 && c < 52;
+  const cardFp = (card, salt) => sha256hex(salt + ':' + card).slice(0, 24);
+  const cardOk = (fp, card, salt) => isCard(card) && typeof salt === 'string' && SALT_RE.test(salt) && cardFp(card, salt) === fp;
+  function parseJson(s) { try { return JSON.parse(s); } catch (e) { return null; } }
 
   // ------------------------------------------------------------------ blinds
   // Ladder of small blinds: 1,2,3,4,5,6,8,10,15,20,25,30,40,50,60,80,100,150,... starting at `startSb`.
@@ -283,6 +492,8 @@
       v: VERSION, multi: true, host: cfg.host, coHost: null, startChips: cfg.startChips,
       turnClock: isInt(cfg.turnClock) && cfg.turnClock > 0 && cfg.turnClock <= 600 ? cfg.turnClock : 0,
       autoDeal: !!cfg.autoDeal, ended: false, departed: [], requests: [], now: 0,
+      dealt: !!cfg.dealt, hints: cfg.hints !== false,
+      voidMinutes: isInt(cfg.voidMinutes) && cfg.voidMinutes > 0 && cfg.voidMinutes <= 60 ? cfg.voidMinutes : 0,
       players: Array.from({ length: MAX_PLAYERS }, (_, i) => ({ seat: i, name: '', chips: 0, buyIn: 0, status: 'empty', uid: null, sittingOut: false })),
       sb: cfg.sb, bb: cfg.sb * 2, levelMinutes, ladder: levelMinutes ? (cfg.ladder || makeLadder(cfg.sb, 25)) : null,
       timer: { startT: null, pausedMs: 0, pausedAt: null },
@@ -409,6 +620,16 @@
     let sbSeat, bbSeat;
     if (active.length === 2) { sbSeat = button; bbSeat = nextAfter(active, button); }
     else { sbSeat = nextAfter(active, button); bbSeat = nextAfter(active, sbSeat); }
+    let commit = null;
+    if (st.dealt) {
+      const o = typeof ev.json === 'string' ? parseJson(ev.json) : null;
+      if (!o || !o.h || typeof o.h !== 'object' || !Array.isArray(o.b) || o.b.length !== 5 || !o.b.every(f => FP_RE.test(f))) return fail('the dealer must send the card fingerprints');
+      const keys = Object.keys(o.h);
+      if (keys.length !== active.length || !active.every(s => Array.isArray(o.h[s]) && o.h[s].length === 2 && o.h[s].every(f => FP_RE.test(f)))) return fail('the card fingerprints do not match the players in the hand');
+      commit = { h: {}, b: o.b.slice() };
+      active.forEach(s => { commit.h[s] = o.h[s].slice(); });
+      if (new Set([].concat(...Object.values(commit.h), commit.b)).size !== active.length * 2 + 5) return fail('two cards have the same fingerprint');
+    }
     const seats = {};
     for (const s of active) {
       seats[s] = { seat: s, start: st.players[s].chips, chips: st.players[s].chips, bet: 0, total: 0, folded: false, allIn: false, acted: false, faced: 0 };
@@ -421,6 +642,7 @@
       order: active, seats, currentBet: st.bb, lastRaise: st.bb, toAct: null, cursor: bbSeat, runout: false,
       pots: null, refunds: null,
     };
+    if (st.dealt) Object.assign(st.hand, { dealer: ev.by, commit, board: [], cards: {}, mucked: {}, aggr: null, showOrder: null, showTurn: null, waitStart: null });
     st.lastResult = null;
     return settle(st);
   }
@@ -440,6 +662,14 @@
     const seats = {};
     for (const s of Object.values(h.seats)) seats[s.seat] = { start: s.start, total: s.total, folded: s.folded, allIn: s.allIn };
     result.info = { button: h.button, sbSeat: h.sbSeat, bbSeat: h.bbSeat, sb: h.sb, bb: h.bb, street: h.street, runout: h.runout, order: h.order.slice(), seats };
+    if (st.dealt) {
+      for (const s of Object.keys(h.mucked || {})) if (seats[s]) seats[s].mucked = true;
+      result.board = h.board.slice();
+      result.cards = clone(h.cards);
+      result.names = {};
+      for (const s of Object.keys(h.cards)) result.names[s] = OD.handName(h.cards[s].concat(h.board));
+      if (result.kind === 'uncontested' && !h.cards[result.winner]) result.showable = { seat: result.winner, fp: h.commit.h[result.winner].slice() };
+    }
     st.lastResult = result;
     st.hand = null;
     if (st.multi) st.players.forEach(p => { if (p.status === 'left') vacate(st, p.seat); });
@@ -477,17 +707,162 @@
       if (nxt !== null) { h.toAct = nxt; h.turnStart = st.now; return; }
     }
     h.toAct = null;
+    if (st.dealt) return roundOverDealt(st);
     if (h.street === 3 || can.length <= 1) {
       if (h.street < 3) h.runout = true;
       return toShowdown(st);
     }
     h.street += 1;
+    openStreet(st, can);
+  }
+
+  function openStreet(st, can) {
+    const h = st.hand;
+    h.phase = 'betting';
     h.currentBet = 0;
     h.lastRaise = h.bb;
     for (const s of h.order) { const x = h.seats[s]; x.bet = 0; x.acted = false; x.faced = 0; x.last = null; }
     h.cursor = h.button;
+    h.aggr = null;
     h.toAct = findNext(h, h.cursor, can);
     h.turnStart = st.now;
+  }
+
+  // ------------------------------------------------------------------ dealt cards: what happens when a betting round is over
+  const liveOf = h => h.order.filter(s => !h.seats[s].folded);
+  function waitDealer(st, phase) { const h = st.hand; h.phase = phase; h.toAct = null; h.waitStart = st.now; }
+
+  function roundOverDealt(st) {
+    const h = st.hand;
+    const live = liveOf(h);
+    if (live.length === 1) return endUncontested(st, live[0]);
+    const can = live.filter(s => !h.seats[s].allIn);
+    if (h.street < 3 && can.length > 1 && !h.runout) return waitDealer(st, 'deal');
+    if (h.street < 3) h.runout = true;
+    if (h.runout || live.some(s => h.seats[s].allIn)) {               // all-in: every hand is turned up, then the board runs out
+      if (live.some(s => !h.cards[s])) return waitDealer(st, 'reveal');
+      if (h.board.length < 5) return waitDealer(st, 'deal');
+      return awardDealt(st);
+    }
+    // river showdown: the last player who bet or raised on the river shows first, otherwise the first player left of the button
+    const first = h.aggr !== null && live.includes(h.aggr) ? h.aggr : nextAfter(live, h.button);
+    const i0 = live.indexOf(first);
+    h.showOrder = live.slice(i0).concat(live.slice(0, i0));
+    h.phase = 'show';
+    h.waitStart = st.now;
+    return nextShow(st);
+  }
+
+  // Next player to show or muck; the last player left after everyone else mucked wins without showing.
+  function nextShow(st) {
+    const h = st.hand;
+    const pending = h.showOrder.filter(s => !h.cards[s] && !h.mucked[s] && !h.seats[s].folded);
+    const contenders = h.showOrder.filter(s => !h.mucked[s] && !h.seats[s].folded);
+    if (contenders.length === 1 && Object.keys(h.cards).length === 0) return awardDealt(st);
+    if (pending.length === 0) return awardDealt(st);
+    h.showTurn = pending[0];
+    h.turnStart = st.now;
+  }
+
+  function awardDealt(st) {
+    const h = st.hand;
+    h.phase = 'showdown';
+    h.toAct = null; h.showTurn = null;
+    const bp = buildPots(h.order.map(s => ({ seat: s, total: h.seats[s].total, folded: h.seats[s].folded || !!h.mucked[s] })));
+    h.pots = bp.pots; h.refunds = bp.refunds;
+    const score = {};
+    for (const s of Object.keys(h.cards)) score[s] = OD.evalHand(h.cards[s].concat(h.board));
+    const picks = [];
+    h.pots.forEach((p, i) => {
+      if (p.auto) return;
+      const shown = p.eligible.filter(s => score[s] !== undefined);
+      const pool = shown.length ? shown : p.eligible;
+      const best = Math.max(...pool.map(s => score[s] === undefined ? -1 : score[s]));
+      picks.push({ pot: i, winners: pool.filter(s => (score[s] === undefined ? -1 : score[s]) === best) });
+    });
+    return award(st, picks);
+  }
+
+  function applyBoard(st, ev) {
+    const h = st.hand;
+    if (!st.dealt || !h) return fail('no hand in progress');
+    if (ev.by !== h.dealer) return fail('only the dealer of this hand deals the board');
+    if (h.phase !== 'deal') return fail('no cards are needed now');
+    const o = typeof ev.json === 'string' ? parseJson(ev.json) : null;
+    const n = h.board.length === 0 ? 3 : 1;
+    if (!o || !Array.isArray(o.c) || !Array.isArray(o.s) || o.c.length !== n || o.s.length !== n) return fail('wrong number of board cards');
+    const known = new Set(h.board.concat(...Object.values(h.cards)));
+    for (let i = 0; i < n; i++) {
+      const at = h.board.length + i;
+      if (!cardOk(h.commit.b[at], o.c[i], o.s[i])) return fail('a board card does not match its fingerprint');
+      if (known.has(o.c[i])) return fail('that card is already on the table');
+      known.add(o.c[i]);
+    }
+    h.board.push(...o.c);
+    h.street += 1;
+    const live = liveOf(h), can = live.filter(s => !h.seats[s].allIn);
+    if (h.runout || can.length <= 1) return roundOverDealt(st);
+    openStreet(st, can);
+  }
+
+  function checkHole(commitFp, o) {
+    if (!o || !Array.isArray(o.c) || !Array.isArray(o.s) || o.c.length !== 2 || o.s.length !== 2) return 'show both cards';
+    if (o.c[0] === o.c[1]) return 'the two cards are the same';
+    if (!commitFp || !cardOk(commitFp[0], o.c[0], o.s[0]) || !cardOk(commitFp[1], o.c[1], o.s[1])) return 'those cards do not match the cards dealt';
+    return null;
+  }
+
+  function applyShow(st, ev) {
+    const h = st.hand;
+    if (!st.dealt) return fail('the app does not deal cards in this game');
+    const o = typeof ev.json === 'string' ? parseJson(ev.json) : null;
+    if (!h) {                                                         // after an uncontested hand: the winner may show
+      const r = st.lastResult;
+      if (!r || !r.showable || r.showable.seat !== ev.seat) return fail('nothing to show now');
+      const bad = checkHole(r.showable.fp, o);
+      if (bad) return fail(bad);
+      r.cards = r.cards || {}; r.names = r.names || {};
+      r.cards[ev.seat] = o.c.slice();
+      r.names[ev.seat] = OD.handName(o.c.concat(r.board || []));
+      r.showable = null;
+      return null;
+    }
+    const s = h.seats[ev.seat];
+    if (!s || s.folded || h.mucked[ev.seat]) return fail('that player is not in the hand');
+    if (h.cards[ev.seat]) return fail('those cards are already shown');
+    if (h.phase === 'show') { if (h.showTurn !== ev.seat) return fail('it is not that player\'s turn to show'); }
+    else if (h.phase !== 'reveal') return fail('cards are shown at the end of the hand');
+    const bad = checkHole(h.commit.h[ev.seat], o);
+    if (bad) return fail(bad);
+    const known = new Set(h.board.concat(...Object.values(h.cards)));
+    if (known.has(o.c[0]) || known.has(o.c[1])) return fail('that card is already on the table');
+    h.cards[ev.seat] = o.c.slice();
+    if (h.phase === 'show') return nextShow(st);
+    if (liveOf(h).every(x => h.cards[x])) return roundOverDealt(st);
+    return null;
+  }
+
+  function applyMuck(st, ev) {
+    const h = st.hand;
+    if (!st.dealt || !h || h.phase !== 'show') return fail('nothing to muck now');
+    if (h.showTurn !== ev.seat) return fail('it is not that player\'s turn');
+    h.mucked[ev.seat] = true;
+    return nextShow(st);
+  }
+
+  // voidHand: is it allowed now for this author?
+  function canVoid(st, by, t) {
+    const h = st.hand;
+    if (!st.dealt || !h) return false;
+    if (isHostBy(st, by) && by !== h.dealer) return true;
+    return st.voidMinutes > 0 && (h.phase === 'deal' || h.phase === 'reveal') && Number.isFinite(h.waitStart) && Number.isFinite(t) && t - h.waitStart >= st.voidMinutes * 60000;
+  }
+  function voidHand(st, ev) {
+    if (!canVoid(st, ev.by, ev.t)) return fail(st.hand ? 'the hand cannot be cancelled now' : 'no hand in progress');
+    const h = st.hand, payouts = {}, net = {};
+    for (const s of Object.values(h.seats)) { payouts[s.seat] = s.total; net[s.seat] = 0; }
+    closeHand(st, payouts, { hand: h.no, kind: 'void', pots: [], net });
+    return null;
   }
 
   // ------------------------------------------------------------------ actions
@@ -525,6 +900,7 @@
     const L = legalActions(st, ev.seat);
     if (!L.canAct) return fail('not this player\'s turn');
     const s = h.seats[ev.seat];
+    const betBefore = h.currentBet;
     switch (ev.kind) {
       case 'fold': s.folded = true; break;
       case 'check': if (!L.canCheck) return fail('cannot check, there is a bet to call'); break;
@@ -547,6 +923,7 @@
     s.acted = true;
     s.faced = h.currentBet;
     h.cursor = ev.seat;
+    if (h.currentBet > betBefore) h.aggr = ev.seat;                   // last player to bet or raise (shows first at the river)
     const shown = ev.kind === 'fold' || ev.kind === 'check' ? 0 : s.bet;
     s.last = { kind: ev.kind, amount: shown };
     h.lastAction = { seat: ev.seat, kind: ev.kind, amount: shown, street: h.street, timeout: !!ev.timeout };
@@ -581,6 +958,7 @@
   }
 
   function pickWinners(st, ev) {
+    if (st.dealt) return fail('the app decides the winner when it deals the cards');
     if (!st.hand || st.hand.phase !== 'showdown') return fail('no showdown in progress');
     return award(st, ev.picks);
   }
@@ -604,6 +982,10 @@
       case 'setHost': return (by === st.host || ev.uid === by) ? null : fail('host only');
       case 'rebuy': case 'action': case 'sitOut': case 'sitIn': case 'leave':
         return (owner || host) ? null : fail('not your seat');
+      case 'show': case 'muck':
+        return (owner || host || (!!st.hand && st.hand.dealer === by)) ? null : fail('not your seat');
+      case 'board': return null;                                    // the engine checks it is the hand's dealer
+      case 'voidHand': return (host || st.players.some(p => p.uid === by && p.status === 'active')) ? null : fail('only seated players can cancel a hand');
       case 'timeout':
         return (host || st.players.some(p => p.uid === by && p.status === 'active')) ? null : fail('only seated players can call time');
       case 'claim': return null;
@@ -625,6 +1007,10 @@
       case 'startHand': r = startHand(st, ev); break;
       case 'action': r = applyAction(st, ev); break;
       case 'pickWinners': r = pickWinners(st, ev); break;
+      case 'board': r = applyBoard(st, ev); break;
+      case 'show': r = applyShow(st, ev); break;
+      case 'muck': r = applyMuck(st, ev); break;
+      case 'voidHand': r = voidHand(st, ev); break;
       case 'rebuy': {
         const p = seatOf(st, ev.seat);
         if (!p) return fail('no such seat');
@@ -657,10 +1043,19 @@
         if (st.hand && st.hand.phase === 'showdown') return fail('pick the winners first');
         p.status = 'left';
         if (st.hand) {
-          const s = st.hand.seats[ev.seat];
-          if (s && !s.folded) {
+          const h = st.hand, s = h.seats[ev.seat];
+          if (s && !s.folded && st.dealt && h.phase !== 'betting') {
+            // dealt cards, between betting rounds: an all-in player stays in the hand; at the river showdown leaving = mucking
+            if (h.phase === 'show') { if (!h.cards[ev.seat] && !h.mucked[ev.seat]) { h.mucked[ev.seat] = true; r = nextShow(st); } }
+            else if (!s.allIn) {
+              s.folded = true;
+              const live = liveOf(h);
+              if (live.length === 1) r = endUncontested(st, live[0]);
+              else if (h.phase === 'reveal' && live.every(x => h.cards[x])) r = roundOverDealt(st);
+            }
+          } else if (s && !s.folded) {
             s.folded = true;
-            if (st.hand.toAct === ev.seat) st.hand.cursor = ev.seat;
+            if (h.toAct === ev.seat) h.cursor = ev.seat;
             r = settle(st);
           }
         }
@@ -732,6 +1127,7 @@
         st.button = st.button !== null && map[st.button] !== undefined ? map[st.button] : null;
         st.forceButton = Number.isInteger(st.forceButton) && map[st.forceButton] !== undefined ? map[st.forceButton] : null;
         st.requests = (st.requests || []).filter(q => map[q.seat] !== undefined).map(q => Object.assign({}, q, { seat: map[q.seat] }));
+        if (st.lastResult) st.lastResult.showable = null;
         break;
       }
       case 'setDealer': {
@@ -753,6 +1149,8 @@
         if (!o || typeof o !== 'object') return fail('settings must be an object');
         if (o.turnClock !== undefined) { if (!isInt(o.turnClock) || o.turnClock < 0 || o.turnClock > 600) return fail('turn clock must be 0 to 600 seconds'); st.turnClock = o.turnClock; }
         if (o.autoDeal !== undefined) st.autoDeal = !!o.autoDeal;
+        if (o.hints !== undefined) st.hints = !!o.hints;
+        if (o.voidMinutes !== undefined) { if (!isInt(o.voidMinutes) || o.voidMinutes < 0 || o.voidMinutes > 60) return fail('cancel time must be 0 to 60 minutes'); st.voidMinutes = o.voidMinutes; }
         break;
       }
       case 'endGame':
@@ -779,6 +1177,7 @@
     return { state: st };
   }
 
+  const DEALT_TYPES = ['startHand', 'board', 'show', 'muck', 'voidHand'];
   // Replays an event list. The first event must be `init`. Illegal events are skipped; `undo` reverts the last effective event.
   function replay(events) {
     let state = null, init = null;
@@ -793,6 +1192,7 @@
       if (ev && ev.type === 'undo') {
         if (state.multi && !isHostBy(state, ev.by)) { ignored.push({ i, error: 'host only' }); return; }
         if (effective.length && effective[effective.length - 1].type === 'setHost') { ignored.push({ i, error: 'a host change cannot be undone' }); return; }
+        if (state.dealt && effective.length && DEALT_TYPES.includes(effective[effective.length - 1].type)) { ignored.push({ i, error: 'dealt cards cannot be undone' }); return; }
         const prev = stack.pop();
         if (prev) { state = prev; effective.pop(); } else ignored.push({ i, error: 'nothing to undo' });
         return;
@@ -840,13 +1240,98 @@
       turnClock: st.turnClock || 0, autoDeal: !!st.autoDeal,
       lastAction: h && h.lastAction ? h.lastAction : null, requests: st.requests || [],
       nextButton: h ? null : nextButtonOf(st),
+      dealt: !!st.dealt, hints: st.hints !== false, voidMinutes: st.voidMinutes || 0,
+      board: h && h.board ? h.board.slice() : [], cards: h && h.cards ? clone(h.cards) : {}, mucked: h && h.mucked ? clone(h.mucked) : {},
+      showTurn: h && h.phase === 'show' ? h.showTurn : null, dealer: h && h.dealer ? h.dealer : null,
+      waitStart: h && (h.phase === 'deal' || h.phase === 'reveal') ? h.waitStart : null,
     };
   }
+
+  // Seats that get cards if a hand starts now (the dealer needs them before writing startHand).
+  const seatsForNextHand = st => st.players.filter(p => p.status === 'active' && p.chips > 0 && !p.sittingOut).map(p => p.seat);
+  // Checks a player's private cards against the current hand's fingerprints.
+  const holeMatches = (st, seat, cards, salts) => !!(st.hand && st.hand.commit && checkHole(st.hand.commit.h[seat], { c: cards, s: salts }) === null);
 
   return {
     VERSION, STREET_NAMES, createGame, apply, replay, legalActions, buildPots, splitPot, suggestWinners,
     makeLadder, blindsAt, describe, potTotal, chipsTotal, isHostBy,
+    sha256hex, cardFp, cardOk, seatsForNextHand, holeMatches, canVoid,
   };
+});
+
+// ---- dealer.js
+/*
+ * The dealer for "dealt cards" games: runs only on the phone that deals the hand (normally the host's).
+ * Pure logic, no DOM, no network. It shuffles with the browser's secure random generator, keeps the deck, and builds
+ *   - the startHand payload: a fingerprint of every card (see the engine), so every phone can check the cards later,
+ *   - each player's private record (their two cards and the secret salts), written to private/<gid>/<uid>,
+ *   - the board and the all-in reveals, which are normal events checked against the fingerprints.
+ *
+ *   const p = PokerDealer.prepare(state)      // before dealing: { json (for startHand), deck (keep it on this phone) }
+ *   PokerDealer.matches(deck, state.hand)     // is this the deck of the hand in progress?
+ *   PokerDealer.privateFor(deck, seat)        // string for private/<gid>/<uid>
+ *   PokerDealer.boardJson(deck, have)         // next board cards after `have` cards are out (flop = 3, then 1 and 1)
+ *   PokerDealer.showJson(deck, seat)          // a player's cards for a `show` event
+ *   PokerDealer.parsePrivate(str)             // { h: hand no, s: seat, c: [card, card], k: [salt, salt] } or null
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine'));
+  else root.PokerDealer = factory(root.PokerEngine);
+})(typeof self !== 'undefined' ? self : this, function (E) {
+  'use strict';
+
+  function rng() {
+    const c = (typeof globalThis !== 'undefined' && globalThis.crypto) || (typeof self !== 'undefined' && self.crypto);
+    if (!c || !c.getRandomValues) throw new Error('no secure random generator available');
+    return c;
+  }
+  // Uniform whole number 0..n-1 (rejection sampling, so no card is more likely than another).
+  function randInt(n) {
+    const limit = Math.floor(4294967296 / n) * n, a = new Uint32Array(1);
+    for (;;) { rng().getRandomValues(a); if (a[0] < limit) return a[0] % n; }
+  }
+  function hex(bytes) {
+    const a = new Uint8Array(bytes);
+    rng().getRandomValues(a);
+    return Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+  }
+  // Fisher-Yates shuffle of the 52 cards (card id = rank*4 + suit, as in the odds module).
+  function shuffle() {
+    const d = Array.from({ length: 52 }, (_, i) => i);
+    for (let i = 51; i > 0; i--) { const j = randInt(i + 1); const t = d[i]; d[i] = d[j]; d[j] = t; }
+    return d;
+  }
+
+  function prepare(st) {
+    const seats = E.seatsForNextHand(st);
+    if (seats.length < 2) return null;
+    const deck = shuffle();
+    let k = 0;
+    const hole = {}, holeSalts = {};
+    seats.forEach(s => { hole[s] = [deck[k++]]; });                  // one card each, twice round, like a real dealer
+    seats.forEach(s => { hole[s].push(deck[k++]); holeSalts[s] = [hex(16), hex(16)]; });
+    const board = deck.slice(k, k + 5), boardSalts = board.map(() => hex(16));
+    const commit = { h: {}, b: board.map((c, i) => E.cardFp(c, boardSalts[i])) };
+    seats.forEach(s => { commit.h[s] = hole[s].map((c, i) => E.cardFp(c, holeSalts[s][i])); });
+    return { json: JSON.stringify(commit), deck: { hand: st.handNo + 1, hole, holeSalts, board, boardSalts, commit } };
+  }
+
+  const matches = (deck, h) => !!(deck && h && h.commit && deck.hand === h.no && JSON.stringify(deck.commit) === JSON.stringify(h.commit));
+  const privateFor = (deck, seat) => JSON.stringify({ h: deck.hand, s: seat, c: deck.hole[seat], k: deck.holeSalts[seat] });
+  function boardJson(deck, have) {
+    const n = have === 0 ? 3 : 1;
+    return JSON.stringify({ c: deck.board.slice(have, have + n), s: deck.boardSalts.slice(have, have + n) });
+  }
+  const showJson = (deck, seat) => JSON.stringify({ c: deck.hole[seat], s: deck.holeSalts[seat] });
+  function parsePrivate(str) {
+    if (typeof str !== 'string') return null;
+    let o;
+    try { o = JSON.parse(str); } catch (e) { return null; }
+    if (!o || !Number.isInteger(o.h) || !Number.isInteger(o.s) || !Array.isArray(o.c) || !Array.isArray(o.k) || o.c.length !== 2 || o.k.length !== 2) return null;
+    return o;
+  }
+
+  return { shuffle, prepare, matches, privateFor, boardJson, showJson, parsePrivate, randInt };
 });
 
 // ---- stats.js
@@ -953,7 +1438,16 @@
         }
       }
 
-      if (before.hand && !st.hand && cur && st.lastResult) {
+      if (ev.type === 'show' && !before.hand && hands.length && st.lastResult && st.lastResult.hand === hands[hands.length - 1].no) {
+        const last = hands[hands.length - 1];                         // dealt cards: the winner showed after the hand
+        last.cards = Object.assign({}, st.lastResult.cards); last.names = Object.assign({}, st.lastResult.names);
+      }
+      if (before.hand && !st.hand && cur && st.lastResult && st.lastResult.kind === 'void') {
+        const res = st.lastResult;                                    // a cancelled hand: listed, but counts for nobody
+        hands.push({ no: cur.no, t: cur.t, button: cur.button, dealer: (cur.players.find(p => p.seat === cur.button) || {}).name || '', pot: 0, sb: cur.sb, bb: cur.bb,
+          players: cur.players, actions: cur.actions, kind: 'void', net: res.net, pots: [], winner: null, seats: res.info.seats, board: res.board || null, cards: {}, names: {} });
+        cur = null;
+      } else if (before.hand && !st.hand && cur && st.lastResult) {
         const res = st.lastResult, info = res.info;
         cur.maxStreet = Math.max(cur.maxStreet, info.street);
         const seenFlop = seat => info.seats[seat] && !(cur.foldStreet[seat] === 0) && (res.kind === 'showdown' || cur.maxStreet >= 1);
@@ -984,6 +1478,7 @@
         hands.push({
           no: cur.no, t: cur.t, button: cur.button, dealer, pot, sb: cur.sb, bb: cur.bb, players: cur.players, actions: cur.actions,
           kind: res.kind, net: res.net, pots: res.pots || [], winner: res.winner === undefined ? null : res.winner, seats: info.seats,
+          board: res.board || null, cards: res.cards ? Object.assign({}, res.cards) : null, names: res.names ? Object.assign({}, res.names) : null,
         });
         cur = null;
       }
@@ -1008,7 +1503,8 @@
         allInWinPct: pct(p.allInWins, p.allInHands),
       });
     });
-    return { players, hands, series, ledger, handsPlayed: hands.length };
+    const played = hands.filter(h => h.kind !== 'void').length;
+    return { players, hands, series, ledger, handsPlayed: played };
   }
 
   function pct(a, b) { return b > 0 ? Math.round(a / b * 1000) / 10 : null; }
@@ -1082,7 +1578,9 @@
  *   subscribe(gid, handlers)      -> unsubscribe  handlers: onMeta(meta|null), onEvent(key, wire), onRemoved(key), onError(err)
  *   push(gid, wireEvent)          -> { key, promise }   (adds the server timestamp `t` itself; local echo appears at once)
  *   setCoHost(gid, uid)           -> Promise     (mirrors the co-host into meta so the database rules can see it)
- *   deleteTable(gid, code)        -> Promise     (host, or anyone once the table is idle 12 h: removes the table, claims, join code and room)
+ *   deleteTable(gid, code)        -> Promise     (host, or anyone once the table is idle 12 h: removes the table, claims, join code, room and private cards)
+ *   setPrivate(gid, uid, str)     -> Promise     (dealt cards: host/co-host writes private/<gid>/<uid>, readable only by that user)
+ *   subscribePrivate(gid, uid, f) -> unsubscribe  (f(str|null) whenever this user's private record changes)
  *
  * The game state is never stored: every phone replays the event log (ordered by server timestamp, then push key) with PokerEngine and gets the same table.
  */
@@ -1180,7 +1678,7 @@
     const events = new Map();          // push key -> wire event
     const listeners = new Set();
     let meta = null, status = 'connecting', error = null, cache = null;
-    let wasLive = false, resolveReady;
+    let wasLive = false, resolveReady, priv = null, unsubPriv = null;
     const ready = new Promise(r => { resolveReady = r; });
 
     // ready() resolves once the game itself has loaded (not just the table info), or the table is missing, or an error happened.
@@ -1195,6 +1693,8 @@
       onRemoved(key) { events.delete(key); notify(); },
       onError(e) { status = 'error'; error = e; notify(); },
     });
+    // dealt cards: this player's two cards arrive privately (only this user can read them)
+    if (backend.subscribePrivate && backend.uid()) unsubPriv = backend.subscribePrivate(gid, backend.uid(), v => { priv = typeof v === 'string' ? v : null; notify(); });
 
     function compute() {
       if (cache) return cache;
@@ -1262,7 +1762,9 @@
         await backend.setCoHost(gid, uid);
       },
       async endTable() { await backend.deleteTable(gid, meta && meta.code); },
-      close() { unsubscribe(); listeners.clear(); },
+      myPrivate: () => priv,
+      sendPrivate: (uid, str) => backend.setPrivate(gid, uid, str),
+      close() { unsubscribe(); if (unsubPriv) unsubPriv(); listeners.clear(); },
     };
   }
 
@@ -1341,8 +1843,14 @@
       async setCoHost(gid, uid) {
         await m.set(m.ref(db, 'tables/' + gid + '/meta/coHost'), uid);
       },
+      async setPrivate(gid, uid, str) {
+        await m.set(m.ref(db, 'private/' + gid + '/' + uid), str);
+      },
+      subscribePrivate(gid, uid, f) {
+        return m.onValue(m.ref(db, 'private/' + gid + '/' + uid), s => f(s.val()), () => f(null));
+      },
       async deleteTable(gid, code) {
-        const u = { ['tables/' + gid]: null, ['claims/' + gid]: null, ['joinCodes/' + gid]: null };
+        const u = { ['tables/' + gid]: null, ['claims/' + gid]: null, ['joinCodes/' + gid]: null, ['private/' + gid]: null };
         if (code) u['rooms/' + code] = null;
         await m.update(m.ref(db), u);
       },
@@ -1351,116 +1859,10 @@
   return { create };
 });
 
-// ---- odds.js
-/*
- * Texas Hold'em hand evaluator and Monte Carlo equity simulator (copied unchanged from the point tracker's Odds tab).
- * Card id = rank*4 + suit; rank 0..12 = 2..A, suit 0..3 = spades, hearts, diamonds, clubs.
- *   PokerOdds.simulate(nPlayers, holes, boardKnown, trials) -> { win:[], tie:[], eq:[] }   (null hole cards are dealt at random)
- */
-(function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.PokerOdds = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
-  'use strict';
-  const RANKS = '23456789TJQKA';
-  const SUITS = ['\u2660', '\u2665', '\u2666', '\u2663'];
-  const cardName = id => RANKS[id >> 2] + SUITS[id & 3];
-  const isRed = id => (id & 3) === 1 || (id & 3) === 2;
-
-  const B5 = 371293; // 13^5
-  function enc(a) { let v = 0; for (let i = 0; i < 5; i++) v = v * 13 + (a[i] || 0); return v; }
-  function straightHigh(m) {
-    for (let h = 12; h >= 4; h--) if (((m >> (h - 4)) & 31) === 31) return h;
-    if ((m & 15) === 15 && ((m >> 12) & 1)) return 3; // wheel A-2-3-4-5
-    return -1;
-  }
-  function topRanks(m, k) {
-    const out = [];
-    for (let r = 12; r >= 0 && out.length < k; r--) if ((m >> r) & 1) out.push(r);
-    return out;
-  }
-  // Best 5-card hand out of up to 7 cards -> comparable number (higher wins)
-  function evalHand(cs) {
-    const rc = new Array(13).fill(0), sc = [0, 0, 0, 0], sm = [0, 0, 0, 0];
-    let mask = 0;
-    for (let i = 0; i < cs.length; i++) {
-      const c = cs[i], r = c >> 2, s = c & 3;
-      rc[r]++; sc[s]++; sm[s] |= 1 << r; mask |= 1 << r;
-    }
-    for (let s = 0; s < 4; s++) {
-      if (sc[s] >= 5) {
-        const sh = straightHigh(sm[s]);
-        if (sh >= 0) return 8 * B5 + sh;
-        return 5 * B5 + enc(topRanks(sm[s], 5));
-      }
-    }
-    let quad = -1;
-    const trips = [], pairs = [], singles = [];
-    for (let r = 12; r >= 0; r--) {
-      const n = rc[r];
-      if (n === 4) quad = r; else if (n === 3) trips.push(r); else if (n === 2) pairs.push(r); else if (n === 1) singles.push(r);
-    }
-    if (quad >= 0) {
-      let k = -1;
-      for (let r = 12; r >= 0; r--) if (r !== quad && rc[r] > 0) { k = r; break; }
-      return 7 * B5 + enc([quad, k]);
-    }
-    if (trips.length && (trips.length > 1 || pairs.length)) {
-      const p = trips.length > 1 ? Math.max(trips[1], pairs.length ? pairs[0] : -1) : pairs[0];
-      return 6 * B5 + enc([trips[0], p]);
-    }
-    const sh = straightHigh(mask);
-    if (sh >= 0) return 4 * B5 + sh;
-    if (trips.length) return 3 * B5 + enc([trips[0], singles[0], singles[1]]);
-    if (pairs.length >= 2) {
-      const k = Math.max(pairs.length > 2 ? pairs[2] : -1, singles.length ? singles[0] : -1);
-      return 2 * B5 + enc([pairs[0], pairs[1], k]);
-    }
-    if (pairs.length === 1) return B5 + enc([pairs[0], singles[0], singles[1], singles[2]]);
-    return enc(topRanks(mask, 5));
-  }
-
-  // Monte Carlo: deal the unknown cards at random `trials` times.
-  function simulate(n, holes, boardKnown, trials) {
-    const used = new Set();
-    holes.forEach(h => h.forEach(c => { if (c !== null) used.add(c); }));
-    boardKnown.forEach(c => used.add(c));
-    const deck = [];
-    for (let c = 0; c < 52; c++) if (!used.has(c)) deck.push(c);
-    const nb = 5 - boardKnown.length;
-    let need = nb;
-    holes.forEach(h => h.forEach(c => { if (c === null) need++; }));
-    if (need === 0) trials = 1;
-    const win = new Array(n).fill(0), tie = new Array(n).fill(0), eqv = new Array(n).fill(0);
-    const seven = new Array(7), sc = new Array(n);
-    for (let t = 0; t < trials; t++) {
-      for (let j = 0; j < need; j++) {
-        const r = j + Math.floor(Math.random() * (deck.length - j));
-        const tmp = deck[j]; deck[j] = deck[r]; deck[r] = tmp;
-      }
-      for (let k = 0; k < 5; k++) seven[2 + k] = k < boardKnown.length ? boardKnown[k] : deck[k - boardKnown.length];
-      let di = nb, best = -1, cnt = 0;
-      for (let p = 0; p < n; p++) {
-        for (let q = 0; q < 2; q++) { const c = holes[p][q]; seven[q] = c !== null ? c : deck[di++]; }
-        const s = evalHand(seven);
-        sc[p] = s;
-        if (s > best) { best = s; cnt = 1; } else if (s === best) cnt++;
-      }
-      for (let p = 0; p < n; p++) {
-        if (sc[p] !== best) continue;
-        if (cnt === 1) { win[p]++; eqv[p] += 1; } else { tie[p]++; eqv[p] += 1 / cnt; }
-      }
-    }
-    return { win: win.map(x => x / trials), tie: tie.map(x => x / trials), eq: eqv.map(x => x / trials) };
-  }
-
-  return { RANKS, SUITS, cardName, isRed, evalHand, simulate };
-});
-
 </script>
 <script>
 'use strict';
-const E = PokerEngine, SY = PokerSync, ST = PokerStats;
+const E = PokerEngine, SY = PokerSync, ST = PokerStats, DL = PokerDealer;
 // Firebase web config: public identifiers, not secrets. Access is enforced by the database rules (v2/firebase-rules.v2.json).
 const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyD9_A2dBiGV_FJduMcqtxKPZ41ipDNkLbY',
@@ -1470,6 +1872,8 @@ const FIREBASE_CONFIG = {
   appId: '1:729955627170:web:aa6b645f96eae8c07867fb',
 };
 const FB_VERSION = '13.5.1';
+const DEALT_PAGE = /(^|&)mode=dealt(&|$)/.test(location.search.slice(1));   // opened from the menu's "Dealt cards"
+const DECK_KEY = 'pokerV2Deck';                                              // the dealer's deck for the hand in progress (dealing phone only)
 const KEY = 'pokerV2Cash', SETUP_KEY = 'pokerV2CashSetup', BB_KEY = 'pokerV2BB', LAST_TABLE_KEY = 'pokerV2LastTable', NAME_KEY = 'pokerV2Name', HOSTED_KEY = 'pokerV2Hosting';
 const app = document.getElementById('app');
 
@@ -1590,10 +1994,13 @@ let setup = (() => {
       if (s.where !== 'one' && s.where !== 'multi') s.where = 'multi';
       if (!(s.clockSecs >= 5)) s.clockSecs = 45;
       s.clockOn = !!s.clockOn;
+      s.hints = s.hints !== false;
+      s.voidOn = !!s.voidOn;
+      if (!(s.voidMins >= 1)) s.voidMins = 3;
       return s;
     }
   } catch (e) { /* use defaults */ }
-  return { where: 'multi', chips: 1000, sb: 10, timerOn: false, minutes: 15, clockOn: false, clockSecs: 45, hostName: '',
+  return { where: 'multi', chips: 1000, sb: 10, timerOn: false, minutes: 15, clockOn: false, clockSecs: 45, hostName: '', hints: true, voidOn: false, voidMins: 3,
     players: [1, 2, 3].map(() => ({ uid: ++uid, name: '', chips: 1000 })) };
 })();
 const saveSetup = () => localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
@@ -1617,7 +2024,9 @@ function numberRow(parent, label, id, value, onChange) {
 function renderSetup() {
   app.replaceChildren();
   banner('');
-  const seg = el('div', { className: 'seg' });
+  setTitle(DEALT_PAGE);
+  if (DEALT_PAGE) setup.where = 'multi';                            // dealt cards: every player on their own phone
+  const seg = el('div', { className: 'seg' + (DEALT_PAGE ? ' hidden' : '') });
   const one = el('button', { id: 'btnWhereOne', className: setup.where === 'one' ? 'on' : '' }, 'One phone (pass it around)');
   const multi = el('button', { id: 'btnWhereMulti', className: setup.where === 'multi' ? 'on' : '' }, 'Everyone on their own phone');
   one.onclick = () => { setup.where = 'one'; saveSetup(); renderSetup(); };
@@ -1656,7 +2065,9 @@ function renderSetup() {
 
     const you = el('div', { className: 'card' });
     you.append(el('h2', {}, 'Host a table'));
-    you.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'You create the table and tell everyone its code. They join on their own phone and pick a seat; seat order is the turn order.'));
+    you.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, DEALT_PAGE
+      ? 'The app deals the cards: everyone sees their own two cards on their phone, the board appears on every phone, and the best hand is paid automatically. Your phone shuffles and deals, so keep this page open during the game.'
+      : 'You create the table and tell everyone its code. They join on their own phone and pick a seat; seat order is the turn order.'));
     const name = el('input', { id: 'inHostName', placeholder: 'Your name', maxLength: 20, style: 'width:100%' });
     name.value = setup.hostName || localStorage.getItem(NAME_KEY) || '';
     name.oninput = () => { setup.hostName = name.value; saveSetup(); };
@@ -1691,6 +2102,22 @@ function renderSetup() {
     cl.append(ccb, document.createTextNode('Turn clock (a player who runs out of time checks or folds)'));
     rules.append(cl);
     if (setup.clockOn) numberRow(rules, 'Seconds per turn', 'inClockSecs', setup.clockSecs, v => { setup.clockSecs = v; saveSetup(); });
+  }
+  if (DEALT_PAGE) {
+    const hl = el('label', { className: 'muted', style: 'display:block;margin-top:12px' });
+    const hcb = el('input', { type: 'checkbox', id: 'inHints' });
+    hcb.checked = setup.hints !== false;
+    hcb.onchange = () => { setup.hints = hcb.checked; saveSetup(); };
+    hl.append(hcb, document.createTextNode('Show players what they have (for example "Pair of eights")'));
+    rules.append(hl);
+    const vl = el('label', { className: 'muted', style: 'display:block;margin-top:12px' });
+    const vcb = el('input', { type: 'checkbox', id: 'inVoidOn' });
+    vcb.checked = !!setup.voidOn;
+    vcb.onchange = () => { setup.voidOn = vcb.checked; saveSetup(); renderSetup(); };
+    vl.append(vcb, document.createTextNode('Online night: if the dealer\'s phone disappears, anyone may cancel the hand (chips go back)'));
+    rules.append(vl);
+    if (setup.voidOn) numberRow(rules, 'After (minutes)', 'inVoidMins', setup.voidMins, v => { setup.voidMins = v; saveSetup(); });
+    else rules.append(el('div', { className: 'muted small' }, 'Off: the hand waits for the dealer\'s phone (best when you sit together).'));
   }
   app.append(rules);
 
@@ -1820,7 +2247,9 @@ async function createTable(force) {
       });
       return;
     }
+    if (DEALT_PAGE && setup.voidOn && !(Number.isInteger(setup.voidMins) && setup.voidMins >= 1 && setup.voidMins <= 60)) throw new Error('The cancel time must be 1 to 60 minutes.');
     const config = { sb, startChips: chips, levelMinutes: setup.timerOn ? setup.minutes : 0, turnClock: setup.clockOn ? setup.clockSecs : 0, engineVersion: E.VERSION };
+    if (DEALT_PAGE) Object.assign(config, { dealt: true, hints: setup.hints !== false, voidMinutes: setup.voidOn ? setup.voidMins : 0 });
     const t = await SY.createTable(fb.be, config);
     const name = (setup.hostName || '').trim();
     if (name) { autoClaim = name; localStorage.setItem(NAME_KEY, name); }
@@ -1905,7 +2334,7 @@ function messageCard(text, isErr) {
   const c = el('div', { className: 'card' });
   c.append(el('div', { className: isErr ? 'neg' : 'muted', id: 'statusMsg', style: 'margin-bottom:10px' }, text));
   const b = el('button', { className: 'sec' }, 'Back to the setup');
-  b.onclick = () => { location.href = location.pathname; };
+  b.onclick = () => { location.href = location.pathname + location.search; };
   c.append(b);
   return c;
 }
@@ -1933,19 +2362,82 @@ const pname = seat => (game.players[seat] && game.players[seat].name) || '?';
 function resultText() {
   const r = game.lastResult;
   if (!r) return '';
-  if (r.kind === 'uncontested') return 'Hand ' + r.hand + ': ' + pname(r.winner) + ' won ' + chipsText(r.amount) + ' (everyone else folded).';
+  if (r.kind === 'void') return 'Hand ' + r.hand + ' was cancelled: everyone got their chips back.';
+  if (r.kind === 'uncontested') return 'Hand ' + r.hand + ': ' + pname(r.winner) + ' won ' + chipsText(r.amount) + ' (everyone else folded' + (r.cards && r.cards[r.winner] ? ', showed ' + cardsText(r.cards[r.winner]) : '') + ').';
+  const withHand = ws => (r.names && ws.length === 1 && r.names[ws[0]] ? ' with ' + lowerFirst(r.names[ws[0]]) : r.names && ws.length > 1 && r.names[ws[0]] ? ' (' + lowerFirst(r.names[ws[0]]) + ')' : '');
   const parts = [], back = {};
   const real = r.pots.filter(p => !p.uncalled);
   real.forEach((p, i) => {
     const ws = Object.keys(p.shares).map(Number);
     const label = real.length > 1 ? (i === 0 ? ' (main pot)' : ' (side pot' + (real.length > 2 ? ' ' + i : '') + ')') : '';
-    parts.push(ws.length > 1 ? ws.map(pname).join(' & ') + ' split ' + chipsText(p.amount) + label : pname(ws[0]) + ' won ' + chipsText(p.amount) + label);
+    parts.push(ws.length > 1 ? ws.map(pname).join(' & ') + ' split ' + chipsText(p.amount) + label + withHand(ws) : pname(ws[0]) + ' won ' + chipsText(p.amount) + label + withHand(ws));
   });
   r.pots.filter(p => p.uncalled).forEach(p => Object.keys(p.shares).forEach(k => { back[k] = (back[k] || 0) + p.shares[k]; }));
   (r.refunds || []).forEach(x => { back[x.seat] = (back[x.seat] || 0) + x.amount; });
   Object.keys(back).forEach(k => parts.push(chipsText(back[k]) + ' back to ' + pname(Number(k)) + ' (not called)'));
   return 'Hand ' + r.hand + ': ' + parts.join(' · ') + '.';
 }
+
+// ---- dealt cards: drawing cards, my private cards
+const lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1);
+const RANK_TEXT = r => (r === 8 ? '10' : PokerOdds.RANKS[r]);
+const cardText = c => RANK_TEXT(c >> 2) + PokerOdds.SUITS[c & 3] + '\uFE0E';
+const cardsText = cs => cs.map(cardText).join(' ');
+// c = card id, null = face down, undefined = empty place
+function cardEl(c, size) {
+  const e = el('span', { className: 'pc' + (size ? ' ' + size : '') });
+  if (c === undefined) e.classList.add('empty');
+  else if (c === null) e.classList.add('back');
+  else { e.textContent = cardText(c); if (PokerOdds.isRed(c)) e.classList.add('red'); e.dataset.card = c; }
+  return e;
+}
+function boardRow(board, size, id) {
+  const row = el('div', { className: 'boardrow' });
+  if (id) row.id = id;
+  for (let i = 0; i < 5; i++) row.append(cardEl(i < board.length ? board[i] : undefined, size));
+  return row;
+}
+// My two cards for the hand in progress, checked against the dealer's fingerprints; null until they arrive.
+function myHole() {
+  const me = mySeat();
+  if (me === null || !conn || !game || !game.hand) return null;
+  const p = DL.parsePrivate(conn.myPrivate());
+  if (!p || p.h !== game.hand.no || p.s !== me) return null;
+  return E.holeMatches(game, me, p.c, p.k) ? p : null;
+}
+const handScore = (cards, board) => PokerOdds.evalHand(cards.concat(board));
+function myCardsBox(d) {
+  const me = mySeat(), p = d.players[me];
+  if (d.phase === 'idle' || !p || !p.inHand) return null;
+  const hole = myHole(), shownUp = !!d.cards[me];
+  const up = !!hole && (shownUp || (!!ui.peek && ui.peek.hand === d.handNo && Date.now() < ui.peek.until));
+  const box = el('div', { className: 'mycards' + (p.folded ? ' folded' : ''), id: 'myCards' });
+  const row = el('div', { className: 'mycardrow', id: 'myCardRow', title: 'Tap to look' });
+  [0, 1].forEach(i => row.append(cardEl(up ? hole.c[i] : null, 'big')));
+  const side = el('div', { className: 'mycardtext' });
+  if (!hole) side.append(el('div', { className: 'muted small', id: 'cardsWait' }, 'Your cards are on the way…'));
+  else if (up) {
+    if (d.hints) side.append(el('div', { className: 'handname', id: 'myHandName' }, PokerOdds.handName(hole.c.concat(d.board))));
+    side.append(el('div', { className: 'muted small' }, shownUp ? 'Shown to everyone.' : 'They turn back by themselves.'));
+  } else side.append(el('div', { className: 'muted small' }, p.folded ? 'You folded. Tap to look again.' : 'Tap your cards to look (keep the screen away from your neighbours).'));
+  if (hole && !shownUp) row.onclick = () => {
+    ui.peek = up ? null : { hand: d.handNo, until: Date.now() + 5000 };
+    render();
+    if (ui.peek) setTimeout(render, 5100);
+  };
+  box.append(row, side);
+  return box;
+}
+// The best hand shown so far at the river showdown: {seat, score} or null.
+function bestShown(d) {
+  let best = null;
+  Object.keys(d.cards).forEach(k => { const sc = handScore(d.cards[k], d.board); if (!best || sc > best.score) best = { seat: Number(k), score: sc }; });
+  return best;
+}
+const holeJson = p => JSON.stringify({ c: p.c, s: p.k });
+const dealerName = d => { const p = game.players.find(q => q.uid === d.dealer && q.status !== 'empty'); return p ? p.name : 'the dealer'; };
+
+function setTitle(dealt) { const t = document.querySelector('#subtitle .title'); if (t) t.textContent = dealt ? '♠ Dealt cards' : '♠ Cash game'; }
 
 // Pots worth showing: during betting only once someone is all-in (otherwise unequal bets look like fake side pots);
 // a top slice nobody called is a refund, not a pot.
@@ -1977,6 +2469,7 @@ function tabLocked(k, d) {
 }
 function renderGame() {
   const d = E.describe(game);
+  setTitle(d.dealt);
   app.replaceChildren();
   const tabs = el('div', { className: 'tabs', id: 'tabs' });
   const me = mySeat();
@@ -2033,6 +2526,11 @@ function dialSvg(d) {
 }
 
 function seatStatus(p, d) {
+  if (d.dealt && p.inHand && !p.folded && d.phase !== 'betting' && d.phase !== 'idle') {
+    if (d.mucked[p.seat]) return 'Mucked';
+    if (d.cards[p.seat]) return PokerOdds.handName(d.cards[p.seat].concat(d.board)) + (p.allIn ? ' · all-in' : '');
+    if (d.showTurn === p.seat) return 'Show or muck…';
+  }
   if (p.status === 'left') return 'Left the table';
   if (p.inHand && p.folded) return 'Folded';
   if (p.inHand && p.allIn) return 'All-in · ' + chipsText(p.total);
@@ -2044,6 +2542,19 @@ function seatStatus(p, d) {
   if (p.sittingOut) return 'Sitting out';
   if (d.phase !== 'idle') return 'Next hand';
   return 'Ready';
+}
+
+function lastHandBox(r) {
+  const box = el('div', { className: 'lasthands', id: 'lastHands' });
+  if (r.board && r.board.length) box.append(boardRow(r.board, 'sm'));
+  Object.keys(r.cards || {}).forEach(k => {
+    const line = el('div');
+    line.append(el('b', {}, pname(Number(k)) + ' '), cardEl(r.cards[k][0], 'sm'), cardEl(r.cards[k][1], 'sm'), document.createTextNode(' ' + (r.names && r.names[k] ? r.names[k] : '')));
+    box.append(line);
+  });
+  const mucked = Object.keys((r.info && r.info.seats) || {}).filter(k => r.info.seats[k].mucked);
+  if (mucked.length) box.append(el('div', { className: 'muted' }, mucked.map(k => pname(Number(k))).join(', ') + ' mucked'));
+  return box;
 }
 
 function renderTable(d) {
@@ -2061,6 +2572,7 @@ function renderTable(d) {
   left.append(head);
   if (d.phase === 'idle') {
     left.append(el('div', { className: 'idleline', id: 'resultLine' }, game.lastResult ? resultText() : (isMulti() ? 'Waiting for the first hand.' : 'Ready for the first hand.')));
+    if (d.dealt && game.lastResult && game.lastResult.kind !== 'void') left.append(lastHandBox(game.lastResult));
     if (d.nextButton !== null) left.append(el('div', { className: 'muted small' }, 'Next dealer: ' + pname(d.nextButton)));
   } else {
     left.append(el('div', { className: 'potlabel' }, 'TOTAL POT'));
@@ -2069,6 +2581,7 @@ function renderTable(d) {
     left.append(potEl);
     const sp = shownPots(d);
     left.append(el('div', { className: 'sidepots' }, sp.length > 1 ? sp.map((p, i) => (i === 0 ? 'Main ' : 'Side ' + i + ' ') + chipsText(p.amount)).join(' · ') : ' '));
+    if (d.dealt) left.append(boardRow(d.board, '', 'board'));
   }
   top.append(left);
   const dialBox = el('div', { className: 'dialbox' });
@@ -2102,6 +2615,11 @@ function renderTable(d) {
     if (isMulti() && p.uid && (p.uid === game.host || p.uid === game.coHost)) nm.append(el('span', { className: 'badge' }, p.uid === game.host ? 'host' : 'co-host'));
     who.append(nm);
     who.append(el('div', { className: 'st' }, seatStatus(p, d)));
+    if (d.dealt && d.phase !== 'idle' && d.cards[p.seat]) {
+      const hole = el('span', { className: 'hole' });
+      d.cards[p.seat].forEach(c => hole.append(cardEl(c, 'sm')));
+      nm.append(hole);
+    }
     const stack = el('div', { className: 'stack', title: 'Tap to switch between chips and big blinds' }, chipsText(p.chips));
     stack.onclick = e => { e.stopPropagation(); toggleBB(); };
     row.append(who, stack);
@@ -2216,6 +2734,7 @@ function renderBar(d) {
   const right = el('div', { className: 'barright' });
   headRow.append(right);
   bar.append(headRow);
+  if (multi && me !== null && d.dealt) { const mc = myCardsBox(d); if (mc) bar.append(mc); }
   const potLine = () => right.append(el('div', { className: 'barpot', id: 'barPot' }, 'Pot ' + chipsText(d.pot)));
 
   if (d.phase === 'betting') bar.append(roundLine(d));
@@ -2248,6 +2767,14 @@ function renderBar(d) {
         bar.append(f);
       }
     }
+  } else if (d.phase === 'deal' || d.phase === 'reveal') {
+    potLine();
+    const next = d.board.length === 0 ? 'flop' : d.board.length === 3 ? 'turn' : 'river';
+    right.prepend(el('div', { className: 'state wait', id: 'waitMsg' }, d.phase === 'reveal' ? 'All-in: the cards are turned up…' : (d.runout ? 'All-in: dealing the ' : 'Dealing the ') + next + '…'));
+    dealerTrouble(d, bar);
+  } else if (d.phase === 'show') {
+    potLine();
+    showControls(d, bar, right);
   } else if (d.phase === 'showdown') {
     potLine();
     if (canControl()) {
@@ -2258,11 +2785,20 @@ function renderBar(d) {
   } else {
     const ready = game.players.filter(p => p.status === 'active' && p.chips > 0 && !p.sittingOut).length;
     const myP = me !== null ? d.players[me] : null;
+    const r = game.lastResult;
+    if (multi && d.dealt && me !== null && r && r.showable && r.showable.seat === me) {
+      const pr = DL.parsePrivate(conn.myPrivate());
+      if (pr && pr.h === r.hand && pr.s === me) {
+        const sh = el('button', { className: 'sec wide', id: 'btnShowAfter' }, 'Show my cards (optional)');
+        sh.onclick = () => act('show', { seat: me, json: holeJson(pr) });
+        bar.append(sh);
+      }
+    }
     if (canControl()) {
       right.append(el('div', { className: 'state wait', id: 'idleMsg' }, 'Between hands'));
       if (ready >= 2) {
         const b = el('button', { id: 'btnStartHand', className: 'wide' }, game.handNo ? 'Deal next hand' : 'Deal first hand');
-        b.onclick = () => act('startHand');
+        b.onclick = dealNext;
         bar.append(b);
         if (multi && game.autoDeal && game.lastResult) bar.append(el('div', { className: 'muted small' }, 'The next hand is dealt automatically in a few seconds.'));
       } else {
@@ -2305,6 +2841,66 @@ function renderBar(d) {
     }
   }
   return bar;
+}
+
+// Dealt cards, river showdown: the player whose turn it is shows or mucks.
+function showControls(d, bar, right) {
+  const me = mySeat(), turn = d.showTurn, hole = myHole(), best = bestShown(d);
+  if (turn === me && me !== null) {
+    bar.classList.add('turn');
+    const key = 'show:' + d.handNo + ':' + turn;
+    if (ui.flashKey !== key) { ui.flashKey = key; bar.classList.add('flash'); }
+    right.prepend(el('div', { className: 'state', id: 'turnBanner' }, 'Show or muck?'));
+    const mine = hole ? handScore(hole.c, d.board) : null;
+    let tip = best ? pname(best.seat) + ' shows ' + lowerFirst(PokerOdds.nameOfScore(best.score)) + '.' : 'You show first.';
+    if (best && mine !== null) tip += mine > best.score ? ' You win if you show.' : mine === best.score ? ' You split the pot if you show.' : ' Your hand does not beat it.';
+    tip += ' Mucking gives up the pot and keeps your cards secret.';
+    bar.append(el('div', { className: 'muted small', id: 'showTip', style: 'margin-bottom:8px' }, tip));
+    const row = el('div', { className: 'btns' });
+    const sh = el('button', { className: best && mine !== null && mine < best.score ? 'sec' : 'gold', id: 'btnShow' }, 'Show my cards');
+    sh.disabled = !hole;
+    sh.onclick = () => act('show', { seat: me, json: holeJson(hole) });
+    const mu = el('button', { className: 'danger', id: 'btnMuck' }, 'Muck');
+    mu.onclick = () => { if (best && mine !== null && mine >= best.score && !confirm('Your hand wins or splits. Muck anyway and give up the pot?')) return; act('muck', { seat: me }); };
+    row.append(sh, mu);
+    bar.append(row);
+    return;
+  }
+  right.prepend(el('div', { className: 'state wait', id: 'waitMsg' }, 'Showdown: waiting for ' + pname(turn) + ' to show or muck…'));
+  if (canControl()) {
+    const row = el('div', { className: 'btns', style: 'margin-top:8px' });
+    const deck = d.dealer === myUid() ? loadDeck() : null;
+    if (deck && DL.matches(deck, game.hand)) {
+      const sh = el('button', { className: 'sec', id: 'btnShowFor' }, 'Host: show ' + pname(turn) + '\'s cards');
+      sh.onclick = () => { if (confirm('Show ' + pname(turn) + '\'s cards for them?')) act('show', { seat: turn, json: DL.showJson(deck, turn) }); };
+      row.append(sh);
+    }
+    const mu = el('button', { className: 'sec', id: 'btnMuckFor' }, 'Host: muck for ' + pname(turn));
+    mu.onclick = () => { if (confirm('Muck ' + pname(turn) + '\'s hand? They give up the pot.')) act('muck', { seat: turn }); };
+    row.append(mu);
+    bar.append(row);
+  }
+}
+
+// Dealt cards: the hand waits for the dealer's phone. Explain, and offer to cancel the hand when the rules allow it.
+function dealerTrouble(d, bar) {
+  if (d.dealer === myUid()) {
+    if (ui.deckLost) bar.append(el('div', { className: 'neg small', id: 'deckLost', style: 'margin-top:6px' }, 'This phone no longer has the cards of this hand. Ask a co-host (or another host) to cancel it.'));
+    return;
+  }
+  const waited = Number.isFinite(d.waitStart) ? nowMs() - d.waitStart : 0;
+  if (E.canVoid(game, myUid(), nowMs())) {
+    if (!canControl() || waited > 15000 || d.dealer !== game.host) {
+      bar.append(el('div', { className: 'muted small', style: 'margin-top:6px' }, 'Only ' + dealerName(d) + '\'s phone knows the cards of this hand.'));
+      const b = el('button', { className: 'danger wide', id: 'btnVoid', style: 'margin-top:6px' }, 'Cancel this hand (chips go back)');
+      b.onclick = () => { if (confirm('Cancel this hand? Everyone gets back the chips they had when it started.')) act('voidHand'); };
+      bar.append(b);
+    }
+  } else if (waited > 20000) {
+    const left = d.voidMinutes > 0 ? d.waitStart + d.voidMinutes * 60000 - nowMs() : null;
+    bar.append(el('div', { className: 'muted small', id: 'dealerWait', style: 'margin-top:6px' }, 'Waiting for ' + dealerName(d) + '\'s phone, which deals this hand.' +
+      (left !== null ? ' If it does not come back, the hand can be cancelled in ' + Math.max(1, Math.ceil(left / 60000)) + ' min.' : ' If it is gone for good, the host can take over and cancel the hand.')));
+  }
 }
 
 function preselectRow(d) {
@@ -2369,7 +2965,7 @@ function inviteCard() {
   c.append(el('h2', {}, 'Invite players'));
   c.append(el('div', { className: 'muted' }, 'Table code:'));
   c.append(el('div', { className: 'codebox', id: 'tableCode' }, code));
-  c.append(el('div', { className: 'muted', style: 'margin-bottom:6px' }, 'Players open Poker Score, tap Cash game, then Join a table and type the code. Or send them the link (open it in Safari or Chrome, not inside WhatsApp):'));
+  c.append(el('div', { className: 'muted', style: 'margin-bottom:6px' }, 'Players open Poker Score, tap ' + (game && game.dealt ? 'Dealt cards' : 'Cash game') + ', then Join a table and type the code. Or send them the link (open it in Safari or Chrome, not inside WhatsApp):'));
   c.append(el('div', { className: 'link', id: 'joinLink' }, join));
   const row = el('div', { className: 'actions' });
   const share = el('button', { id: 'btnShareJoin' }, 'Share link');
@@ -2653,17 +3249,20 @@ function roundLine(d) {
 const STREET_LABEL = { preflop: 'Before the flop', flop: 'Flop', turn: 'Turn', river: 'River' };
 function handWinnerText(h) {
   const nameOf = seat => (h.players.find(p => p.seat === seat) || {}).name || '?';
+  if (h.kind === 'void') return 'Cancelled · everyone got their chips back';
   if (h.kind === 'uncontested') return nameOf(h.winner) + ' won ' + chipsText(h.pot) + ' · everyone else folded';
   const won = {};
   h.pots.forEach(p => { for (const k of Object.keys(p.shares)) if (!p.uncalled) won[k] = (won[k] || 0) + p.shares[k]; });
   const ws = Object.keys(won).map(Number);
-  if (ws.length === 1) return nameOf(ws[0]) + ' won ' + chipsText(h.pot) + ' · showdown';
-  return ws.map(nameOf).join(' and ') + ' split ' + chipsText(h.pot) + ' · showdown';
+  const how = ws.length && h.names && h.names[ws[0]] ? ' · ' + lowerFirst(h.names[ws[0]]) : ' · showdown';
+  if (ws.length === 1) return nameOf(ws[0]) + ' won ' + chipsText(h.pot) + how;
+  return ws.map(nameOf).join(' and ') + ' split ' + chipsText(h.pot) + how;
 }
 function highlights(s) {
   const out = [];
-  if (!s.hands.length) return out;
-  const big = s.hands.reduce((a, b) => (b.pot > a.pot ? b : a));
+  const hands = s.hands.filter(h => h.kind !== 'void');
+  if (!hands.length) return out;
+  const big = hands.reduce((a, b) => (b.pot > a.pot ? b : a));
   out.push('Biggest pot: hand #' + big.no + ' · ' + handWinnerText(big).replace(/ · .*$/, ''));
   const rec = {};
   s.hands.forEach(h => {
@@ -2678,6 +3277,36 @@ function highlights(s) {
   if (names.length) out.push('All-ins (won–lost): ' + names.map(n => n + ' ' + rec[n].w + '–' + rec[n].l).join(', '));
   const wins = Object.values(s.players).filter(p => p.wins > 0).sort((a, b) => b.wins - a.wins);
   if (wins.length) out.push('Most pots won: ' + wins[0].name + ' (' + wins[0].wins + ')');
+  return out.concat(dealtHighlights(hands));
+}
+// Dealt cards: best hand of the night, most common winning hand, biggest pot won with a pair or less.
+function dealtHighlights(hands) {
+  const out = [], shown = [], winning = {};
+  let small = null;
+  hands.forEach(h => {
+    if (!h.cards || !h.board || h.board.length < 5) return;
+    const nameOf = seat => (h.players.find(p => p.seat === Number(seat)) || {}).name || '?';
+    Object.keys(h.cards).forEach(k => shown.push({ name: nameOf(k), score: handScore(h.cards[k], h.board), hand: h.no }));
+    if (h.kind !== 'showdown') return;
+    const won = new Set();
+    h.pots.forEach(p => { if (!p.uncalled) Object.keys(p.shares).forEach(k => won.add(k)); });
+    won.forEach(k => {
+      if (!h.cards[k]) return;
+      const sc = handScore(h.cards[k], h.board), cat = PokerOdds.category(sc);
+      winning[cat] = (winning[cat] || 0) + 1;
+      if (cat <= 1 && (!small || h.pot > small.pot)) small = { name: nameOf(k), pot: h.pot, what: PokerOdds.nameOfScore(sc) };
+    });
+  });
+  if (shown.length) {
+    const b = shown.reduce((a, x) => (x.score > a.score ? x : a));
+    out.push('Best hand of the night: ' + b.name + ', ' + lowerFirst(PokerOdds.nameOfScore(b.score)) + ' (hand #' + b.hand + ')');
+  }
+  const cats = Object.keys(winning).map(Number);
+  if (cats.length) {
+    const c = cats.reduce((a, x) => (winning[x] > winning[a] || (winning[x] === winning[a] && x > a) ? x : a));
+    out.push('Most common winning hand: ' + lowerFirst(PokerOdds.CATEGORY_NAMES[c]) + ' (' + plural(winning[c], 'time') + ')');
+  }
+  if (small) out.push('Biggest pot won with a pair or less: ' + small.name + ', ' + chipsText(small.pot) + ' with ' + lowerFirst(small.what));
   return out;
 }
 
@@ -2763,6 +3392,22 @@ function handHistoryCard(s) {
         row.append(document.createTextNode(' ' + (VERB[a.kind.replace(' (raise)', '')] || a.kind) + amt + (a.timeout ? ' (time ran out)' : '')));
         body.append(row);
       });
+      if (h.board && h.board.length) {
+        const b = el('div', { className: 'hrow', style: 'margin-top:6px' });
+        b.append(el('b', {}, 'Board '));
+        h.board.forEach(c => b.append(cardEl(c, 'sm')));
+        body.append(b);
+      }
+      Object.keys(h.cards || {}).forEach(k => {
+        const p = h.players.find(q => q.seat === Number(k));
+        const row = el('div', { className: 'hrow' });
+        row.append(el('b', { className: Number(k) === me ? 'meName' : '' }, (p ? p.name : '?') + ' '));
+        h.cards[k].forEach(c => row.append(cardEl(c, 'sm')));
+        row.append(document.createTextNode(' ' + (h.names && h.names[k] ? h.names[k] : '')));
+        body.append(row);
+      });
+      const muck = Object.keys(h.seats || {}).filter(k => h.seats[k].mucked);
+      if (muck.length) body.append(el('div', { className: 'hrow fold' }, muck.map(k => (h.players.find(q => q.seat === Number(k)) || {}).name || '?').join(', ') + ' mucked'));
       const res = el('div', { className: 'handNet' });
       h.players.forEach(p => {
         const n = h.net[p.seat] || 0;
@@ -2802,11 +3447,14 @@ const COLORS = ['#60a5fa', '#34d399', '#fbbf24', '#f87171', '#a78bfa', '#f472b6'
 function perPlayerStats(s) {
   const byName = new Map();
   s.hands.forEach(h => {
+    if (h.kind === 'void') return;
     h.players.forEach(p => {
       const key = p.name.toLowerCase();
       let r = byName.get(key);
-      if (!r) { r = { name: p.name, vals: [], folds: 0, allIns: 0, played: [], series: [] }; byName.set(key, r); }
+      if (!r) { r = { name: p.name, vals: [], folds: 0, allIns: 0, played: [], series: [], sd: 0, sdWon: 0, shown: 0 }; byName.set(key, r); }
       const net = h.net[p.seat] || 0, seat = h.seats && h.seats[p.seat];
+      if (h.kind === 'showdown' && seat && !seat.folded) { r.sd++; if (net > 0) r.sdWon++; }
+      if (h.cards && h.cards[p.seat]) r.shown++;
       r.vals.push(net);
       if (seat && seat.folded) r.folds++; else r.played.push(net);
       if (seat && seat.allIn) r.allIns++;
@@ -2823,7 +3471,7 @@ function perPlayerStats(s) {
       winsPlayed: r.played.filter(v => v > 0).length, net: sum(r.vals),
       avgPlayed: r.played.length ? sum(r.played) / r.played.length : null,
       avgWin: wins.length ? sum(wins) / wins.length : null, avgLoss: losses.length ? sum(losses) / losses.length : null,
-      bigWin: wins.length ? Math.max(...wins) : null, bestW, bestL, series: r.series,
+      bigWin: wins.length ? Math.max(...wins) : null, bestW, bestL, series: r.series, sd: r.sd, sdWon: r.sdWon, shown: r.shown,
     };
   });
 }
@@ -2857,6 +3505,10 @@ function renderStatsTab() {
     ['Longest win streak', p => String(p.bestW)],
     ['Longest losing streak', p => String(p.bestL)],
   ];
+  if (game && game.dealt) rows.push(
+    ['Went to showdown', p => p.sd + ' (' + pctOf(p.sd, p.n) + ')'],
+    ['Won at showdown', p => pctOf(p.sdWon, p.sd)],
+    ['Hands shown', p => String(p.shown)]);
   rows.forEach(([label, f, colour]) => {
     const tr = el('tr');
     tr.append(el('td', {}, label));
@@ -2899,8 +3551,26 @@ function oddsNames() {
   return seated.map(p => p.name);
 }
 const eqSlots = () => { const a = []; for (let i = 0; i < eq.n * 2; i++) a.push(i); for (let i = BOARD0; i < BOARD0 + 5; i++) a.push(i); return a; };
+// Dealt cards: after a hand the calculator opens with that hand's shown cards, your own cards and the board.
+function prefillOdds() {
+  const r = game && game.dealt && !game.hand ? game.lastResult : null;
+  if (!r || r.kind === 'void' || eq.filledFor === r.hand) return;
+  eq.filledFor = r.hand;
+  const hands = Object.keys(r.cards || {}).map(k => ({ name: pname(Number(k)), cards: r.cards[k] }));
+  const me = mySeat(), pr = conn ? DL.parsePrivate(conn.myPrivate()) : null;
+  if (me !== null && pr && pr.h === r.hand && pr.s === me && !(r.cards || {})[me]) hands.unshift({ name: pname(me) + ' (you)', cards: pr.c });
+  if (!hands.length && !(r.board || []).length) return;
+  eq.slots.fill(null);
+  hands.slice(0, 9).forEach((h, i) => { eq.slots[i * 2] = h.cards[0]; eq.slots[i * 2 + 1] = h.cards[1]; });
+  (r.board || []).forEach((c, i) => { eq.slots[BOARD0 + i] = c; });
+  eq.n = Math.min(9, Math.max(2, hands.length));
+  eq.names = hands.map(h => h.name);
+  eq.note = 'Filled in with hand #' + r.hand + (hands.length ? '' : ' (no cards were shown)') + '. Tap Run.';
+  eq.results = null; eq.sel = 0;
+}
 function renderOddsTab() {
-  const names = oddsNames();
+  prefillOdds();
+  const names = (eq.names || []).concat(oddsNames().slice((eq.names || []).length));
   if (!eq.n) eq.n = Math.min(9, Math.max(2, names.length));
   const c = el('div', { className: 'card' });
   c.append(el('h2', {}, 'Odds calculator'));
@@ -2913,6 +3583,7 @@ function renderOddsTab() {
   row.append(sel);
   c.append(row);
   c.append(el('div', { className: 'muted small', style: 'margin-bottom:8px' }, 'Tap a box, then a card. Empty player cards are dealt at random.'));
+  if (eq.note) c.append(el('div', { className: 'small', id: 'oddsNote', style: 'margin-bottom:8px;color:var(--gold)' }, eq.note));
   const act2 = eqSlots();
   if (!act2.includes(eq.sel)) eq.sel = act2[0];
   const used = new Set(act2.map(i => eq.slots[i]).filter(v => v !== null));
@@ -2956,7 +3627,7 @@ function renderOddsTab() {
   const clr = el('button', { className: 'sec' }, 'Clear box');
   clr.onclick = () => { eq.slots[eq.sel] = null; eq.results = null; render(); };
   const rst = el('button', { className: 'sec' }, 'Reset');
-  rst.onclick = () => { eq.slots.fill(null); eq.sel = 0; eq.results = null; render(); };
+  rst.onclick = () => { eq.slots.fill(null); eq.sel = 0; eq.results = null; eq.names = null; eq.note = null; render(); };
   const run = el('button', { id: 'eqRun' }, 'Run');
   run.onclick = () => {
     const holes = [];
@@ -2984,16 +3655,57 @@ function renderOddsTab() {
   app.append(c);
 }
 
+// ------------------------------------------------------------ dealt cards: this phone deals (host or co-host)
+function loadDeck() {
+  try { const d = JSON.parse(localStorage.getItem(DECK_KEY)); return d && link && d.gid === link.gid ? d : null; } catch (e) { return null; }
+}
+function dealNext() {
+  if (!game.dealt) return act('startHand');
+  const p = DL.prepare(game);
+  if (!p) { toast('At least two players need chips.'); return false; }
+  try { localStorage.setItem(DECK_KEY, JSON.stringify(Object.assign({ gid: link.gid }, p.deck))); }
+  catch (e) { toast('This phone cannot keep the cards (private browsing?). Another phone has to deal.'); return false; }
+  return act('startHand', { json: p.json });
+}
+// Runs after every change and every second on the dealing phone: private cards to every player (again after a seat
+// return), board cards when the betting round is over (slower during an all-in run-out), all-in hands turned up.
+const sentPriv = new Set(), dueAt = new Map();
+function dealerStep() {
+  ui.deckLost = false;
+  if (!isMulti() || !conn || !game || !game.dealt || !game.hand || game.hand.dealer !== myUid()) return;
+  const h = game.hand, deck = loadDeck();
+  if (!DL.matches(deck, h)) { ui.deckLost = true; return; }
+  for (const s of h.order) {
+    const uid = game.players[s].uid, k = h.no + ':' + s + ':' + uid;
+    if (!uid || sentPriv.has(k)) continue;
+    sentPriv.add(k);
+    conn.sendPrivate(uid, DL.privateFor(deck, s)).catch(e => { sentPriv.delete(k); toast('Could not send the cards: ' + friendly(e)); });
+  }
+  const due = (k, delay) => {                                       // wait `delay` ms the first time; resend after 6 s if still needed
+    const now = Date.now(), at = dueAt.get(k);
+    if (at === undefined) { dueAt.set(k, now + delay); setTimeout(dealerStep, delay + 30); return false; }
+    if (now < at) return false;
+    dueAt.set(k, now + 6000);
+    return true;
+  };
+  if (h.phase === 'deal' && due('b' + h.no + ':' + h.board.length, h.runout ? 1600 : 500)) conn.send('board', { json: DL.boardJson(deck, h.board.length) });
+  if (h.phase === 'reveal') h.order.forEach(s => {
+    if (!h.seats[s].folded && !h.cards[s] && due('r' + h.no + ':' + s, 500)) conn.send('show', { seat: s, json: DL.showJson(deck, s) });
+  });
+}
+
 // ------------------------------------------------------------ multi-phone: turn clock, buzz, auto-deal
 let lastTurnKey = null, sentTimeout = null, autoDealFor = null, preFired = null;
 function afterRenderMulti() {
   const d = E.describe(game);
   const me = mySeat();
-  const key = d.phase === 'betting' ? actForKey(d) : null;
-  if (key && key !== lastTurnKey && d.toAct === me && me !== null) {
+  const key = d.phase === 'betting' ? actForKey(d) : d.phase === 'show' ? 'show:' + d.handNo + ':' + d.showTurn : null;
+  const turnSeat = d.phase === 'show' ? d.showTurn : d.toAct;
+  dealerStep();
+  if (key && key !== lastTurnKey && turnSeat === me && me !== null) {
     if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) { /* not supported */ } }
     document.title = '▶ Your turn · Cash game';
-  } else if (!(d.phase === 'betting' && d.toAct === me)) document.title = 'Poker Score v2 · Cash game';
+  } else if (!((d.phase === 'betting' || d.phase === 'show') && turnSeat === me)) document.title = 'Poker Score v2 · ' + (d.dealt ? 'Dealt cards' : 'Cash game');
   lastTurnKey = key;
   if (d.phase === 'betting' && me !== null && d.toAct === me && ui.pre) {
     if (ui.pre.key !== d.handNo + ':' + d.street) ui.pre = null;
@@ -3009,7 +3721,7 @@ function afterRenderMulti() {
   if (game.autoDeal && canControl() && d.phase === 'idle' && game.lastResult && autoDealFor !== game.handNo) {
     autoDealFor = game.handNo;
     const at = game.handNo;
-    setTimeout(() => { if (game && !game.hand && game.handNo === at && !game.ended) act('startHand'); }, 5000);
+    setTimeout(() => { if (game && !game.hand && game.handNo === at && !game.ended) dealNext(); }, 5000);
   }
 }
 
@@ -3020,6 +3732,13 @@ function tick() {
   if (t && game) t.textContent = levelInfo();
   if (!isMulti() || !game || !game.hand || !conn) return;
   const d = E.describe(game);
+  if (d.dealt) {
+    dealerStep();
+    if (d.phase === 'deal' || d.phase === 'reveal') {        // the "waiting for the dealer" note and the cancel button appear over time
+      const w = nowMs() - (d.waitStart || 0), vs = [E.canVoid(game, myUid(), nowMs()), w > 15000, w > 20000, Math.ceil(w / 60000)].join();
+      if (vs !== ui.voidState) { ui.voidState = vs; render(); }
+    }
+  }
   if (!d.turnDeadline) return;
   const left = d.turnDeadline - nowMs();
   const c = document.getElementById('turnClock');
@@ -3070,7 +3789,7 @@ function openMenu() {
         settings(paused ? 'Resume blind timer' : 'Pause blind timer', () => { closeModal(); act(paused ? 'resume' : 'pause', isMulti() ? {} : { t: Date.now() }); });
       } else settings('Change blinds (between hands)', () => dialogBlinds());
     }
-    if (control && isMulti()) settings('Turn clock and auto-deal', () => dialogSettings());
+    if (control && isMulti()) settings(game.dealt ? 'Turn clock, auto-deal, card options' : 'Turn clock and auto-deal', () => dialogSettings());
     settings('Show amounts as ' + (bbMode ? 'chips' : 'big blinds'), () => { closeModal(); toggleBB(); });
     const mine = group('Me');
     if (isMulti() && me !== null) {
@@ -3172,11 +3891,31 @@ function dialogSettings() {
     ad.checked = !!game.autoDeal;
     l2.append(ad, document.createTextNode('Deal the next hand automatically'));
     box.append(l1, el('div', { className: 'muted' }, 'Seconds per turn'), secs, l2);
+    let hints = null, vOn = null, vMin = null;
+    if (game.dealt) {
+      const l3 = el('label', { className: 'muted', style: 'display:block;margin-bottom:12px' });
+      hints = el('input', { type: 'checkbox', id: 'dlgHints' });
+      hints.checked = game.hints !== false;
+      l3.append(hints, document.createTextNode('Show players what they have ("Pair of eights")'));
+      const l4 = el('label', { className: 'muted', style: 'display:block;margin-bottom:8px' });
+      vOn = el('input', { type: 'checkbox', id: 'dlgVoidOn' });
+      vOn.checked = game.voidMinutes > 0;
+      l4.append(vOn, document.createTextNode('Anyone may cancel a hand when the dealer\'s phone is gone for'));
+      vMin = el('input', { type: 'number', inputMode: 'numeric', id: 'dlgVoidMins', style: 'width:100%;margin-bottom:12px' });
+      vMin.value = game.voidMinutes > 0 ? game.voidMinutes : 3;
+      box.append(l3, l4, vMin, el('div', { className: 'muted small', style: 'margin:-6px 0 12px' }, 'minutes (for online nights; off = the hand waits)'));
+    }
     const ok = el('button', { id: 'dlgOk' }, 'Save');
     ok.onclick = () => {
       const s = Number(secs.value);
       if (on.checked && !(Number.isInteger(s) && s >= 5 && s <= 600)) { toast('The turn clock must be 5 to 600 seconds.'); return; }
-      if (act('settings', { json: JSON.stringify({ turnClock: on.checked ? s : 0, autoDeal: ad.checked }) })) closeModal();
+      const o = { turnClock: on.checked ? s : 0, autoDeal: ad.checked };
+      if (game.dealt) {
+        const m = Number(vMin.value);
+        if (vOn.checked && !(Number.isInteger(m) && m >= 1 && m <= 60)) { toast('Enter 1 to 60 minutes.'); return; }
+        Object.assign(o, { hints: hints.checked, voidMinutes: vOn.checked ? m : 0 });
+      }
+      if (act('settings', { json: JSON.stringify(o) })) closeModal();
     };
     box.append(ok);
   });
@@ -3359,7 +4098,7 @@ function renderFinal(deleted) {
   const again = el('button', { className: 'sec', id: 'btnNewSetup', style: 'width:100%;margin-top:8px' }, 'New game');
   again.onclick = () => {
     if (!isMulti()) { if (!confirm('Start a new game? Save the results first if you want to keep them.')) return; events = []; saveEvents(); render(); return; }
-    localStorage.removeItem(LAST_TABLE_KEY); location.href = location.pathname;
+    localStorage.removeItem(LAST_TABLE_KEY); location.href = location.pathname + location.search;
   };
   c.append(again);
   app.append(c);
