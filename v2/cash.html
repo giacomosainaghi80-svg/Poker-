@@ -76,6 +76,38 @@
   .modal .box { background:var(--card); width:100%; max-width:600px; border-radius:16px 16px 0 0; padding:16px; max-height:85vh; overflow:auto; }
   .modal .box button { width:100%; margin-bottom:8px; }
   .toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#7f1d1d; padding:10px 16px; border-radius:10px; z-index:20; max-width:90%; }
+  .small { font-size:12px; }
+  .wide { width:100%; font-size:18px; padding:14px; margin-bottom:8px; }
+  .tabs { display:flex; gap:4px; margin-bottom:10px; }
+  .tabs button { flex:1; background:#374151; padding:9px 2px; font-size:13px; }
+  .tabs button.on { background:var(--accent); }
+  .toprow { display:grid; grid-template-columns:72% 28%; align-items:center; padding:8px 4px 8px 10px; }
+  .potside { text-align:center; border-right:1px solid #374151; padding-right:6px; min-width:0; }
+  .dialbox svg { width:100%; height:auto; display:block; }
+  .idleline { font-size:15px; margin:10px 0 4px; }
+  .lastline { font-size:14px; text-align:center; background:#0f172a; border-radius:8px; padding:7px; margin:-4px 0 12px; }
+  .bar { position:sticky; bottom:0; background:#1f2937; border-top:1px solid #374151; margin:0 -12px; padding:10px 12px 16px; z-index:5; }
+  .bar.turn { background:#3b2a05; border-top:2px solid var(--gold); }
+  .barhead { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px; }
+  .mystk .lab { font-size:11px; letter-spacing:1.5px; color:#93c5fd; }
+  .mystk .big { font-size:26px; font-weight:800; cursor:pointer; }
+  .barright { text-align:right; flex:1; }
+  .state { font-size:17px; font-weight:700; color:var(--gold); }
+  .state.wait { color:var(--muted); font-weight:500; font-size:15px; }
+  .btns { display:flex; gap:6px; }
+  .btns button { flex:1; padding:13px 2px; font-size:15px; }
+  .pre { display:flex; gap:6px; margin-top:8px; }
+  .prebtn { flex:1; background:#111827; border:1px solid #374151; font-size:13px; padding:8px 2px; }
+  .prebtn.on { border-color:var(--pos); color:var(--pos); }
+  .prow { display:flex; align-items:center; gap:6px; margin-bottom:6px; }
+  .prow .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .slot { width:46px; padding:10px 0; font-size:16px; background:#374151; }
+  .slot.sel { outline:2px solid var(--accent); }
+  .red { color:#f87171 !important; }
+  .grid { display:grid; grid-template-columns: 18px repeat(13, 1fr); gap:3px; align-items:center; }
+  .grid button { padding:9px 0; font-size:13px; background:#374151; }
+  .grid button:disabled { opacity:.2; }
+  .suit { font-size:16px; text-align:center; }
   .banner { background:#1e3a8a; border-radius:10px; padding:8px 12px; margin-bottom:12px; font-size:14px; }
   .banner.err { background:#7f1d1d; }
 </style>
@@ -119,6 +151,9 @@
  *   setCoHost  { uid }                   host only
  *   settings   { json }                  host: {turnClock, autoDeal}
  *   endGame    {}                        host, between hands
+ *   claim on a TAKEN seat = a request to get that seat back (new phone, browser data lost); the host answers with
+ *   reassign   { seat, uid }            host: the seat now belongs to `uid` (chips and position unchanged)
+ *   dismissRequest { uid }              host: drops a pending request
  *   action/leave/rebuy                   seat owner (host may act for any seat); self-serve rebuy only when busted, for the starting amount
  *   startHand/pickWinners/adjust/setBlinds/pause/resume/undo   host or co-host
  */
@@ -128,7 +163,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const VERSION = 1;
+  const VERSION = 2;   // 2: seat-return requests (claim on a taken seat, reassign, dismissRequest), last actions
   const MAX_PLAYERS = 9;
   const STREET_NAMES = ['preflop', 'flop', 'turn', 'river'];
 
@@ -172,7 +207,7 @@
     return {
       v: VERSION, multi: true, host: cfg.host, coHost: null, startChips: cfg.startChips,
       turnClock: isInt(cfg.turnClock) && cfg.turnClock > 0 && cfg.turnClock <= 600 ? cfg.turnClock : 0,
-      autoDeal: !!cfg.autoDeal, ended: false, departed: [], now: 0,
+      autoDeal: !!cfg.autoDeal, ended: false, departed: [], requests: [], now: 0,
       players: Array.from({ length: MAX_PLAYERS }, (_, i) => ({ seat: i, name: '', chips: 0, buyIn: 0, status: 'empty', uid: null, sittingOut: false })),
       sb: cfg.sb, bb: cfg.sb * 2, levelMinutes, ladder: levelMinutes ? (cfg.ladder || makeLadder(cfg.sb, 25)) : null,
       timer: { startT: null, pausedMs: 0, pausedAt: null },
@@ -319,6 +354,7 @@
     st.departed = st.departed || [];
     st.departed.push({ name: p.name, uid: p.uid, buyIn: p.buyIn, chips: p.chips });
     Object.assign(p, { name: '', uid: null, chips: 0, buyIn: 0, status: 'empty', sittingOut: false });
+    st.requests = (st.requests || []).filter(q => q.seat !== seat);
   }
 
   function closeHand(st, payouts, result) {
@@ -371,7 +407,7 @@
     h.street += 1;
     h.currentBet = 0;
     h.lastRaise = h.bb;
-    for (const s of h.order) { const x = h.seats[s]; x.bet = 0; x.acted = false; x.faced = 0; }
+    for (const s of h.order) { const x = h.seats[s]; x.bet = 0; x.acted = false; x.faced = 0; x.last = null; }
     h.cursor = h.button;
     h.toAct = findNext(h, h.cursor, can);
     h.turnStart = st.now;
@@ -434,6 +470,9 @@
     s.acted = true;
     s.faced = h.currentBet;
     h.cursor = ev.seat;
+    const shown = ev.kind === 'fold' || ev.kind === 'check' ? 0 : s.bet;
+    s.last = { kind: ev.kind, amount: shown };
+    h.lastAction = { seat: ev.seat, kind: ev.kind, amount: shown, street: h.street, timeout: !!ev.timeout };
     return settle(st);
   }
 
@@ -482,7 +521,7 @@
     const owner = isInt(ev.seat) && !!st.players[ev.seat] && st.players[ev.seat].uid === by && st.players[ev.seat].status !== 'empty';
     switch (ev.type) {
       case 'startHand': case 'pickWinners': case 'adjust': case 'release': case 'setBlinds': case 'pause': case 'resume':
-      case 'settings': case 'endGame': case 'undo':
+      case 'settings': case 'endGame': case 'undo': case 'reassign': case 'dismissRequest':
         return host ? null : fail('host only');
       case 'setCoHost': return by === st.host ? null : fail('host only');
       case 'rebuy': case 'action': case 'sitOut': case 'sitIn': case 'leave':
@@ -555,12 +594,18 @@
         if (!st.multi) return fail('not a multi-phone game');
         const p = seatOf(st, ev.seat);
         if (!p) return fail('no such seat');
-        if (p.status !== 'empty') return fail('that seat is taken');
         if (st.players.some(q => q.uid === ev.by && q.status !== 'empty')) return fail('you already have a seat');
         const name = String(ev.name || '').trim().slice(0, 20);
         if (!name) return fail('a name is required');
+        if (p.status !== 'empty') {
+          if (p.status !== 'active') return fail('that seat is not in the game');
+          st.requests = (st.requests || []).filter(q => q.uid !== ev.by);
+          st.requests.push({ seat: p.seat, uid: ev.by, name, t: Number.isFinite(ev.t) ? ev.t : 0 });
+          break;
+        }
         if (st.players.some(q => q.status !== 'empty' && q.name.toLowerCase() === name.toLowerCase())) return fail('that name is already used');
         Object.assign(p, { name, uid: ev.by, chips: st.startChips, buyIn: st.startChips, status: 'active', sittingOut: false });
+        st.requests = (st.requests || []).filter(q => q.uid !== ev.by);
         break;
       }
       case 'sitOut': case 'sitIn': {
@@ -575,12 +620,27 @@
         if (!h || h.phase !== 'betting' || h.toAct !== ev.seat) return fail('it is not that player\'s turn');
         if (!(Number.isFinite(h.turnStart) && Number.isFinite(ev.t) && ev.t - h.turnStart >= st.turnClock * 1000)) return fail('time has not run out');
         const L = legalActions(st, ev.seat);
-        r = applyAction(st, { seat: ev.seat, kind: L.canCheck ? 'check' : 'fold' });
+        r = applyAction(st, { seat: ev.seat, kind: L.canCheck ? 'check' : 'fold', timeout: true });
         break;
       }
       case 'setCoHost':
         st.coHost = (typeof ev.uid === 'string' && ev.uid) ? ev.uid : null;
         break;
+      case 'reassign': {
+        const p = seatOf(st, ev.seat);
+        if (!st.multi || !p || p.status !== 'active') return fail('no such player');
+        if (typeof ev.uid !== 'string' || !ev.uid) return fail('missing user');
+        if (st.players.some(q => q.uid === ev.uid && q.status !== 'empty' && q.seat !== p.seat)) return fail('that person already has another seat');
+        p.uid = ev.uid;
+        st.requests = (st.requests || []).filter(q => q.uid !== ev.uid && q.seat !== p.seat);
+        break;
+      }
+      case 'dismissRequest': {
+        const before = (st.requests || []).length;
+        st.requests = (st.requests || []).filter(q => q.uid !== ev.uid);
+        if (st.requests.length === before) return fail('no such request');
+        break;
+      }
       case 'settings': {
         let o;
         try { o = JSON.parse(ev.json); } catch (e) { return fail('settings must be valid JSON'); }
@@ -640,6 +700,12 @@
   }
 
   // ------------------------------------------------------------------ view model for the UI
+  function nextButtonOf(st) {
+    const active = st.players.filter(p => p.status === 'active' && p.chips > 0 && !p.sittingOut).map(p => p.seat);
+    if (active.length < 2) return null;
+    return st.button === null ? active[0] : nextAfter(active, st.button);
+  }
+
   function describe(st) {
     const h = st.hand;
     const players = st.players.map(p => {
@@ -649,7 +715,7 @@
         chips: hs ? hs.chips : p.chips, bet: hs ? hs.bet : 0, total: hs ? hs.total : 0,
         inHand: !!hs, folded: hs ? hs.folded : false, allIn: hs ? hs.allIn : false,
         isButton: st.button === p.seat, isSB: !!h && h.sbSeat === p.seat, isBB: !!h && h.bbSeat === p.seat, isToAct: !!h && h.toAct === p.seat,
-        uid: p.uid || null, sittingOut: !!p.sittingOut, buyIn: p.buyIn,
+        uid: p.uid || null, sittingOut: !!p.sittingOut, buyIn: p.buyIn, last: hs && hs.last ? hs.last : null,
       };
     });
     let pots = [];
@@ -664,6 +730,8 @@
       multi: !!st.multi, host: st.host || null, coHost: st.coHost || null, ended: !!st.ended, departed: st.departed || [],
       turnDeadline: (h && h.phase === 'betting' && st.turnClock > 0 && Number.isFinite(h.turnStart)) ? h.turnStart + st.turnClock * 1000 : null,
       turnClock: st.turnClock || 0, autoDeal: !!st.autoDeal,
+      lastAction: h && h.lastAction ? h.lastAction : null, requests: st.requests || [],
+      nextButton: h ? null : nextButtonOf(st),
     };
   }
 
@@ -759,7 +827,7 @@
           cur.maxStreet = Math.max(cur.maxStreet, h.street);
           cur.actions.push({
             seat, name: nameOf(seat), street: STREETS[h.street], kind: raises && kind === 'allin' ? 'allin (raise)' : kind,
-            amount: kind === 'call' ? L.callAmount : (kind === 'bet' || kind === 'raise') ? ev.amount : kind === 'allin' ? L.maxTo : 0,
+            amount: kind === 'call' ? h.seats[seat].bet + L.callAmount : (kind === 'bet' || kind === 'raise') ? ev.amount : kind === 'allin' ? L.maxTo : 0,   // street total, as shown on the table
             toCall: L.toCall, potBefore: E.potTotal(h), seconds: dt === null ? null : Math.round(dt / 100) / 10, timeout: ev.type === 'timeout',
           });
         }
@@ -1097,6 +1165,112 @@
   return { create };
 });
 
+// ---- odds.js
+/*
+ * Texas Hold'em hand evaluator and Monte Carlo equity simulator (copied unchanged from the point tracker's Odds tab).
+ * Card id = rank*4 + suit; rank 0..12 = 2..A, suit 0..3 = spades, hearts, diamonds, clubs.
+ *   PokerOdds.simulate(nPlayers, holes, boardKnown, trials) -> { win:[], tie:[], eq:[] }   (null hole cards are dealt at random)
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.PokerOdds = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const RANKS = '23456789TJQKA';
+  const SUITS = ['\u2660', '\u2665', '\u2666', '\u2663'];
+  const cardName = id => RANKS[id >> 2] + SUITS[id & 3];
+  const isRed = id => (id & 3) === 1 || (id & 3) === 2;
+
+  const B5 = 371293; // 13^5
+  function enc(a) { let v = 0; for (let i = 0; i < 5; i++) v = v * 13 + (a[i] || 0); return v; }
+  function straightHigh(m) {
+    for (let h = 12; h >= 4; h--) if (((m >> (h - 4)) & 31) === 31) return h;
+    if ((m & 15) === 15 && ((m >> 12) & 1)) return 3; // wheel A-2-3-4-5
+    return -1;
+  }
+  function topRanks(m, k) {
+    const out = [];
+    for (let r = 12; r >= 0 && out.length < k; r--) if ((m >> r) & 1) out.push(r);
+    return out;
+  }
+  // Best 5-card hand out of up to 7 cards -> comparable number (higher wins)
+  function evalHand(cs) {
+    const rc = new Array(13).fill(0), sc = [0, 0, 0, 0], sm = [0, 0, 0, 0];
+    let mask = 0;
+    for (let i = 0; i < cs.length; i++) {
+      const c = cs[i], r = c >> 2, s = c & 3;
+      rc[r]++; sc[s]++; sm[s] |= 1 << r; mask |= 1 << r;
+    }
+    for (let s = 0; s < 4; s++) {
+      if (sc[s] >= 5) {
+        const sh = straightHigh(sm[s]);
+        if (sh >= 0) return 8 * B5 + sh;
+        return 5 * B5 + enc(topRanks(sm[s], 5));
+      }
+    }
+    let quad = -1;
+    const trips = [], pairs = [], singles = [];
+    for (let r = 12; r >= 0; r--) {
+      const n = rc[r];
+      if (n === 4) quad = r; else if (n === 3) trips.push(r); else if (n === 2) pairs.push(r); else if (n === 1) singles.push(r);
+    }
+    if (quad >= 0) {
+      let k = -1;
+      for (let r = 12; r >= 0; r--) if (r !== quad && rc[r] > 0) { k = r; break; }
+      return 7 * B5 + enc([quad, k]);
+    }
+    if (trips.length && (trips.length > 1 || pairs.length)) {
+      const p = trips.length > 1 ? Math.max(trips[1], pairs.length ? pairs[0] : -1) : pairs[0];
+      return 6 * B5 + enc([trips[0], p]);
+    }
+    const sh = straightHigh(mask);
+    if (sh >= 0) return 4 * B5 + sh;
+    if (trips.length) return 3 * B5 + enc([trips[0], singles[0], singles[1]]);
+    if (pairs.length >= 2) {
+      const k = Math.max(pairs.length > 2 ? pairs[2] : -1, singles.length ? singles[0] : -1);
+      return 2 * B5 + enc([pairs[0], pairs[1], k]);
+    }
+    if (pairs.length === 1) return B5 + enc([pairs[0], singles[0], singles[1], singles[2]]);
+    return enc(topRanks(mask, 5));
+  }
+
+  // Monte Carlo: deal the unknown cards at random `trials` times.
+  function simulate(n, holes, boardKnown, trials) {
+    const used = new Set();
+    holes.forEach(h => h.forEach(c => { if (c !== null) used.add(c); }));
+    boardKnown.forEach(c => used.add(c));
+    const deck = [];
+    for (let c = 0; c < 52; c++) if (!used.has(c)) deck.push(c);
+    const nb = 5 - boardKnown.length;
+    let need = nb;
+    holes.forEach(h => h.forEach(c => { if (c === null) need++; }));
+    if (need === 0) trials = 1;
+    const win = new Array(n).fill(0), tie = new Array(n).fill(0), eqv = new Array(n).fill(0);
+    const seven = new Array(7), sc = new Array(n);
+    for (let t = 0; t < trials; t++) {
+      for (let j = 0; j < need; j++) {
+        const r = j + Math.floor(Math.random() * (deck.length - j));
+        const tmp = deck[j]; deck[j] = deck[r]; deck[r] = tmp;
+      }
+      for (let k = 0; k < 5; k++) seven[2 + k] = k < boardKnown.length ? boardKnown[k] : deck[k - boardKnown.length];
+      let di = nb, best = -1, cnt = 0;
+      for (let p = 0; p < n; p++) {
+        for (let q = 0; q < 2; q++) { const c = holes[p][q]; seven[q] = c !== null ? c : deck[di++]; }
+        const s = evalHand(seven);
+        sc[p] = s;
+        if (s > best) { best = s; cnt = 1; } else if (s === best) cnt++;
+      }
+      for (let p = 0; p < n; p++) {
+        if (sc[p] !== best) continue;
+        if (cnt === 1) { win[p]++; eqv[p] += 1; } else { tie[p]++; eqv[p] += 1 / cnt; }
+      }
+    }
+    return { win: win.map(x => x / trials), tie: tie.map(x => x / trials), eq: eqv.map(x => x / trials) };
+  }
+
+  return { RANKS, SUITS, cardName, isRed, evalHand, simulate };
+});
+
 </script>
 <script>
 'use strict';
@@ -1119,7 +1293,7 @@ const fmtBB = (n, bb) => (Math.round(n / bb * 10) / 10).toString().replace(/\.0$
 
 let events = (() => { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch { return []; } })();
 let bbMode = localStorage.getItem(BB_KEY) === '1';   // show every amount as big blinds
-const ui = { raise: null, picks: {}, actFor: null };
+const ui = { raise: null, picks: {}, actFor: null, tab: 'table', pre: null, openHand: null };
 let game = null;
 let mode = 'single';                                    // 'single' = one phone, 'multi' = every player on their own phone
 let link = SY.parseLink(location.hash);
@@ -1442,7 +1616,8 @@ function render() {
   const r = E.replay(events);
   game = r.state;
   if (!game) { events = []; saveEvents(); renderSetup(); return; }
-  renderTable();
+  if (game.ended) { renderFinal(false); return; }
+  renderGame();
 }
 
 function renderMulti() {
@@ -1459,7 +1634,7 @@ function renderMulti() {
   lastLive = { state: snap.state, init: snap.init, effective: snap.effective };
   if (game.ended) { renderFinal(false); return; }
   if (link && link.mode === 'watch') banner('You are watching. Only players at the table can act.');
-  renderTable();
+  renderGame();
   afterRenderMulti();
 }
 
@@ -1503,31 +1678,113 @@ function resultText() {
   return 'Hand ' + r.hand + ' paid: ' + parts.join(', ') + '.';
 }
 
-function renderTable() {
-  const d = E.describe(game);
-  const me = mySeat();
-  app.replaceChildren();
+const VERB = { fold: 'folded', check: 'checked', call: 'called', bet: 'bet', raise: 'raised to', allin: 'went all-in' };
+function actionText(a) {
+  if (!a) return '';
+  const amt = a.kind === 'fold' || a.kind === 'check' ? '' : ' ' + chipsText(a.amount);
+  return VERB[a.kind] + amt;
+}
 
-  // ---- pot
-  const top = el('div', { className: 'card center' });
+// ---- tabs (Table, Leaderboard, Stats, Odds)
+function renderGame() {
+  const d = E.describe(game);
+  app.replaceChildren();
+  const tabs = el('div', { className: 'tabs', id: 'tabs' });
+  const me = mySeat();
+  const myTurn = d.phase === 'betting' && ((isMulti() && d.toAct === me && me !== null));
+  [['table', 'Table'], ['board', 'Leaderboard'], ['stats', 'Stats'], ['odds', 'Odds']].forEach(([k, n]) => {
+    const b = el('button', { id: 'tab' + k[0].toUpperCase() + k.slice(1), className: ui.tab === k ? 'on' : '' }, n + (k === 'table' && myTurn && ui.tab !== 'table' ? ' ●' : ''));
+    b.onclick = () => { ui.tab = k; render(); };
+    tabs.append(b);
+  });
+  app.append(tabs);
+  if (ui.tab === 'board') renderBoardTab();
+  else if (ui.tab === 'stats') renderStatsTab();
+  else if (ui.tab === 'odds') renderOddsTab();
+  else renderTable(d);
+}
+
+function dialSvg(d) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const seats = d.players.filter(p => p.status !== 'empty');
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('id', 'dial');
+  const add = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text !== undefined) e.textContent = text; svg.append(e); return e; };
+  const defs = add('defs', {});
+  const mk = document.createElementNS(NS, 'marker');
+  [['id', 'ar'], ['markerWidth', 6], ['markerHeight', 6], ['refX', 3], ['refY', 3], ['orient', 'auto']].forEach(([k, v]) => mk.setAttribute(k, v));
+  const tri = document.createElementNS(NS, 'path'); tri.setAttribute('d', 'M0,0 L6,3 L0,6 z'); tri.setAttribute('fill', '#6b7280'); mk.append(tri); defs.append(mk);
+  const r = 34, me = mySeat();
+  add('circle', { cx: 50, cy: 50, r, fill: '#0f172a', stroke: '#374151', 'stroke-width': 2 });
+  add('path', { d: 'M 50 6 A 44 44 0 0 1 88 28', fill: 'none', stroke: '#6b7280', 'stroke-width': 1.5, 'marker-end': 'url(#ar)' });
+  const button = d.phase === 'idle' ? d.nextButton : d.button;
+  seats.forEach((p, i) => {
+    const a = -Math.PI / 2 + i * 2 * Math.PI / seats.length;
+    const x = 50 + r * Math.cos(a), y = 50 + r * Math.sin(a);
+    const turn = d.phase === 'betting' && p.isToAct;
+    const faded = p.folded || p.status === 'left' || (d.phase !== 'idle' && !p.inHand) || (d.phase === 'idle' && (p.sittingOut || p.chips === 0));
+    const c = add('circle', { cx: x, cy: y, r: turn ? 11 : 9, fill: turn ? '#fbbf24' : p.seat === me ? '#1d4ed8' : '#374151', opacity: faded ? 0.35 : 1 });
+    c.setAttribute('data-seat', p.seat);
+    if (turn) c.setAttribute('class', 'dialTurn');
+    add('text', { x, y: y + 3.5, 'font-size': 10, 'text-anchor': 'middle', fill: turn ? '#111' : '#fff', 'font-weight': 700 }, (p.name || '?').slice(0, 1).toUpperCase());
+    if (p.seat === button) {
+      const dx = 50 + (r - 16) * Math.cos(a), dy = 50 + (r - 16) * Math.sin(a);
+      add('circle', { cx: dx, cy: dy, r: 5.5, fill: '#fff' });
+      add('text', { x: dx, y: dy + 2.5, 'font-size': 7, 'text-anchor': 'middle', fill: '#111', 'font-weight': 700 }, 'D');
+    }
+  });
+  if (d.phase === 'betting' && d.toAct !== null) add('text', { x: 50, y: 53, 'font-size': 9, 'text-anchor': 'middle', fill: '#fbbf24', 'font-weight': 700 }, pname(d.toAct).slice(0, 8));
+  return svg;
+}
+
+function seatStatus(p, d) {
+  if (p.status === 'left') return 'Left the table';
+  if (p.inHand && p.folded) return 'Folded';
+  if (p.inHand && p.allIn) return 'All-in · ' + chipsText(p.total);
+  if (p.inHand && p.isToAct) return 'Thinking…';
+  if (p.inHand && p.last) return actionText(p.last).replace(/^./, c => c.toUpperCase());
+  if (p.inHand && d.street === 'preflop' && p.bet > 0) return (p.isSB ? 'Small blind ' : p.isBB ? 'Big blind ' : 'Bet ') + chipsText(p.bet);
+  if (p.inHand) return 'In hand';
+  if (p.chips === 0) return 'Out of chips';
+  if (p.sittingOut) return 'Sitting out';
+  if (d.phase !== 'idle') return 'Next hand';
+  return 'Ready';
+}
+
+function renderTable(d) {
+  const me = mySeat();
+
+  // ---- top row: pot (about 72%) and the rotation dial
+  const top = el('div', { className: 'card toprow' });
+  const left = el('div', { className: 'potside' });
   const head = el('div', { className: 'row', style: 'justify-content:space-between;margin-bottom:0' });
-  head.append(el('div', { className: 'muted' }, d.handNo ? 'Hand ' + d.handNo + (d.street ? ' · ' + d.street : '') + (d.runout ? ' · all-in run-out' : '') : 'Not started'));
-  head.append(el('div', { className: 'muted' }, 'Blinds ' + d.sb + '/' + d.bb));
-  const menu = el('button', { id: 'btnMenu', className: 'sec tiny' }, '⋮ Menu');
+  head.append(el('div', { className: 'muted small' }, d.phase === 'idle' ? 'Between hands · blinds ' + d.sb + '/' + d.bb : 'Hand ' + d.handNo + ' · ' + d.street + (d.runout ? ' · all-in' : '') + ' · ' + d.sb + '/' + d.bb));
+  const menu = el('button', { id: 'btnMenu', className: 'sec tiny' }, '⋮');
   menu.onclick = openMenu;
   head.append(menu);
-  top.append(head);
-  top.append(el('div', { className: 'potlabel' }, 'TOTAL POT'));
-  const potEl = el('div', { className: 'pot', id: 'potValue', title: 'Tap to switch between chips and big blinds' }, chipsText(d.pot));
-  potEl.onclick = toggleBB;
-  top.append(potEl);
-  if (d.phase !== 'idle' && d.pots.length > 1) {
-    top.append(el('div', { className: 'sidepots' }, d.pots.map((p, i) => (i === 0 ? 'Main ' : 'Side ' + i + ' ') + chipsText(p.amount)).join(' · ')));
+  left.append(head);
+  if (d.phase === 'idle') {
+    left.append(el('div', { className: 'idleline', id: 'resultLine' }, game.lastResult ? resultText() : (isMulti() ? 'Waiting for the first hand.' : 'Ready for the first hand.')));
+    if (d.nextButton !== null) left.append(el('div', { className: 'muted small' }, 'Next dealer: ' + pname(d.nextButton)));
+  } else {
+    left.append(el('div', { className: 'potlabel' }, 'TOTAL POT'));
+    const potEl = el('div', { className: 'pot', id: 'potValue', title: 'Tap to switch between chips and big blinds' }, chipsText(d.pot));
+    potEl.onclick = toggleBB;
+    left.append(potEl);
+    left.append(el('div', { className: 'sidepots' }, d.pots.length > 1 ? d.pots.map((p, i) => (i === 0 ? 'Main ' : 'Side ' + i + ' ') + chipsText(p.amount)).join(' · ') : ' '));
   }
-  top.append(el('div', { className: 'timer', id: 'timerLine' }, levelInfo()));
+  top.append(left);
+  const dialBox = el('div', { className: 'dialbox' });
+  dialBox.append(dialSvg(d));
+  top.append(dialBox);
   app.append(top);
+  const lvl = levelInfo();
+  if (lvl) app.append(el('div', { className: 'timer', id: 'timerLine' }, lvl));
+  if (d.phase !== 'idle' && d.lastAction) app.append(el('div', { className: 'lastline', id: 'lastAction' }, pname(d.lastAction.seat) + ' ' + actionText(d.lastAction) + (d.lastAction.timeout ? ' (time ran out)' : '')));
 
   if (isMulti() && d.handNo === 0 && link && link.code) app.append(inviteCard());
+  if (isMulti() && canControl() && d.requests.length) app.append(requestsCard(d));
 
   // ---- seats
   const seats = el('div', { className: 'card' });
@@ -1544,60 +1801,192 @@ function renderTable() {
     if (me === p.seat) nm.append(el('span', { className: 'badge you' }, 'you'));
     if (isMulti() && p.uid && (p.uid === game.host || p.uid === game.coHost)) nm.append(el('span', { className: 'badge' }, p.uid === game.host ? 'host' : 'co-host'));
     who.append(nm);
-    let st = '';
-    if (p.status === 'left') st = 'Left the table';
-    else if (p.inHand && p.folded) st = 'Folded';
-    else if (p.inHand && p.allIn) st = 'All-in · in for ' + chipsText(p.total);
-    else if (p.inHand) st = p.bet > 0 ? 'Bet ' + chipsText(p.bet) : (p.isToAct ? 'To act' : 'In hand');
-    else if (p.chips === 0) st = 'Out of chips';
-    else if (p.sittingOut) st = 'Sitting out';
-    else if (d.phase !== 'idle') st = 'Waiting for the next hand';
-    who.append(el('div', { className: 'st' }, st));
+    who.append(el('div', { className: 'st' }, seatStatus(p, d)));
     const stack = el('div', { className: 'stack', title: 'Tap to switch between chips and big blinds' }, chipsText(p.chips));
     stack.onclick = toggleBB;
     row.append(who, stack);
     seats.append(row);
   });
-  seats.append(el('div', { className: 'muted' }, 'Tap any number to switch between chips and big blinds.'));
   app.append(seats);
 
   if (isMulti() && me === null && link && link.mode === 'join' && !game.ended) app.append(takeSeatCard(d));
 
-  // ---- your stack (multi-phone): always visible above your buttons
-  if (isMulti() && me !== null) {
+  // ---- host area: showdown picker, deal / finish
+  if (d.phase === 'showdown' && canControl()) { const c = el('div', { className: 'card' }); renderShowdown(d, c); app.append(c); }
+  if (d.phase === 'idle' && canControl()) app.append(hostIdleCard());
+
+  // ---- bottom bar: your stack and your buttons (one phone: the player whose turn it is)
+  const bar = renderBar(d);
+  if (bar) app.append(bar);
+}
+
+function hostIdleCard() {
+  const c = el('div', { className: 'card', id: 'hostCard' });
+  const ready = game.players.filter(p => p.status === 'active' && p.chips > 0 && !p.sittingOut).length;
+  if (ready >= 2) {
+    const b = el('button', { id: 'btnStartHand', className: 'wide' }, game.handNo ? 'Deal next hand' : 'Deal first hand');
+    b.onclick = () => act('startHand');
+    c.append(b);
+    if (isMulti() && game.autoDeal && game.lastResult) c.append(el('div', { className: 'muted small' }, 'The next hand is dealt automatically in a few seconds.'));
+  } else {
+    c.append(el('div', { className: 'muted', id: 'waitMsg', style: 'margin-bottom:8px' }, isMulti() ? 'Waiting for players: at least two need chips and a seat.' : 'Fewer than two players have chips. Use the menu to add chips, or finish the game.'));
+  }
+  if (game.handNo > 0) {
+    const f = el('button', { id: 'btnFinish', className: 'sec wide' }, 'Finish game · final score');
+    f.onclick = () => { if (confirm('Finish the game' + (isMulti() ? ' for everyone' : '') + ' and show the final score?')) act('endGame'); };
+    c.append(f);
+  }
+  const out = game.players.filter(p => p.status === 'active' && p.chips === 0).map(p => p.name);
+  if (out.length) c.append(el('div', { className: 'muted small', style: 'margin-top:6px' }, out.join(', ') + (out.length > 1 ? ' are' : ' is') + ' out of chips. ' + (isMulti() ? 'They can rebuy from their phone.' : 'Menu → Add chips to let them back in.')));
+  return c;
+}
+
+function requestsCard(d) {
+  const c = el('div', { className: 'card', id: 'requestsCard' });
+  c.append(el('h2', {}, 'Seat requests'));
+  d.requests.forEach(r => {
+    c.append(el('div', { style: 'margin-bottom:6px' }, r.name + ' asks for seat ' + (r.seat + 1) + ' (now ' + pname(r.seat) + ' · ' + chipsText(game.players[r.seat].chips) + '). Usually a player back on a new phone.'));
+    const row = el('div', { className: 'actions', style: 'margin-bottom:8px' });
+    const ok = el('button', { className: 'reqApprove' }, 'Give the seat');
+    ok.dataset.uid = r.uid;
+    ok.onclick = () => act('reassign', { seat: r.seat, uid: r.uid });
+    const no = el('button', { className: 'sec reqDismiss' }, 'Dismiss');
+    no.dataset.uid = r.uid;
+    no.onclick = () => act('dismissRequest', { uid: r.uid });
+    row.append(ok, no);
+    c.append(row);
+  });
+  return c;
+}
+
+function renderBar(d) {
+  const me = mySeat();
+  const bar = el('div', { className: 'bar', id: 'bar' });
+  if (isMulti() && me === null) {
+    if (link && link.mode === 'watch') return null;
+    const pending = d.requests.find(r => r.uid === myUid());
+    bar.append(el('div', { className: 'state wait', id: 'turnBanner' }, pending ? 'Waiting for the host to give you seat ' + (pending.seat + 1) + ' back…' : d.phase === 'betting' ? 'Waiting for ' + pname(d.toAct) + '…' : 'Take a seat to play.'));
+    return bar;
+  }
+  // header: your stack (multi) and the state of the game
+  const headRow = el('div', { className: 'barhead' });
+  if (isMulti()) {
     const p = d.players[me];
-    const mine = el('div', { className: 'mine', id: 'myStack' });
-    const left = el('div', { style: 'flex:1' });
-    left.append(el('div', { className: 'lab' }, 'YOUR STACK'));
+    const ms = el('div', { className: 'mystk', id: 'myStack' });
+    ms.append(el('div', { className: 'lab' }, 'YOUR STACK'));
     const big = el('div', { className: 'big', id: 'myChips' }, chipsText(p.chips));
     big.onclick = toggleBB;
-    left.append(big);
-    mine.append(left);
-    const so = el('button', { className: 'sec tiny', id: 'btnSitOut' }, p.sittingOut ? 'I\'m back' : 'Sit out');
-    so.onclick = () => act(p.sittingOut ? 'sitIn' : 'sitOut', { seat: me });
-    mine.append(so);
-    app.append(mine);
+    ms.append(big);
+    headRow.append(ms);
   }
+  const right = el('div', { className: 'barright' });
+  headRow.append(right);
+  bar.append(headRow);
 
-  // ---- action area
-  const box = el('div', { className: 'card' });
   if (d.phase === 'betting') {
-    const myTurn = !isMulti() || d.toAct === me || (canControl() && ui.actFor === actForKey(d));
-    if (myTurn) renderBetting(d, box); else renderWaiting(d, box);
+    const actingForSomeone = isMulti() && d.toAct !== me && canControl() && ui.actFor === actForKey(d);
+    const mine = !isMulti() || d.toAct === me || actingForSomeone;
+    if (mine) {
+      bar.classList.add('turn');
+      const L = E.legalActions(game, d.toAct);
+      const who = !isMulti() ? pname(d.toAct) + '\'s turn' : actingForSomeone ? 'Acting for ' + pname(d.toAct) : 'Your turn';
+      right.append(el('div', { className: 'state', id: 'turnBanner' }, who));
+      right.append(el('div', { className: 'muted small' }, L.toCall > 0 ? 'To call ' + chipsText(L.callAmount) + (L.callAmount < L.toCall ? ' (all you have)' : '') : 'Nothing to call'));
+      const c = clockLine(d);
+      if (c) right.append(c);
+      renderButtons(d, L, bar);
+    } else {
+      right.append(el('div', { className: 'state wait', id: 'turnBanner' }, 'Waiting for ' + pname(d.toAct) + '…'));
+      const c = clockLine(d);
+      if (c) right.append(c);
+      const btns = el('div', { className: 'btns' });
+      ['Fold', 'Check', 'Raise…'].forEach(t => btns.append(el('button', { className: 'sec', disabled: true }, t)));
+      bar.append(btns);
+      const p = d.players[me];
+      if (p && p.inHand && !p.folded && !p.allIn) bar.append(preselectRow(d));
+      if (canControl()) {
+        const f = el('button', { className: 'sec wide', id: 'btnActFor', style: 'margin-top:8px' }, 'Host: act for ' + pname(d.toAct));
+        f.onclick = () => { ui.actFor = actForKey(d); render(); };
+        bar.append(f);
+      }
+    }
   } else if (d.phase === 'showdown') {
-    if (canControl()) renderShowdown(d, box); else renderShowdownWait(d, box);
-  } else renderIdle(d, box);
-  app.append(box);
+    right.append(el('div', { className: 'state wait', id: 'waitMsg' }, canControl() ? 'Pick the winners above.' : 'Showdown: waiting for the host to pick the winners…'));
+  } else {
+    right.append(el('div', { className: 'state wait', id: isMulti() && !canControl() ? 'waitMsg' : 'idleMsg' }, isMulti() && !canControl() ? (game.players.filter(p => p.status === 'active' && p.chips > 0 && !p.sittingOut).length >= 2 ? 'Waiting for the host to deal' + (game.handNo ? ' the next hand' : '') + '…' : 'Waiting for more players…') : 'Between hands'));
+    if (isMulti()) {
+      const p = d.players[me];
+      const btns = el('div', { className: 'btns' });
+      const so = el('button', { className: 'sec', id: 'btnSitOut' }, p.sittingOut ? 'I\'m back' : 'Sit out');
+      so.onclick = () => act(p.sittingOut ? 'sitIn' : 'sitOut', { seat: me });
+      btns.append(so);
+      if (p.chips === 0) {
+        const rb = el('button', { id: 'btnRebuy', className: 'gold' }, 'Rebuy ' + nfmt(game.startChips));
+        rb.onclick = () => { if (confirm('Rebuy for ' + nfmt(game.startChips) + ' chips?')) act('rebuy', { seat: me, amount: game.startChips }); };
+        btns.append(rb);
+      }
+      const lv = el('button', { className: 'danger', id: 'btnLeave' }, 'Leave seat');
+      lv.onclick = () => { if (confirm('Leave the table? Your result stays on the leaderboard and your seat becomes free.')) act('leave', { seat: me }); };
+      btns.append(lv);
+      bar.append(btns);
+    } else return null;
+  }
+  return bar;
+}
+
+function preselectRow(d) {
+  const row = el('div', { className: 'pre', id: 'preselect' });
+  const key = d.handNo + ':' + d.street;
+  if (ui.pre && ui.pre.key !== key) ui.pre = null;
+  [['cf', 'Check / Fold', 'preCF'], ['ca', 'Call any', 'preCA'], ['ch', 'Check', 'preCH']].forEach(([k, label, id]) => {
+    const on = !!ui.pre && ui.pre.kind === k;
+    const b = el('button', { className: 'prebtn' + (on ? ' on' : ''), id }, (on ? '☑ ' : '☐ ') + label);
+    b.onclick = () => { ui.pre = on ? null : { kind: k, key }; render(); };
+    row.append(b);
+  });
+  return row;
 }
 
 const actForKey = d => d.handNo + ':' + d.toAct + ':' + (game.hand ? game.hand.turnStart : '');
+
+function renderButtons(d, L, bar) {
+  const seat = d.toAct;
+  const btns = el('div', { className: 'btns' });
+  const fold = el('button', { className: 'danger', id: 'btnFold' }, 'Fold');
+  fold.onclick = () => {
+    if (L.canCheck && !confirm('You can check for free. Fold anyway?')) return;
+    act('action', { seat, kind: 'fold' });
+  };
+  btns.append(fold);
+  if (L.canCheck) {
+    const ch = el('button', { className: 'sec', id: 'btnCheck' }, 'Check');
+    ch.onclick = () => act('action', { seat, kind: 'check' });
+    btns.append(ch);
+  } else {
+    const ca = el('button', { id: 'btnCall' }, 'Call ' + chipsText(L.callAmount));
+    ca.onclick = () => act('action', { seat, kind: 'call' });
+    btns.append(ca);
+  }
+  if ((L.canBet || L.canRaise) && L.minTo < L.maxTo) {
+    const r = el('button', { className: 'gold', id: 'btnRaise' }, (L.canBet ? 'Bet' : 'Raise') + (ui.raise ? ' ▲' : '…'));
+    r.onclick = () => { ui.raise = ui.raise ? null : { amount: L.minTo }; render(); };
+    btns.append(r);
+  }
+  if (L.canAllIn) {
+    const a = el('button', { className: 'gold', id: 'btnAllIn' }, 'All-in ' + chipsText(L.maxTo));
+    a.onclick = () => { if (confirm('All-in for ' + chipsText(L.maxTo) + '?')) act('action', { seat, kind: 'allin' }); };
+    btns.append(a);
+  }
+  bar.append(btns);
+  if (ui.raise && (L.canBet || L.canRaise) && L.minTo < L.maxTo) bar.append(raisePanel(L, seat));
+}
 
 function inviteCard() {
   const c = el('div', { className: 'card', id: 'inviteCard' });
   const join = SY.joinLink(location.href, link.gid, link.code);
   const watch = SY.watchLink(location.href, link.gid);
   c.append(el('h2', {}, 'Invite players'));
-  c.append(el('div', { className: 'muted' }, 'Players open this link and pick a seat:'));
+  c.append(el('div', { className: 'muted' }, 'Players open this link and pick a seat. Tip: open it in Safari or Chrome, not inside WhatsApp, so the phone remembers your seat.'));
   c.append(el('div', { className: 'link', id: 'joinLink' }, join));
   const row = el('div', { className: 'actions' });
   const share = el('button', { id: 'btnShareJoin' }, 'Share link');
@@ -1620,26 +2009,47 @@ async function copyText(text) {
 
 function takeSeatCard(d) {
   const c = el('div', { className: 'card', id: 'takeSeat' });
+  const pending = d.requests.find(r => r.uid === myUid());
+  if (pending) {
+    c.append(el('h2', {}, 'Getting your seat back'));
+    c.append(el('div', { className: 'muted', id: 'pendingMsg' }, 'You asked for seat ' + (pending.seat + 1) + ' (' + pname(pending.seat) + '). The host needs to approve it.'));
+    return c;
+  }
   c.append(el('h2', {}, 'Take a seat'));
   const free = d.players.filter(p => p.status === 'empty');
-  if (!free.length) { c.append(el('div', { className: 'muted' }, 'The table is full. You can still watch.')); return c; }
-  c.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'Seats go round in order: the player after you acts after you. You join with ' + nfmt(game.startChips) + ' chips.'));
-  const row = el('div', { className: 'actions' });
-  free.forEach(p => {
-    const b = el('button', { className: 'sec' }, 'Seat ' + (p.seat + 1));
-    b.dataset.seat = p.seat;
-    b.onclick = () => askName(p.seat);
-    row.append(b);
-  });
-  c.append(row);
+  if (!free.length) c.append(el('div', { className: 'muted' }, 'The table is full.'));
+  else {
+    c.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'Seats go round in order: the player after you acts after you. You join with ' + nfmt(game.startChips) + ' chips.'));
+    const row = el('div', { className: 'actions' });
+    free.forEach(p => {
+      const b = el('button', { className: 'sec' }, 'Seat ' + (p.seat + 1));
+      b.dataset.seat = p.seat;
+      b.onclick = () => askName(p.seat, false);
+      row.append(b);
+    });
+    c.append(row);
+  }
+  const taken = d.players.filter(p => p.status === 'active');
+  if (taken.length) {
+    c.append(el('div', { className: 'muted', style: 'margin:12px 0 6px' }, 'Already playing on another phone, or your phone forgot you? Tap your name and the host gives your seat back:'));
+    const row2 = el('div', { className: 'actions', id: 'reclaimRow' });
+    taken.forEach(p => {
+      const b = el('button', { className: 'sec' }, p.name);
+      b.dataset.seat = p.seat;
+      b.onclick = () => askName(p.seat, true, p.name);
+      row2.append(b);
+    });
+    c.append(row2);
+  }
   return c;
 }
-function askName(seat) {
-  modal('Your name', box => {
+function askName(seat, reclaim, current) {
+  modal(reclaim ? 'Get your seat back' : 'Your name', box => {
+    if (reclaim) box.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'The host will be asked to give you seat ' + (seat + 1) + ' (' + current + '). Your chips stay as they are.'));
     const inp = el('input', { id: 'dlgName', maxLength: 20, style: 'width:100%;margin-bottom:8px', placeholder: 'Name' });
-    inp.value = localStorage.getItem(NAME_KEY) || '';
+    inp.value = reclaim ? current : (localStorage.getItem(NAME_KEY) || '');
     box.append(inp);
-    const ok = el('button', { id: 'dlgOk' }, 'Sit in seat ' + (seat + 1));
+    const ok = el('button', { id: 'dlgOk' }, reclaim ? 'Ask the host' : 'Sit in seat ' + (seat + 1));
     ok.onclick = () => {
       const name = inp.value.trim();
       if (!name) { toast('Please type a name.'); return; }
@@ -1650,120 +2060,29 @@ function askName(seat) {
   });
 }
 
-function renderIdle(d, box) {
-  if (game.lastResult) box.append(el('div', { className: 'pos', style: 'margin-bottom:10px', id: 'resultLine' }, resultText()));
-  const ready = game.players.filter(p => p.status === 'active' && p.chips > 0 && !p.sittingOut).length;
-  if (canControl()) {
-    if (ready >= 2) {
-      const b = el('button', { id: 'btnStartHand', style: 'width:100%;font-size:18px;padding:14px' }, game.handNo ? 'Deal next hand' : 'Deal first hand');
-      b.onclick = () => act('startHand');
-      box.append(b);
-      if (isMulti() && game.autoDeal && game.lastResult) box.append(el('div', { className: 'muted', style: 'margin-top:6px' }, 'The next hand is dealt automatically in a few seconds.'));
-    } else if (isMulti()) {
-      box.append(el('div', { className: 'turnbanner wait', id: 'waitMsg' }, 'Waiting for players: at least two need chips and a seat.'));
-    } else {
-      box.append(el('div', { className: 'turnbanner' }, 'Game over'));
-      box.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'Fewer than two players have chips. Use the menu to rebuy, or see the results.'));
-      const b = el('button', { id: 'btnResults' }, 'Show results');
-      b.onclick = showResults;
-      box.append(b);
-    }
-  } else {
-    box.append(el('div', { className: 'turnbanner wait', id: 'waitMsg' }, ready >= 2 ? 'Waiting for the host to deal' + (game.handNo ? ' the next hand' : '') + '…' : 'Waiting for more players…'));
-  }
-  const me = mySeat();
-  if (isMulti() && me !== null && game.players[me].chips === 0) {
-    const rb = el('button', { id: 'btnRebuy', className: 'gold', style: 'width:100%;margin-top:10px' }, 'Rebuy ' + nfmt(game.startChips) + ' chips');
-    rb.onclick = () => { if (confirm('Rebuy for ' + nfmt(game.startChips) + ' chips?')) act('rebuy', { seat: me, amount: game.startChips }); };
-    box.append(rb);
-  }
-  const out = game.players.filter(p => p.status === 'active' && p.chips === 0).map(p => p.name);
-  if (out.length && (!isMulti() || canControl())) box.append(el('div', { className: 'muted', style: 'margin-top:8px' }, out.join(', ') + (out.length > 1 ? ' are' : ' is') + ' out of chips. ' + (isMulti() ? 'They can rebuy from their phone.' : 'Menu → Rebuy to let them back in.')));
-}
-
 function clockLine(d) {
   if (!d.turnDeadline) return null;
   const left = Math.max(0, Math.ceil((d.turnDeadline - nowMs()) / 1000));
   return el('div', { className: 'clock', id: 'turnClock' }, '⏱ ' + left + ' s');
 }
 
-function renderWaiting(d, box) {
-  box.append(el('div', { className: 'turnbanner wait', id: 'turnBanner' }, 'Waiting for ' + pname(d.toAct) + '…'));
-  const c = clockLine(d);
-  if (c) box.append(c);
-  const bar = el('div', { className: 'actions' });
-  ['Fold', 'Check', 'Raise…'].forEach(t => { const b = el('button', { className: 'sec', disabled: true }, t); bar.append(b); });
-  box.append(bar);
-  if (canControl()) {
-    const f = el('button', { className: 'sec', id: 'btnActFor', style: 'width:100%;margin-top:10px' }, 'Host: act for ' + pname(d.toAct));
-    f.onclick = () => { ui.actFor = actForKey(d); render(); };
-    box.append(f);
-  }
-}
-
-function renderShowdownWait(d, box) {
-  box.append(el('div', { className: 'turnbanner wait', id: 'waitMsg' }, 'Showdown: waiting for the host to pick the winners…'));
-  game.hand.pots.forEach((p, i) => {
-    box.append(el('div', { className: 'muted' }, (game.hand.pots.length === 1 ? 'Pot' : i === 0 ? 'Main pot' : 'Side pot ' + i) + ' ' + chipsText(p.amount) + ': ' + p.eligible.map(pname).join(', ')));
-  });
-}
-
-function renderBetting(d, box) {
-  const seat = d.toAct;
-  const L = E.legalActions(game, seat);
-  const me = mySeat();
-  const label = !isMulti() || seat !== me ? pname(seat) + '\'s turn' + (isMulti() ? ' (you are acting for them)' : '') : 'Your turn';
-  box.append(el('div', { className: 'turnbanner', id: 'turnBanner' }, label));
-  const c = clockLine(d);
-  if (c) box.append(c);
-  box.append(el('div', { className: 'muted', style: 'margin-bottom:10px' }, L.toCall > 0 ? 'To call: ' + chipsText(L.callAmount) + (L.callAmount < L.toCall ? ' (all you have)' : '') : 'Nothing to call'));
-  const bar = el('div', { className: 'actions' });
-
-  const fold = el('button', { className: 'danger', id: 'btnFold' }, 'Fold');
-  fold.onclick = () => {
-    if (L.canCheck && !confirm('You can check for free. Fold anyway?')) return;
-    act('action', { seat, kind: 'fold' });
-  };
-  bar.append(fold);
-
-  if (L.canCheck) {
-    const ch = el('button', { className: 'sec', id: 'btnCheck' }, 'Check');
-    ch.onclick = () => act('action', { seat, kind: 'check' });
-    bar.append(ch);
-  } else {
-    const ca = el('button', { id: 'btnCall' }, 'Call ' + chipsText(L.callAmount));
-    ca.onclick = () => act('action', { seat, kind: 'call' });
-    bar.append(ca);
-  }
-  if ((L.canBet || L.canRaise) && L.minTo < L.maxTo) {
-    const r = el('button', { className: 'gold', id: 'btnRaise' }, (L.canBet ? 'Bet' : 'Raise') + (ui.raise ? ' ▲' : '…'));
-    r.onclick = () => { ui.raise = ui.raise ? null : { amount: L.minTo }; render(); };
-    bar.append(r);
-  }
-  if (L.canAllIn) {
-    const a = el('button', { className: 'gold', id: 'btnAllIn' }, 'All-in ' + chipsText(L.maxTo));
-    a.onclick = () => { if (confirm('All-in for ' + nfmt(L.maxTo) + '?')) act('action', { seat, kind: 'allin' }); };
-    bar.append(a);
-  }
-  box.append(bar);
-  if (ui.raise && (L.canBet || L.canRaise) && L.minTo < L.maxTo) box.append(raisePanel(L, seat));
-}
-
 function raisePanel(L, seat) {
   const wrap = el('div', { className: 'raisebox' });
   const label = el('div', { className: 'raiselabel', id: 'raiseLabel' });
   const range = el('input', { type: 'range', id: 'rangeRaise', min: L.minTo, max: L.maxTo, step: 1 });
-  const num = el('input', { type: 'number', id: 'numRaise', inputMode: 'numeric', min: L.minTo, max: L.maxTo });
-  const confirmBtn = el('button', { id: 'btnConfirmRaise', style: 'width:100%;margin-top:10px;font-size:18px;padding:14px' });
+  const num = el('input', { type: 'number', id: 'numRaise', inputMode: 'decimal', step: 'any' });
+  const confirmBtn = el('button', { id: 'btnConfirmRaise', className: 'wide', style: 'margin-top:10px' });
   const verb = L.canBet ? 'Bet' : 'Raise to';
+  const toUnit = v => (bbMode ? Math.round(v / game.bb * 10) / 10 : v);           // what the number box shows
+  const fromUnit = v => (bbMode ? Math.round(Number(v) * game.bb) : Math.round(Number(v)));
 
   const set = v => {
     v = Math.round(Number(v));
     if (!Number.isFinite(v)) return;
     v = Math.max(L.minTo, Math.min(L.maxTo, v));
     ui.raise.amount = v;
-    range.value = v; num.value = v;
-    label.textContent = bbMode ? fmtBB(v, game.bb) + ' · ' + nfmt(v) : nfmt(v) + ' · ' + fmtBB(v, game.bb);
+    range.value = v; num.value = toUnit(v);
+    label.textContent = chipsText(v);
     confirmBtn.textContent = v === L.maxTo ? 'All-in ' + chipsText(v) : verb + ' ' + chipsText(v);
   };
 
@@ -1773,14 +2092,14 @@ function raisePanel(L, seat) {
   const plus = el('button', { className: 'sec', id: 'btnPlus' }, '+');
   plus.onclick = () => set(ui.raise.amount + step);
   range.oninput = () => set(range.value);
-  num.onchange = () => set(num.value);
+  num.onchange = () => set(fromUnit(num.value));
 
   const presets = el('div', { className: 'presets' });
   const seen = new Set();
   [['Min', L.presets.min], ['½ pot', L.presets.half], ['¾ pot', L.presets.threeQuarter], ['Pot', L.presets.pot], ['All-in', L.presets.allIn]].forEach(([name, v]) => {
     if (seen.has(v)) return;
     seen.add(v);
-    const b = el('button', { className: 'sec', title: nfmt(v) }, name);
+    const b = el('button', { className: 'sec', title: chipsText(v) }, name);
     b.dataset.value = v;
     b.onclick = () => set(v);
     presets.append(b);
@@ -1833,7 +2152,7 @@ function renderShowdown(d, box) {
     box.append(sec);
   });
   const ok = h.pots.every((p, i) => p.auto || (eff[i] && eff[i].length));
-  const confirmBtn = el('button', { id: 'btnConfirmWinners', style: 'width:100%;margin-top:12px;font-size:18px;padding:14px' }, 'Confirm winners');
+  const confirmBtn = el('button', { id: 'btnConfirmWinners', className: 'wide', style: 'margin-top:12px' }, 'Confirm winners');
   confirmBtn.disabled = !ok;
   confirmBtn.onclick = () => {
     const picks = [];
@@ -1843,8 +2162,219 @@ function renderShowdown(d, box) {
   box.append(confirmBtn);
 }
 
+// ---- Leaderboard tab: totals now, who pays whom, saved results
+const PAST_KEY = 'pokerV2PastGames';
+const pastGames = () => { try { const v = JSON.parse(localStorage.getItem(PAST_KEY)); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+function gameId() { return isMulti() && link ? 'multi:' + link.gid : 'single:' + (events[0] && JSON.stringify(events[0].config).length) + ':' + (events[1] ? events[1].t : 0); }
+function saveResults() {
+  const s = currentStats();
+  if (!s) return;
+  const list = pastGames().filter(g => g.id !== gameId());
+  list.unshift({ id: gameId(), date: new Date().toISOString(), hands: s.handsPlayed, ledger: s.ledger.map(l => ({ name: l.name, buyIn: l.buyIn, chips: l.chips, net: l.net })) });
+  localStorage.setItem(PAST_KEY, JSON.stringify(list.slice(0, 50)));
+  toast('Results saved on this phone');
+  render();
+}
+function leaderboardTable(ledger) {
+  const rows = ledger.slice().sort((a, b) => b.net - a.net);
+  const t = el('table', { id: 'leaderTable' });
+  const head = el('tr');
+  ['#', 'Player', 'In', 'Chips', 'Net'].forEach(h => head.append(el('th', {}, h)));
+  t.append(head);
+  rows.forEach((p, i) => {
+    const tr = el('tr');
+    const nameTd = el('td', { style: 'text-align:left' }, p.name + (p.left ? ' (left)' : ''));
+    tr.append(el('td', {}, String(i + 1)), nameTd, el('td', {}, chipsText(p.buyIn)), el('td', {}, chipsText(p.chips)),
+      el('td', { className: p.net > 0 ? 'pos' : p.net < 0 ? 'neg' : '' }, (p.net > 0 ? '+' : '') + chipsText(p.net)));
+    t.append(tr);
+  });
+  return t;
+}
+function renderBoardTab() {
+  const s = currentStats();
+  const c = el('div', { className: 'card' });
+  c.append(el('h2', {}, 'Leaderboard'));
+  if (!s || !s.ledger.length) c.append(el('div', { className: 'muted' }, 'Nobody has played yet.'));
+  else {
+    c.append(leaderboardTable(s.ledger));
+    c.append(el('div', { className: 'muted small', style: 'margin-top:6px' }, s.handsPlayed + ' hands. Net = chips minus everything bought in. Players who left keep their line.' + (game.hand ? ' During a hand, stacks are shown as they were when it started.' : '')));
+    c.append(settlementList(s.ledger));
+    const saved = pastGames().some(g => g.id === gameId());
+    const b = el('button', { id: 'btnSave', className: 'sec wide', style: 'margin-top:10px' }, saved ? 'Save again (update)' : 'Save results on this phone');
+    b.onclick = saveResults;
+    c.append(b);
+  }
+  app.append(c);
+  app.append(pastGamesCard());
+}
+function pastGamesCard() {
+  const c = el('div', { className: 'card', id: 'pastGames' });
+  c.append(el('h2', {}, 'Past games (this phone)'));
+  const list = pastGames();
+  if (!list.length) c.append(el('div', { className: 'muted' }, 'No saved games yet.'));
+  list.forEach(g => {
+    const box = el('div', { className: 'potbox' });
+    const date = new Date(g.date);
+    const top = g.ledger.slice().sort((a, b) => b.net - a.net).map(l => l.name + ' ' + (l.net > 0 ? '+' : '') + nfmt(l.net)).join(' · ');
+    box.append(el('div', {}, date.toLocaleDateString() + ' · ' + g.hands + ' hands'));
+    box.append(el('div', { className: 'muted small' }, top));
+    const del = el('button', { className: 'sec tiny', style: 'margin-top:4px' }, 'Delete');
+    del.onclick = () => { if (!confirm('Delete these saved results?')) return; localStorage.setItem(PAST_KEY, JSON.stringify(pastGames().filter(x => x.id !== g.id))); render(); };
+    box.append(del);
+    c.append(box);
+  });
+  return c;
+}
+
+// ---- Stats tab: per-player numbers, awards, hand history
+function pctText(v) { return v === null || v === undefined ? '–' : Math.round(v) + '%'; }
+function renderStatsTab() {
+  const s = currentStats();
+  const c = el('div', { className: 'card' });
+  c.append(el('h2', {}, 'Stats this game'));
+  const players = s ? Object.values(s.players).filter(p => p.hands > 0).sort((a, b) => b.net - a.net) : [];
+  if (!players.length) { c.append(el('div', { className: 'muted' }, 'Stats appear after the first hand.')); app.append(c); return; }
+  const t = el('table', { id: 'statsTable' });
+  const head = el('tr');
+  ['Player', 'Hands', 'VPIP', 'PFR', 'Agg', 'W$SD', 'bb/100'].forEach(h => head.append(el('th', {}, h)));
+  t.append(head);
+  players.forEach(p => {
+    const tr = el('tr');
+    tr.append(el('td', { style: 'text-align:left' }, p.name), el('td', {}, String(p.hands)), el('td', {}, pctText(p.vpip)), el('td', {}, pctText(p.pfr)),
+      el('td', {}, p.aggFactor === null ? '–' : String(p.aggFactor)), el('td', {}, pctText(p.wsd)),
+      el('td', { className: p.bbPer100 > 0 ? 'pos' : p.bbPer100 < 0 ? 'neg' : '' }, p.bbPer100 === null ? '–' : String(Math.round(p.bbPer100))));
+    t.append(tr);
+  });
+  c.append(t);
+  c.append(el('div', { className: 'muted small', style: 'margin-top:6px' }, 'VPIP: how often a player puts chips in before the flop. PFR: how often they raise before the flop. Agg: bets and raises per call. W$SD: showdowns won. bb/100: big blinds won per 100 hands.' + (s.handsPlayed < 20 ? ' Few hands so far: numbers will move a lot.' : '')));
+  app.append(c);
+  const aw = ST.awards(s);
+  if (aw.length) {
+    const a = el('div', { className: 'card' });
+    a.append(el('h2', {}, 'Awards so far'));
+    aw.forEach(x => a.append(el('div', {}, '🏆 ' + x.title + ': ' + x.name + ' (' + x.detail + ')')));
+    app.append(a);
+  }
+  const hcard = el('div', { className: 'card', id: 'handHistory' });
+  hcard.append(el('h2', {}, 'Hand history'));
+  s.hands.slice().reverse().slice(0, 30).forEach(h => {
+    const box = el('div', { className: 'potbox hand' });
+    box.dataset.hand = h.no;
+    const nets = Object.keys(h.net).map(Number).filter(k => h.net[k] > 0).map(k => (h.players.find(p => p.seat === k) || {}).name + ' +' + chipsText(h.net[k]));
+    const line = el('button', { className: 'sec tiny handBtn', style: 'width:100%;text-align:left' }, 'Hand ' + h.no + ' · ' + (h.kind === 'showdown' ? 'showdown' : 'no showdown') + ' · ' + (nets.join(', ') || 'no winner'));
+    line.onclick = () => { ui.openHand = ui.openHand === h.no ? null : h.no; render(); };
+    box.append(line);
+    if (ui.openHand === h.no) {
+      const list = el('div', { className: 'small', style: 'margin-top:6px' });
+      let street = null;
+      h.actions.forEach(a => {
+        if (a.street !== street) { street = a.street; list.append(el('div', { className: 'muted', style: 'margin-top:4px' }, street)); }
+        const amt = a.kind === 'fold' || a.kind === 'check' ? '' : ' ' + chipsText(a.amount);
+        list.append(el('div', {}, a.name + ' ' + (VERB[a.kind.replace(' (raise)', '')] || a.kind) + amt + (a.timeout ? ' (time ran out)' : '')));
+      });
+      box.append(list);
+    }
+    hcard.append(box);
+  });
+  app.append(hcard);
+}
+
+// ---- Odds tab (same calculator as the point tracker)
+const OD = PokerOdds;
+const eq = { n: 0, slots: new Array(23).fill(null), sel: 0, results: null };
+const BOARD0 = 18;
+function oddsNames() {
+  const seated = game ? game.players.filter(p => p.status === 'active') : [];
+  return seated.map(p => p.name);
+}
+const eqSlots = () => { const a = []; for (let i = 0; i < eq.n * 2; i++) a.push(i); for (let i = BOARD0; i < BOARD0 + 5; i++) a.push(i); return a; };
+function renderOddsTab() {
+  const names = oddsNames();
+  if (!eq.n) eq.n = Math.min(9, Math.max(2, names.length));
+  const c = el('div', { className: 'card' });
+  c.append(el('h2', {}, 'Odds calculator'));
+  const row = el('div', { className: 'row' });
+  row.append(el('div', { className: 'muted', style: 'flex:1' }, 'Players'));
+  const sel = el('select', { id: 'eqN' });
+  for (let k = 2; k <= 9; k++) sel.append(el('option', { value: k }, String(k)));
+  sel.value = eq.n;
+  sel.onchange = () => { eq.n = Number(sel.value); eq.results = null; render(); };
+  row.append(sel);
+  c.append(row);
+  c.append(el('div', { className: 'muted small', style: 'margin-bottom:8px' }, 'Tap a box, then a card. Empty player cards are dealt at random.'));
+  const act2 = eqSlots();
+  if (!act2.includes(eq.sel)) eq.sel = act2[0];
+  const used = new Set(act2.map(i => eq.slots[i]).filter(v => v !== null));
+  const slotBtn = idx => {
+    const v = eq.slots[idx];
+    const b = el('button', { className: 'slot' + (eq.sel === idx ? ' sel' : '') + (v !== null && OD.isRed(v) ? ' red' : '') }, v === null ? '+' : OD.cardName(v));
+    b.dataset.slot = idx;
+    b.onclick = () => { eq.sel = idx; render(); };
+    return b;
+  };
+  const label = p => names[p] || 'Player ' + (p + 1);
+  for (let p = 0; p < eq.n; p++) {
+    const r = el('div', { className: 'prow' });
+    r.append(el('div', { className: 'name' }, label(p)), slotBtn(p * 2), slotBtn(p * 2 + 1));
+    c.append(r);
+  }
+  const br = el('div', { className: 'prow' });
+  br.append(el('div', { className: 'name' }, 'Board'));
+  for (let i = 0; i < 5; i++) br.append(slotBtn(BOARD0 + i));
+  c.append(br);
+  const grid = el('div', { className: 'grid', id: 'eqGrid' });
+  for (let s = 0; s < 4; s++) {
+    grid.append(el('div', { className: 'suit' + (s === 1 || s === 2 ? ' red' : '') }, OD.SUITS[s]));
+    for (let r = 12; r >= 0; r--) {
+      const id = r * 4 + s;
+      const b = el('button', { className: s === 1 || s === 2 ? 'red' : '' }, OD.RANKS[r]);
+      b.dataset.card = id;
+      b.disabled = used.has(id);
+      b.onclick = () => {
+        eq.slots[eq.sel] = id;
+        const order = eqSlots(), from = order.indexOf(eq.sel);
+        for (let k = 1; k <= order.length; k++) { const cand = order[(from + k) % order.length]; if (eq.slots[cand] === null) { eq.sel = cand; break; } }
+        eq.results = null;
+        render();
+      };
+      grid.append(b);
+    }
+  }
+  c.append(grid);
+  const acts = el('div', { className: 'actions', style: 'margin-top:10px' });
+  const clr = el('button', { className: 'sec' }, 'Clear box');
+  clr.onclick = () => { eq.slots[eq.sel] = null; eq.results = null; render(); };
+  const rst = el('button', { className: 'sec' }, 'Reset');
+  rst.onclick = () => { eq.slots.fill(null); eq.sel = 0; eq.results = null; render(); };
+  const run = el('button', { id: 'eqRun' }, 'Run');
+  run.onclick = () => {
+    const holes = [];
+    for (let p = 0; p < eq.n; p++) holes.push([eq.slots[p * 2], eq.slots[p * 2 + 1]]);
+    const board = eq.slots.slice(BOARD0, BOARD0 + 5);
+    eq.results = [0, 3, 4, 5].map(k => { const known = board.slice(0, k); return known.some(x => x === null) ? null : OD.simulate(eq.n, holes, known, 20000); });
+    render();
+  };
+  acts.append(clr, rst, run);
+  c.append(acts);
+  if (eq.results) {
+    const t = el('table', { id: 'eqResults', style: 'margin-top:10px' });
+    const head = el('tr');
+    ['', 'Preflop', 'Flop', 'Turn', 'River'].forEach(h => head.append(el('th', {}, h)));
+    t.append(head);
+    for (let p = 0; p < eq.n; p++) {
+      const tr = el('tr');
+      tr.append(el('td', {}, label(p)));
+      eq.results.forEach(r => tr.append(el('td', {}, r ? (r.eq[p] * 100).toFixed(1) + '%' : '–')));
+      t.append(tr);
+    }
+    c.append(t);
+    c.append(el('div', { className: 'muted small' }, 'Equity = chance to win, ties split. 20,000 random deals per stage.'));
+  }
+  app.append(c);
+}
+
 // ------------------------------------------------------------ multi-phone: turn clock, buzz, auto-deal
-let lastTurnKey = null, sentTimeout = null, autoDealFor = null;
+let lastTurnKey = null, sentTimeout = null, autoDealFor = null, preFired = null;
 function afterRenderMulti() {
   const d = E.describe(game);
   const me = mySeat();
@@ -1854,6 +2384,17 @@ function afterRenderMulti() {
     document.title = '▶ Your turn · Cash game';
   } else if (!(d.phase === 'betting' && d.toAct === me)) document.title = 'Poker Score v2 · Cash game';
   lastTurnKey = key;
+  if (d.phase === 'betting' && me !== null && d.toAct === me && ui.pre) {
+    if (ui.pre.key !== d.handNo + ':' + d.street) ui.pre = null;
+    else if (preFired !== key) {
+      preFired = key;
+      const L = E.legalActions(game, me), k = ui.pre.kind;
+      ui.pre = null;
+      const kind = k === 'cf' ? (L.canCheck ? 'check' : 'fold') : k === 'ca' ? (L.canCheck ? 'check' : 'call') : (L.canCheck ? 'check' : null);
+      if (kind) setTimeout(() => act('action', { seat: me, kind }), 0);
+      else { toast('Someone bet: your pre-selected Check was cancelled.'); render(); }
+    }
+  }
   if (game.autoDeal && canControl() && d.phase === 'idle' && game.lastResult && autoDealFor !== game.handNo) {
     autoDealFor = game.handNo;
     const at = game.handNo;
@@ -1911,7 +2452,7 @@ function openMenu() {
     }
     add('Show amounts as ' + (bbMode ? 'chips' : 'big blinds'), () => { closeModal(); toggleBB(); });
     add('Results so far', () => showResults());
-    if (isMulti() && control) add('End the game', () => { if (confirm('End the game for everyone and show the final results?')) { closeModal(); act('endGame'); } }, 'danger', 'mnuEnd');
+    if (control && !game.hand) add('Finish game · final score', () => { if (confirm('Finish the game' + (isMulti() ? ' for everyone' : '') + ' and show the final score?')) { closeModal(); act('endGame'); } }, 'danger', 'mnuEnd');
     if (!isMulti()) add('New game (clears this one)', () => { if (!confirm('Discard this game and start a new one?')) return; events = []; saveEvents(); closeModal(); render(); }, 'danger');
   });
 }
@@ -2059,7 +2600,7 @@ function renderFinal(deleted) {
   app.replaceChildren();
   const c = el('div', { className: 'card', id: 'finalCard' });
   c.append(el('div', { className: 'turnbanner' }, 'Game over'));
-  c.append(el('div', { className: 'muted', style: 'margin-bottom:10px' }, deleted ? 'The host closed the table.' : 'The host ended the game. Final results:'));
+  c.append(el('div', { className: 'muted', style: 'margin-bottom:10px' }, deleted ? 'The host closed the table.' : isMulti() ? 'The host ended the game. Final results:' : 'Final results:'));
   const s = currentStats();
   if (s) {
     c.append(resultsTable(s.ledger));
@@ -2070,6 +2611,10 @@ function renderFinal(deleted) {
       aw.forEach(a => c.append(el('div', {}, '🏆 ' + a.title + ': ' + a.name + ' (' + a.detail + ')')));
     }
     c.append(el('div', { className: 'muted', style: 'margin-top:10px' }, s.handsPlayed + ' hands played.'));
+    const saved = pastGames().some(g => g.id === gameId());
+    const sv = el('button', { id: 'btnSave', className: saved ? 'sec' : '', style: 'width:100%;margin-top:12px' }, saved ? 'Saved on this phone ✓ (tap to update)' : 'Save results on this phone');
+    sv.onclick = saveResults;
+    c.append(sv);
   }
   if (!deleted && isMainHost()) {
     const del = el('button', { className: 'danger', id: 'btnCloseTable', style: 'width:100%;margin-top:12px' }, 'Close the table (deletes it for everyone)');
@@ -2080,7 +2625,10 @@ function renderFinal(deleted) {
     c.append(del);
   }
   const again = el('button', { className: 'sec', id: 'btnNewSetup', style: 'width:100%;margin-top:8px' }, 'New game');
-  again.onclick = () => { localStorage.removeItem(LAST_TABLE_KEY); location.href = location.pathname; };
+  again.onclick = () => {
+    if (!isMulti()) { if (!confirm('Start a new game? Save the results first if you want to keep them.')) return; events = []; saveEvents(); render(); return; }
+    localStorage.removeItem(LAST_TABLE_KEY); location.href = location.pathname;
+  };
   c.append(again);
   app.append(c);
 }
