@@ -41,6 +41,9 @@
   /* setup */
   .prow2 { display:flex; align-items:center; gap:6px; margin-bottom:8px; background:#111827; border-radius:10px; padding:6px; }
   .prow2.dragging { outline:2px solid var(--accent); opacity:.85; }
+  .modal .box .prow2 button { width:auto; margin:0; flex:none; }      /* the dialog's full-width button rule must not squeeze the names */
+  .prow2 .pname { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:16px; }
+  .prow2 button.tiny { padding:8px 9px; }
   .handle { font-size:24px; padding:4px 8px; cursor:grab; touch-action:none; user-select:none; color:var(--muted); }
   .pname { flex:1; min-width:0; }
   .pchips { width:92px; }
@@ -63,6 +66,13 @@
   .betchip::before { content:''; width:14px; height:14px; border-radius:50%; background:var(--gold); border:3px dotted #fff7ed; box-sizing:border-box; }
   .betchip.allin { background:#7f1d1d; border-color:#f87171; color:#fecaca; }
   .betchip.allin::before { background:#f87171; }
+  .chances { margin:6px 0 4px; }
+  .chrow { display:flex; align-items:center; gap:8px; margin-top:6px; font-size:16px; }
+  .chname { width:30%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; }
+  .chbar { flex:1; height:14px; background:#111827; border-radius:7px; overflow:hidden; border:1px solid #374151; }
+  .chfill { display:block; height:100%; background:linear-gradient(90deg,#b45309,var(--gold)); }
+  .chpct { width:48px; text-align:right; font-weight:800; color:var(--gold); }
+
   .betstrip { display:flex; gap:6px; overflow-x:auto; margin:0 -2px 8px; padding:0 2px 2px; scrollbar-width:none; }
   .betstrip::-webkit-scrollbar { display:none; }
   .betstrip .betchip { font-size:13px; padding:2px 8px 2px 4px; white-space:nowrap; }
@@ -131,6 +141,13 @@
   .bar { position:sticky; bottom:0; background:#1f2937; border-top:1px solid #374151; margin:0 -12px; padding:10px 12px calc(16px + env(safe-area-inset-bottom)); z-index:5; }
   body { padding-top:calc(12px + env(safe-area-inset-top)); }
   .bar.turn { background:#3b2a05; border-top:2px solid var(--gold); }
+  .grab { display:block; margin:-10px auto 4px; padding:10px 40px 8px; touch-action:none; cursor:grab; background:none; }
+  .grab::before { content:''; display:block; width:44px; height:5px; border-radius:3px; background:#6b7280; }
+  .bar.dragging { transition:none; }
+  .bar { transition:transform .18s ease-out; }
+  .bar.down > :not(.barhead):not(.grab) { display:none; }
+  .bar.down .barhead { margin-bottom:0; }
+  .bar.down .grab::after { content:'Drag up or tap to open'; display:block; font-size:11px; color:var(--muted); text-align:center; margin-top:4px; }
   .barhead { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px; }
   .mystk .lab { font-size:11px; letter-spacing:1.5px; color:#93c5fd; }
   .mystk .big { font-size:26px; font-weight:800; cursor:pointer; }
@@ -2441,6 +2458,20 @@ function myHole() {
   return E.holeMatches(game, me, p.c, p.k) ? p : null;
 }
 const handScore = (cards, board) => PokerOdds.evalHand(cards.concat(board));
+// All-in run-out: each player's chance to win (ties count as a share), worked out once per board on every phone.
+function runoutChances(d) {
+  if (!d.dealt || !d.runout || d.board.length >= 5) return null;
+  const seats = Object.keys(d.cards).map(Number).filter(s => d.players[s] && d.players[s].inHand && !d.players[s].folded);
+  if (seats.length < 2) return null;
+  const key = d.handNo + ':' + d.board.join(',') + ':' + seats.join(',');
+  if (ui.chances && ui.chances.key === key) return ui.chances.eq;
+  const r = PokerOdds.simulate(seats.length, seats.map(s => d.cards[s]), d.board, d.board.length === 4 ? 1 : 6000);
+  const eq = {};
+  seats.forEach((s, i) => { eq[s] = r.eq[i]; });
+  ui.chances = { key, eq };
+  return eq;
+}
+const pctText = x => (x >= 0.995 ? '100%' : x <= 0.005 ? '0%' : Math.round(x * 100) + '%');
 // How my cards turn up, per phone: 'timed' (tap, they turn back after 5 s), 'toggle' (tap to show, tap again to hide), 'hold' (show while pressed)
 const PEEK_KEY = 'pokerV2Peek';
 const PEEK_MODES = { timed: 'Tap to look, they turn back after 5 seconds', toggle: 'Tap to show, tap again to hide', hold: 'Show only while you hold them' };
@@ -2587,7 +2618,7 @@ function dialSvg(d) {
 function seatStatus(p, d) {
   if (d.dealt && p.inHand && !p.folded && d.phase !== 'betting' && d.phase !== 'idle') {
     if (d.mucked[p.seat]) return 'Mucked';
-    if (d.cards[p.seat]) return PokerOdds.handName(d.cards[p.seat].concat(d.board)) + (p.allIn ? ' · all-in' : '');
+    if (d.cards[p.seat]) { const ch = runoutChances(d); return PokerOdds.handName(d.cards[p.seat].concat(d.board)) + (ch && ch[p.seat] !== undefined ? ' · ' + pctText(ch[p.seat]) + ' to win' : p.allIn ? ' · all-in' : ''); }
     if (d.showTurn === p.seat) return 'Show or muck…';
   }
   if (p.status === 'left') return 'Left the table';
@@ -2701,7 +2732,7 @@ function renderTable(d) {
 
   // ---- bottom bar: everything you tap lives here, in thumb reach
   const bar = renderBar(d);
-  if (bar) { const u = undoButton(); if (u) bar.append(u); app.append(bar); }
+  if (bar) { const u = undoButton(); if (u) bar.append(u); sheet(bar, d); app.append(bar); }
 }
 
 // Hosting changes: the creator can take it back at any time; a seated player can take over when the host has been away 5 minutes.
@@ -2731,6 +2762,31 @@ function hostCard(me) {
   b.onclick = () => takeHosting('Become the host of this table? You will deal and pick the winners. ' + hostName + ' can get it back from you later.');
   c.append(b);
   return c;
+}
+
+// The bottom bar is a sheet: drag it down to see the whole table (handy after folding), drag up or tap to open it.
+// It opens again by itself when something new needs you (your turn to act, to show or muck, the end of the hand).
+function sheet(bar, d) {
+  const mine = bar.classList.contains('turn') || d.phase === 'idle' || (canControl() && d.phase === 'showdown');   // between hands: deal, rebuy, sit out
+  const key = d.handNo + ':' + d.phase + ':' + d.toAct + ':' + d.showTurn;
+  if (ui.barDown && mine && ui.barDown !== key) ui.barDown = null;      // a new decision: open
+  const grab = el('button', { className: 'grab', id: 'barGrab', title: 'Drag down to see the table', 'aria-label': 'Drag the panel down or up' });
+  bar.prepend(grab);
+  if (ui.barDown) bar.classList.add('down');
+  let y0 = null, dy = 0;
+  const end = () => {
+    if (y0 === null) return;
+    bar.classList.remove('dragging'); bar.style.transform = '';
+    const was = !!ui.barDown;
+    if (!was && dy > 50) ui.barDown = key;
+    else if (was && (dy < -30 || Math.abs(dy) < 6)) ui.barDown = null;   // drag up, or a tap
+    y0 = null;
+    if (was !== !!ui.barDown) render();
+  };
+  grab.onpointerdown = e => { y0 = e.clientY; dy = 0; bar.classList.add('dragging'); try { grab.setPointerCapture(e.pointerId); } catch (x) { /* old browser */ } e.preventDefault(); };
+  grab.onpointermove = e => { if (y0 === null) return; dy = e.clientY - y0; if (!ui.barDown && dy > 0) bar.style.transform = 'translateY(' + dy + 'px)'; };
+  grab.onpointerup = end; grab.onpointercancel = end;
+  if (ui.barDown) bar.onclick = e => { if (e.target === grab) return; ui.barDown = null; render(); };
 }
 
 function rebuyAmount(p) {
@@ -2835,6 +2891,19 @@ function renderBar(d) {
     potLine();
     const next = d.board.length === 0 ? 'flop' : d.board.length === 3 ? 'turn' : 'river';
     right.prepend(el('div', { className: 'state wait', id: 'waitMsg' }, d.phase === 'reveal' ? 'All-in: the cards are turned up…' : (d.runout ? 'All-in: dealing the ' : 'Dealing the ') + next + '…'));
+    const ch = runoutChances(d);
+    if (ch) {
+      const box = el('div', { className: 'chances', id: 'chances' });
+      box.append(el('div', { className: 'muted small' }, 'Chances to win'));
+      Object.keys(ch).sort((a, b) => ch[b] - ch[a]).forEach(s => {
+        const row = el('div', { className: 'chrow' });
+        row.append(el('span', { className: 'chname' }, pname(Number(s))));
+        const barEl = el('span', { className: 'chbar' }); const fill = el('span', { className: 'chfill' }); fill.style.width = Math.round(ch[s] * 100) + '%'; barEl.append(fill);
+        row.append(barEl, el('span', { className: 'chpct' }, pctText(ch[s])));
+        box.append(row);
+      });
+      bar.append(box);
+    }
     dealerTrouble(d, bar);
   } else if (d.phase === 'show') {
     potLine();
