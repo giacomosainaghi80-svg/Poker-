@@ -415,7 +415,7 @@
 })(typeof self !== 'undefined' ? self : this, function (OD) {
   'use strict';
 
-  const VERSION = 5;   // 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards
+  const VERSION = 6;   // 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack
   const MAX_PLAYERS = 9;
   const STREET_NAMES = ['preflop', 'flop', 'turn', 'river'];
 
@@ -506,6 +506,7 @@
       v: VERSION, multi: true, host: cfg.host, coHost: null, startChips: cfg.startChips,
       turnClock: isInt(cfg.turnClock) && cfg.turnClock > 0 && cfg.turnClock <= 600 ? cfg.turnClock : 0,
       autoDeal: !!cfg.autoDeal, ended: false, departed: [], requests: [], now: 0,
+      keepStack: (cfg.engineVersion || 0) >= 6,   // a player who left and sits down again gets their old stack back
       dealt: !!cfg.dealt, hints: cfg.hints !== false,
       voidMinutes: isInt(cfg.voidMinutes) && cfg.voidMinutes > 0 && cfg.voidMinutes <= 60 ? cfg.voidMinutes : 0,
       players: Array.from({ length: MAX_PLAYERS }, (_, i) => ({ seat: i, name: '', chips: 0, buyIn: 0, status: 'empty', uid: null, sittingOut: false })),
@@ -665,7 +666,9 @@
     const p = st.players[seat];
     if (p.status === 'empty') return;
     st.departed = st.departed || [];
-    st.departed.push({ name: p.name, uid: p.uid, buyIn: p.buyIn, chips: p.chips });
+    const back = st.keepStack && p.uid && st.players.find(q => q !== p && q.uid === p.uid && q.status === 'active');
+    if (back) { back.chips += p.chips; back.buyIn += p.buyIn; }      // they already sat down again: the old stack follows them
+    else st.departed.push({ name: p.name, uid: p.uid, buyIn: p.buyIn, chips: p.chips });
     Object.assign(p, { name: '', uid: null, chips: 0, buyIn: 0, status: 'empty', sittingOut: false });
     st.requests = (st.requests || []).filter(q => q.seat !== seat);
   }
@@ -1090,7 +1093,13 @@
           break;
         }
         if (st.players.some(q => q.status !== 'empty' && q.name.toLowerCase() === name.toLowerCase())) return fail('that name is already used');
-        Object.assign(p, { name, uid: ev.by, chips: st.startChips, buyIn: st.startChips, status: 'active', sittingOut: false });
+        const gone = st.keepStack ? (st.departed || []).findIndex(d => d.uid === ev.by) : -1;
+        const pendingLeave = st.keepStack && st.players.some(q => q.uid === ev.by && q.status === 'left');
+        if (gone >= 0) {                                                  // coming back: same stack, same buy-in, one line in the results
+          const g = st.departed.splice(gone, 1)[0];
+          Object.assign(p, { name, uid: ev.by, chips: g.chips, buyIn: g.buyIn, status: 'active', sittingOut: false });
+        } else if (pendingLeave) return fail('you left during this hand: sit down again when it is over, with your chips');
+        else Object.assign(p, { name, uid: ev.by, chips: st.startChips, buyIn: st.startChips, status: 'active', sittingOut: false });
         st.requests = (st.requests || []).filter(q => q.uid !== ev.by);
         break;
       }
@@ -3297,16 +3306,18 @@ function addPlayerCard() {
 }
 
 // Small line above the bet buttons: the four betting rounds, the current one in gold.
-// The bets on this round as chips, in turn order, always visible in the bar (the seat rows can be under it on small phones).
+// The bet to match on this round, as one chip in the bar under my cards (the seat rows show everyone's bet).
 function betStrip(d) {
   const bets = d.players.filter(p => p.inHand && !p.folded && p.bet > 0);
   if (!bets.length) return null;
+  const top = Math.max(...bets.map(p => p.bet));
+  const la = d.lastAction && d.players[d.lastAction.seat];
+  const who = la && la.bet === top && la.inHand && !la.folded ? la : bets.find(p => p.bet === top);   // folded players never count
   const row = el('div', { className: 'betstrip', id: 'betStrip' });
-  bets.forEach(p => {
-    const c = el('span', { className: 'betchip' + (p.allIn ? ' allin' : '') });
-    c.append(el('b', {}, pname(p.seat)), document.createTextNode(chipsText(p.bet)));
-    row.append(c);
-  });
+  row.append(el('span', { className: 'muted small', style: 'align-self:center' }, 'Last bet'));
+  const c = el('span', { className: 'betchip' + (who.allIn ? ' allin' : '') });
+  c.append(el('b', {}, pname(who.seat)), document.createTextNode(chipsText(who.bet)));
+  row.append(c);
   return row;
 }
 function roundLine(d) {
@@ -3901,7 +3912,7 @@ function openMenu() {
     if (isMulti() && me !== null) {
       const p = game.players[me];
       mine(p.sittingOut ? 'I\'m back (play the next hand)' : 'Sit out from the next hand', () => { closeModal(); act(p.sittingOut ? 'sitIn' : 'sitOut', { seat: me }); });
-      mine('Leave my seat', () => { if (confirm('Leave the table? If a hand is running you fold it. Your result stays in the results and your seat becomes free.')) { closeModal(); act('leave', { seat: me }); } }, 'danger', 'mnuLeave');
+      mine('Leave my seat', () => { if (confirm('Leave the table? If a hand is running you fold it. Your result stays in the results and your seat becomes free.\n\nTo update or reload the app you do not need to leave: your seat stays on this phone.')) { closeModal(); act('leave', { seat: me }); } }, 'danger', 'mnuLeave');
     }
     const end = group('End');
     if (control && !game.hand) end('Finish game · final score', () => { if (confirm('Finish the game' + (isMulti() ? ' for everyone' : '') + ' and show the final score?')) { closeModal(); act('endGame'); } }, 'danger', 'mnuEnd');
