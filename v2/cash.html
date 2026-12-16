@@ -58,6 +58,16 @@
   .seat .nm { font-size:17px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .seat .st { font-size:13px; color:var(--muted); }
   .seat .stack { font-size:20px; font-weight:700; cursor:pointer; }
+  .betchip { flex:none; display:inline-flex; align-items:center; gap:5px; background:#78350f; border:2px solid var(--gold); color:#fde68a;
+             font-weight:800; font-size:15px; border-radius:999px; padding:3px 10px 3px 5px; }
+  .betchip::before { content:''; width:14px; height:14px; border-radius:50%; background:var(--gold); border:3px dotted #fff7ed; box-sizing:border-box; }
+  .betchip.allin { background:#7f1d1d; border-color:#f87171; color:#fecaca; }
+  .betchip.allin::before { background:#f87171; }
+  .betstrip { display:flex; gap:6px; overflow-x:auto; margin:0 -2px 8px; padding:0 2px 2px; scrollbar-width:none; }
+  .betstrip::-webkit-scrollbar { display:none; }
+  .betstrip .betchip { font-size:13px; padding:2px 8px 2px 4px; white-space:nowrap; }
+  .betstrip .betchip::before { width:11px; height:11px; border-width:2px; }
+  .betstrip .betchip b { color:#fff; font-weight:700; margin-right:2px; }
   .badge { display:inline-block; font-size:11px; font-weight:700; border-radius:10px; padding:1px 7px; margin-left:4px; background:#374151; }
   .badge.d { background:#fff; color:#111; }
   .badge.you { background:#1d4ed8; }
@@ -78,6 +88,9 @@
   .pick.on { background:#15803d; border-color:#4ade80; }
   .pick.on::after { content:'WINNER'; font-size:12px; font-weight:800; letter-spacing:1px; color:#dcfce7; }
   .pick.on.split::after { content:'SPLIT'; }
+  .pickgrid { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:4px; }
+  .pickgrid .pick { margin:0; padding:12px 10px; font-size:16px; flex-direction:column; align-items:flex-start; gap:2px; }
+  .pickgrid .pick::after { content:'Tap if won'; font-size:11px; }
   .seat.tap { cursor:pointer; }
   .seat.tap .chev { color:#6b7280; font-size:20px; margin-left:2px; }
   .codebox { font-size:44px; font-weight:800; letter-spacing:10px; text-align:center; color:var(--gold); margin:4px 0 2px; font-family:ui-monospace, Menlo, monospace; }
@@ -188,8 +201,9 @@
   .pc.back { background:repeating-linear-gradient(45deg,#1d4ed8 0 4px,#1e40af 4px 8px); border:2px solid #e5e7eb; }
   .pc.empty { background:transparent; border:2px dashed #374151; box-shadow:none; }
   .pc.sm { width:22px; height:31px; font-size:11px; border-radius:4px; margin:0 1px; }
-  .pc.big { width:58px; height:80px; font-size:26px; border-radius:8px; margin:0 3px; }
-  .boardrow { display:flex; justify-content:center; margin:6px 0 2px; }
+  .pc.big { width:72px; height:100px; font-size:32px; border-radius:9px; margin:0 3px; }
+  .boardrow { display:flex; justify-content:center; margin:8px 0 2px; }
+  #board .pc { width:min(46px, 18.5%); height:auto; aspect-ratio:5/7; font-size:21px; border-radius:6px; margin:0 2px; }
   .mycards { display:flex; align-items:center; gap:10px; margin:0 0 8px; }
   .mycards.folded .mycardrow { opacity:.4; }
   .mycardrow { display:flex; cursor:pointer; flex:0 0 auto; }
@@ -1236,7 +1250,7 @@
       pot: h ? potTotal(h) : 0, pots, currentBet: h ? h.currentBet : 0, toAct: h ? h.toAct : null,
       sb: st.sb, bb: st.bb, button: st.button, players, lastResult: st.lastResult,
       multi: !!st.multi, host: st.host || null, coHost: st.coHost || null, ended: !!st.ended, departed: st.departed || [],
-      turnDeadline: (h && h.phase === 'betting' && st.turnClock > 0 && Number.isFinite(h.turnStart)) ? h.turnStart + st.turnClock * 1000 : null,
+      turnDeadline: (h && (h.phase === 'betting' || h.phase === 'show') && st.turnClock > 0 && Number.isFinite(h.turnStart)) ? h.turnStart + st.turnClock * 1000 : null,
       turnClock: st.turnClock || 0, autoDeal: !!st.autoDeal,
       lastAction: h && h.lastAction ? h.lastAction : null, requests: st.requests || [],
       nextButton: h ? null : nextButtonOf(st),
@@ -1485,7 +1499,9 @@
     }
 
     // per-player ledger from the final state (current chips, total bought in, departed players)
-    const ledger = st.players.filter(p => p.status !== 'empty').map(p => ({ seat: p.seat, name: p.name, buyIn: p.buyIn, chips: p.chips, net: p.chips - p.buyIn, left: p.status === 'left' }))
+    // a hand still running when the table closes does not count: everyone gets back what they put in it
+    const back = seat => (st.hand && st.hand.seats && st.hand.seats[seat] ? st.hand.seats[seat].total || 0 : 0);
+    const ledger = st.players.filter(p => p.status !== 'empty').map(p => ({ seat: p.seat, name: p.name, buyIn: p.buyIn, chips: p.chips + back(p.seat), net: p.chips + back(p.seat) - p.buyIn, left: p.status === 'left' }))
       .concat((st.departed || []).map(d => ({ seat: null, name: d.name, buyIn: d.buyIn, chips: d.chips, net: d.chips - d.buyIn, left: true })));
 
     const players = {};
@@ -1520,7 +1536,7 @@
       if (pick(w) === null || pick(w) === undefined || (key !== 'comeback' && pick(w) <= 0 && key !== 'rock')) return;
       out.push({ key, title, seat: w.seat, name: w.name, detail: detail(w) });
     };
-    best('biggestPot', 'Biggest pot won', p => p.biggestWin, p => 'won ' + p.biggestWin + ' in one hand', 1);
+    best('biggestPot', 'Biggest pot won', p => p.biggestWin, p => 'won ' + Number(p.biggestWin).toLocaleString('en-US') + ' in one hand', 1);
     best('aggressive', 'Most aggressive', p => (p.bets + p.raises + p.calls >= 8 && p.aggFactor !== null ? p.aggFactor : -1), p => 'aggression factor ' + p.aggFactor, 5);
     best('rock', 'The rock (folds the most)', p => (p.foldPreflopPct === null ? -1 : p.foldPreflopPct), p => 'folded before the flop ' + p.foldPreflopPct + '% of hands', 8);
     best('station', 'Calling station', p => (p.vpip === null || p.pfr === null ? -1 : p.vpip - p.pfr), p => 'plays ' + p.vpip + '% of hands but raises only ' + p.pfr + '%', 8);
@@ -2099,7 +2115,7 @@ function renderSetup() {
     const ccb = el('input', { type: 'checkbox', id: 'inClockOn' });
     ccb.checked = !!setup.clockOn;
     ccb.onchange = () => { setup.clockOn = ccb.checked; saveSetup(); renderSetup(); };
-    cl.append(ccb, document.createTextNode('Turn clock (a player who runs out of time checks or folds)'));
+    cl.append(ccb, document.createTextNode(DEALT_PAGE ? 'Turn clock (out of time: check or fold; at the showdown a winning hand is shown, a losing hand mucked)' : 'Turn clock (a player who runs out of time checks or folds)'));
     rules.append(cl);
     if (setup.clockOn) numberRow(rules, 'Seconds per turn', 'inClockSecs', setup.clockSecs, v => { setup.clockSecs = v; saveSetup(); });
   }
@@ -2367,11 +2383,21 @@ function resultText() {
   const withHand = ws => (r.names && ws.length === 1 && r.names[ws[0]] ? ' with ' + lowerFirst(r.names[ws[0]]) : r.names && ws.length > 1 && r.names[ws[0]] ? ' (' + lowerFirst(r.names[ws[0]]) + ')' : '');
   const parts = [], back = {};
   const real = r.pots.filter(p => !p.uncalled);
+  // pots with the same winners are added up into one line ("Hal won 6,910 (main and 4 side pots) with ...")
+  const groups = [];
   real.forEach((p, i) => {
-    const ws = Object.keys(p.shares).map(Number);
-    const label = real.length > 1 ? (i === 0 ? ' (main pot)' : ' (side pot' + (real.length > 2 ? ' ' + i : '') + ')') : '';
-    parts.push(ws.length > 1 ? ws.map(pname).join(' & ') + ' split ' + chipsText(p.amount) + label + withHand(ws) : pname(ws[0]) + ' won ' + chipsText(p.amount) + label + withHand(ws));
+    const ws = Object.keys(p.shares).map(Number), key = ws.join(',');
+    const g = groups.find(x => x.key === key);
+    if (g) { g.amount += p.amount; g.idx.push(i); } else groups.push({ key, ws, amount: p.amount, idx: [i] });
   });
+  const potLabel = idx => {
+    if (real.length < 2) return '';
+    if (idx.length === real.length) return ' (all pots)';
+    const main = idx[0] === 0, sides = idx.length - (main ? 1 : 0);
+    if (idx.length === 1) return main ? ' (main pot)' : ' (side pot' + (real.length > 2 ? ' ' + idx[0] : '') + ')';
+    return ' (' + (main ? 'main and ' : '') + plural(sides, 'side pot') + ')';
+  };
+  groups.forEach(g => parts.push(g.ws.length > 1 ? g.ws.map(pname).join(' & ') + ' split ' + chipsText(g.amount) + potLabel(g.idx) + withHand(g.ws) : pname(g.ws[0]) + ' won ' + chipsText(g.amount) + potLabel(g.idx) + withHand(g.ws)));
   r.pots.filter(p => p.uncalled).forEach(p => Object.keys(p.shares).forEach(k => { back[k] = (back[k] || 0) + p.shares[k]; }));
   (r.refunds || []).forEach(x => { back[x.seat] = (back[x.seat] || 0) + x.amount; });
   Object.keys(back).forEach(k => parts.push(chipsText(back[k]) + ' back to ' + pname(Number(k)) + ' (not called)'));
@@ -2406,25 +2432,49 @@ function myHole() {
   return E.holeMatches(game, me, p.c, p.k) ? p : null;
 }
 const handScore = (cards, board) => PokerOdds.evalHand(cards.concat(board));
+// How my cards turn up, per phone: 'timed' (tap, they turn back after 5 s), 'toggle' (tap to show, tap again to hide), 'hold' (show while pressed)
+const PEEK_KEY = 'pokerV2Peek';
+const PEEK_MODES = { timed: 'Tap to look, they turn back after 5 seconds', toggle: 'Tap to show, tap again to hide', hold: 'Show only while you hold them' };
+const peekMode = () => (PEEK_MODES[localStorage.getItem(PEEK_KEY)] ? localStorage.getItem(PEEK_KEY) : 'timed');
+document.addEventListener('pointerup', () => { if (ui.holding) { ui.holding = false; render(); } });
+document.addEventListener('pointercancel', () => { if (ui.holding) { ui.holding = false; render(); } });
+function dialogPeek() {
+  modal('How your cards turn up', box => {
+    box.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'This phone only.'));
+    Object.keys(PEEK_MODES).forEach(k => {
+      const b = el('button', { className: peekMode() === k ? '' : 'sec', id: 'peek_' + k }, (peekMode() === k ? '✓ ' : '') + PEEK_MODES[k]);
+      b.onclick = () => { localStorage.setItem(PEEK_KEY, k); ui.peek = null; ui.holding = false; closeModal(); render(); };
+      box.append(b);
+    });
+  });
+}
 function myCardsBox(d) {
   const me = mySeat(), p = d.players[me];
   if (d.phase === 'idle' || !p || !p.inHand) return null;
   const hole = myHole(), shownUp = !!d.cards[me];
-  const up = !!hole && (shownUp || (!!ui.peek && ui.peek.hand === d.handNo && Date.now() < ui.peek.until));
+  const mode = peekMode();
+  const peeking = !!ui.peek && ui.peek.hand === d.handNo && (mode === 'toggle' || Date.now() < ui.peek.until);
+  const up = !!hole && (shownUp || (mode === 'hold' ? !!ui.holding : peeking));
   const box = el('div', { className: 'mycards' + (p.folded ? ' folded' : ''), id: 'myCards' });
-  const row = el('div', { className: 'mycardrow', id: 'myCardRow', title: 'Tap to look' });
+  const row = el('div', { className: 'mycardrow', id: 'myCardRow', title: mode === 'hold' ? 'Hold to look' : 'Tap to look' });
   [0, 1].forEach(i => row.append(cardEl(up ? hole.c[i] : null, 'big')));
   const side = el('div', { className: 'mycardtext' });
   if (!hole) side.append(el('div', { className: 'muted small', id: 'cardsWait' }, 'Your cards are on the way…'));
   else if (up) {
     if (d.hints) side.append(el('div', { className: 'handname', id: 'myHandName' }, PokerOdds.handName(hole.c.concat(d.board))));
-    side.append(el('div', { className: 'muted small' }, shownUp ? 'Shown to everyone.' : 'They turn back by themselves.'));
-  } else side.append(el('div', { className: 'muted small' }, p.folded ? 'You folded. Tap to look again.' : 'Tap your cards to look (keep the screen away from your neighbours).'));
-  if (hole && !shownUp) row.onclick = () => {
-    ui.peek = up ? null : { hand: d.handNo, until: Date.now() + 5000 };
-    render();
-    if (ui.peek) setTimeout(render, 5100);
-  };
+    side.append(el('div', { className: 'muted small' }, shownUp ? 'Shown to everyone.' : mode === 'toggle' ? 'Tap them again to hide.' : mode === 'hold' ? 'Let go to hide.' : 'They turn back by themselves.'));
+  } else side.append(el('div', { className: 'muted small' }, (p.folded ? 'You folded. ' : '') + (mode === 'hold' ? 'Hold your cards to look' : 'Tap your cards to look') + (p.folded ? ' again.' : ' (keep the screen away from your neighbours).')));
+  if (hole && !shownUp) {
+    if (mode === 'hold') {
+      row.style.touchAction = 'none';
+      row.oncontextmenu = e => e.preventDefault();          // no copy/save menu on a long press
+      row.onpointerdown = e => { e.preventDefault(); ui.holding = true; render(); };
+    } else row.onclick = () => {
+      ui.peek = up ? null : { hand: d.handNo, until: Date.now() + 5000 };
+      render();
+      if (ui.peek && mode === 'timed') setTimeout(render, 5100);
+    };
+  }
   box.append(row, side);
   return box;
 }
@@ -2622,7 +2672,12 @@ function renderTable(d) {
     }
     const stack = el('div', { className: 'stack', title: 'Tap to switch between chips and big blinds' }, chipsText(p.chips));
     stack.onclick = e => { e.stopPropagation(); toggleBB(); };
-    row.append(who, stack);
+    // what this player has put in on this betting round, as a chip next to their stack (blinds included)
+    if (p.inHand && !p.folded && p.bet > 0 && d.phase === 'betting') {
+      const chip = el('span', { className: 'betchip' + (p.allIn ? ' allin' : ''), title: 'Bet this round' }, chipsText(p.bet));
+      chip.dataset.bet = p.bet;
+      row.append(who, chip, stack);
+    } else row.append(who, stack);
     if (canControl() && p.status === 'active' && !game.ended) {
       row.classList.add('tap');
       row.title = 'Tap to manage ' + p.name;
@@ -2737,7 +2792,7 @@ function renderBar(d) {
   if (multi && me !== null && d.dealt) { const mc = myCardsBox(d); if (mc) bar.append(mc); }
   const potLine = () => right.append(el('div', { className: 'barpot', id: 'barPot' }, 'Pot ' + chipsText(d.pot)));
 
-  if (d.phase === 'betting') bar.append(roundLine(d));
+  if (d.phase === 'betting') { const bs = betStrip(d); if (bs) bar.append(bs); bar.append(roundLine(d)); }
   if (d.phase === 'betting') {
     const actingForSomeone = multi && d.toAct !== me && canControl() && ui.actFor === actForKey(d);
     const mine = !multi || d.toAct === me || actingForSomeone;
@@ -2851,10 +2906,13 @@ function showControls(d, bar, right) {
     const key = 'show:' + d.handNo + ':' + turn;
     if (ui.flashKey !== key) { ui.flashKey = key; bar.classList.add('flash'); }
     right.prepend(el('div', { className: 'state', id: 'turnBanner' }, 'Show or muck?'));
+    const c = clockLine(d);
+    if (c) right.append(c);
     const mine = hole ? handScore(hole.c, d.board) : null;
     let tip = best ? pname(best.seat) + ' shows ' + lowerFirst(PokerOdds.nameOfScore(best.score)) + '.' : 'You show first.';
     if (best && mine !== null) tip += mine > best.score ? ' You win if you show.' : mine === best.score ? ' You split the pot if you show.' : ' Your hand does not beat it.';
     tip += ' Mucking gives up the pot and keeps your cards secret.';
+    if (d.turnDeadline) tip += ' When the time runs out, a winning hand is shown and a losing hand is mucked for you.';
     bar.append(el('div', { className: 'muted small', id: 'showTip', style: 'margin-bottom:8px' }, tip));
     const row = el('div', { className: 'btns' });
     const sh = el('button', { className: best && mine !== null && mine < best.score ? 'sec' : 'gold', id: 'btnShow' }, 'Show my cards');
@@ -2867,6 +2925,7 @@ function showControls(d, bar, right) {
     return;
   }
   right.prepend(el('div', { className: 'state wait', id: 'waitMsg' }, 'Showdown: waiting for ' + pname(turn) + ' to show or muck…'));
+  { const c = clockLine(d); if (c) right.append(c); }
   if (canControl()) {
     const row = el('div', { className: 'btns', style: 'margin-top:8px' });
     const deck = d.dealer === myUid() ? loadDeck() : null;
@@ -3119,6 +3178,8 @@ function renderShowdown(d, box) {
     const title = (real === 1 ? 'Pot' : k === 0 ? 'Main pot' : 'Side pot ' + k) + ' · ' + chipsText(p.amount);
     k++;
     sec.append(el('div', {}, title));
+    const holder = p.eligible.length > 3 ? el('div', { className: 'pickgrid' }) : sec;   // big pots: two per row, so Confirm stays on screen
+    if (holder !== sec) sec.append(holder);
     if (p.auto) sec.append(el('div', { className: 'muted' }, pname(p.eligible[0]) + ' wins this pot (no contest)'));
     else p.eligible.forEach(s => {
       const on = (eff[i] || []).includes(s);
@@ -3131,7 +3192,7 @@ function renderShowdown(d, box) {
         ui.picks[i] = cur;
         render();
       };
-      sec.append(b);
+      holder.append(b);
     });
     box.append(sec);
   });
@@ -3236,6 +3297,18 @@ function addPlayerCard() {
 }
 
 // Small line above the bet buttons: the four betting rounds, the current one in gold.
+// The bets on this round as chips, in turn order, always visible in the bar (the seat rows can be under it on small phones).
+function betStrip(d) {
+  const bets = d.players.filter(p => p.inHand && !p.folded && p.bet > 0);
+  if (!bets.length) return null;
+  const row = el('div', { className: 'betstrip', id: 'betStrip' });
+  bets.forEach(p => {
+    const c = el('span', { className: 'betchip' + (p.allIn ? ' allin' : '') });
+    c.append(el('b', {}, pname(p.seat)), document.createTextNode(chipsText(p.bet)));
+    row.append(c);
+  });
+  return row;
+}
 function roundLine(d) {
   const order = ['preflop', 'flop', 'turn', 'river'];
   const now = order.indexOf(d.street);
@@ -3745,6 +3818,25 @@ function tick() {
   if (c) c.textContent = Math.max(0, Math.ceil(left / 1000)) + ' s left';
   const deal = document.getElementById('btnStartHand');
   if (deal && ui.idleHand !== null && ui.idleHand !== undefined && Date.now() - ui.idleSince > 30000) deal.classList.add('pulse');
+  // Show or muck: when time runs out, the player's own phone (or the dealing phone, a few seconds later) shows a hand
+  // that wins or splits against the best hand shown so far (or when nobody has shown yet), and mucks a losing one.
+  if (d.phase === 'show') {
+    const skey = 'sh:' + d.handNo + ':' + d.showTurn + ':' + d.turnDeadline;
+    if (left > 0 || sentTimeout === skey) return;
+    const s = d.showTurn, best = bestShown(d);
+    let cards = null;
+    if (s === mySeat()) { const hole = myHole(); if (hole) cards = { json: holeJson(hole), c: hole.c }; }
+    else if (d.dealer === myUid() && left < -3000) {
+      const deck = loadDeck();
+      if (deck && DL.matches(deck, game.hand)) { const j = DL.showJson(deck, s); cards = { json: j, c: JSON.parse(j).c }; }
+    }
+    if (!cards) return;
+    sentTimeout = skey;
+    const wins = !best || handScore(cards.c, d.board) >= best.score;
+    const r = wins ? conn.send('show', { seat: s, json: cards.json }) : conn.send('muck', { seat: s });
+    if (r.promise) r.promise.catch(() => {});
+    return;
+  }
   // When time runs out, the player's own phone (or the host's, a few seconds later) checks or folds for them.
   const key = actForKey(d);
   if (left <= 0 && sentTimeout !== key && (d.toAct === mySeat() || (canControl() && left < -3000))) {
@@ -3764,6 +3856,19 @@ function playerSelect(filter) {
   const s = el('select', { style: 'width:100%;margin-bottom:8px' });
   game.players.filter(p => p.status !== 'empty').filter(filter || (() => true)).forEach(p => s.append(el('option', { value: p.seat }, p.name)));
   return s;
+}
+
+// Host: finish and close in one step, at any time. Between hands the game ends normally first, so everyone sees the
+// final results; during a hand that hand is cancelled (everyone keeps the chips they had before it).
+function closeTableNow() {
+  const running = !!game.hand;
+  if (!confirm('Close the table for everyone now?' + (running ? ' The hand in progress is cancelled: it does not count.' : '') + ' Everyone keeps the final results on screen.')) return;
+  closeModal();
+  const close = () => conn.endTable().then(() => { localStorage.removeItem(HOSTED_KEY); localStorage.removeItem(LAST_TABLE_KEY); }).catch(e => toast('Could not close: ' + friendly(e)));
+  if (running) { close(); return; }
+  const r = conn.send('endGame', {});
+  if (r.error) { close(); return; }
+  r.promise.then(() => setTimeout(close, 1500)).catch(close);   // a moment for every phone to get the final score
 }
 
 function openMenu() {
@@ -3792,6 +3897,7 @@ function openMenu() {
     if (control && isMulti()) settings(game.dealt ? 'Turn clock, auto-deal, card options' : 'Turn clock and auto-deal', () => dialogSettings());
     settings('Show amounts as ' + (bbMode ? 'chips' : 'big blinds'), () => { closeModal(); toggleBB(); });
     const mine = group('Me');
+    if (E.describe(game).dealt) mine('How my cards turn up…', () => dialogPeek(), 'sec', 'mnuPeek');
     if (isMulti() && me !== null) {
       const p = game.players[me];
       mine(p.sittingOut ? 'I\'m back (play the next hand)' : 'Sit out from the next hand', () => { closeModal(); act(p.sittingOut ? 'sitIn' : 'sitOut', { seat: me }); });
@@ -3799,6 +3905,7 @@ function openMenu() {
     }
     const end = group('End');
     if (control && !game.hand) end('Finish game · final score', () => { if (confirm('Finish the game' + (isMulti() ? ' for everyone' : '') + ' and show the final score?')) { closeModal(); act('endGame'); } }, 'danger', 'mnuEnd');
+    if (isMainHost()) end('Close the table now', () => closeTableNow(), 'danger', 'mnuClose');
     if (!isMulti()) end('New game (clears this one)', () => { if (!confirm('Discard this game and start a new one?')) return; events = []; saveEvents(); closeModal(); render(); }, 'danger');
     groups.filter(g => g.items.length).forEach(g => {
       box.append(el('div', { className: 'mhead' }, g.title));
