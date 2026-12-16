@@ -114,6 +114,9 @@
                  text-align:center; line-height:1.2; overflow:hidden; text-overflow:ellipsis; }
   .seatmap button.sp { background:#111827; border:2px dashed var(--gold); color:var(--gold); font-weight:700; }
   .seatmap div.sp { background:#374151; color:#e5e7eb; border:2px solid #4b5563; }
+  details.more { margin-top:12px; border-top:1px solid #374151; padding-top:10px; }
+  details.more summary { cursor:pointer; color:var(--muted); font-size:14px; }
+  details.more[open] summary { color:var(--fg); margin-bottom:4px; }
   .mhead { font-size:12px; letter-spacing:1px; text-transform:uppercase; color:var(--muted); margin:12px 0 6px; }
   .mhead:first-of-type { margin-top:4px; }
   .mhint { font-size:13px; color:var(--muted); margin:-2px 0 8px; }
@@ -143,11 +146,17 @@
   .bar.turn { background:#3b2a05; border-top:2px solid var(--gold); }
   .grab { display:block; margin:-10px auto 4px; padding:10px 40px 8px; touch-action:none; cursor:grab; background:none; }
   .grab::before { content:''; display:block; width:44px; height:5px; border-radius:3px; background:#6b7280; }
-  .bar.dragging { transition:none; }
-  .bar { transition:transform .18s ease-out; }
-  .bar.down > :not(.barhead):not(.grab) { display:none; }
-  .bar.down .barhead { margin-bottom:0; }
-  .bar.down .grab::after { content:'Drag up or tap to open'; display:block; font-size:11px; color:var(--muted); text-align:center; margin-top:4px; }
+  .bar.sheet { position:fixed; left:0; right:0; bottom:0; margin:0 auto; max-width:600px; box-sizing:border-box; overflow-y:auto; overscroll-behavior:contain;
+               border-radius:14px 14px 0 0; box-shadow:0 -6px 18px rgba(0,0,0,.45); }
+  .bar.sheet .grab { position:sticky; top:-10px; z-index:2; }
+  .barspace { height:0; }
+  .baract { position:sticky; bottom:calc(-16px - env(safe-area-inset-bottom)); margin:0 -12px; padding:6px 12px calc(16px + env(safe-area-inset-bottom)); background:inherit; z-index:1; }
+  .bar.turn .baract { background:#3b2a05; }
+  @media (max-height: 760px) {                       /* short phones: a more compact pot box, so more of the table fits */
+    .pot { font-size:34px; }
+    .toprow #board .pc { width:min(38px, 17%); font-size:17px; }
+    .toprow { padding-top:8px; padding-bottom:8px; }
+  }
   .barhead { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px; }
   .mystk .lab { font-size:11px; letter-spacing:1.5px; color:#93c5fd; }
   .mystk .big { font-size:26px; font-weight:800; cursor:pointer; }
@@ -218,7 +227,7 @@
   .pc.back { background:repeating-linear-gradient(45deg,#1d4ed8 0 4px,#1e40af 4px 8px); border:2px solid #e5e7eb; }
   .pc.empty { background:transparent; border:2px dashed #374151; box-shadow:none; }
   .pc.sm { width:22px; height:31px; font-size:11px; border-radius:4px; margin:0 1px; }
-  .pc.big { width:72px; height:100px; font-size:32px; border-radius:9px; margin:0 3px; }
+  .pc.big { width:60px; height:84px; font-size:27px; border-radius:8px; margin:0 3px; }
   .boardrow { display:flex; justify-content:center; margin:8px 0 2px; }
   #board .pc { width:min(46px, 18.5%); height:auto; aspect-ratio:5/7; font-size:21px; border-radius:6px; margin:0 2px; }
   .mycards { display:flex; align-items:center; gap:10px; margin:0 0 8px; }
@@ -2108,13 +2117,12 @@ function renderSetup() {
     const you = el('div', { className: 'card' });
     you.append(el('h2', {}, 'Host a table'));
     you.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, DEALT_PAGE
-      ? 'The app deals the cards: everyone sees their own two cards on their phone, the board appears on every phone, and the best hand is paid automatically. Your phone shuffles and deals, so keep this page open during the game.'
-      : 'You create the table and tell everyone its code. They join on their own phone and pick a seat; seat order is the turn order.'));
-    const name = el('input', { id: 'inHostName', placeholder: 'Your name', maxLength: 20, style: 'width:100%' });
+      ? 'The app deals the cards. Your phone shuffles, so keep the app open.'
+      : 'Create the table and tell everyone its code.'));
+    const name = el('input', { id: 'inHostName', placeholder: 'Your name (empty: you only host)', maxLength: 20, style: 'width:100%' });
     name.value = setup.hostName || localStorage.getItem(NAME_KEY) || '';
     name.oninput = () => { setup.hostName = name.value; saveSetup(); };
     you.append(name);
-    you.append(el('div', { className: 'muted small', style: 'margin-top:4px' }, 'Leave it empty if you only run the game and do not play.'));
     app.append(you);
   }
 
@@ -2123,44 +2131,53 @@ function renderSetup() {
   numberRow(rules, setup.where === 'one' ? 'Starting chips (all players)' : 'Starting chips for everyone', 'inChips', setup.chips, v => {
     setup.chips = v; setup.players.forEach(p => { p.chips = v; }); saveSetup(); renderSetup();
   });
-  numberRow(rules, 'Small blind (big blind is automatically double)', 'inSb', setup.sb, v => { setup.sb = v; saveSetup(); renderSetup(); });
-  rules.append(el('div', { className: 'muted', id: 'bbLine' }, 'Big blind: ' + (setup.sb * 2)));
+  numberRow(rules, 'Big blind (the small blind is half)', 'inBb', setup.sb * 2, v => {
+    if (!Number.isInteger(v) || v < 2 || v % 2) { toast('The big blind must be an even whole number (2, 10, 20…) so the small blind is half of it.'); renderSetup(); return; }
+    setup.sb = v / 2; saveSetup(); renderSetup();
+  });
+  const bbs = setup.where === 'one' ? setup.players.map(p => p.chips) : [setup.chips];
+  const bbText = n => (Math.round(n / (setup.sb * 2) * 10) / 10).toString().replace(/\.0$/, '');
+  rules.append(el('div', { className: 'muted small', id: 'bbLine' }, 'Small blind ' + nfmt(setup.sb) + ' · starting stack ' +
+    (new Set(bbs).size === 1 ? nfmt(bbs[0]) + ' = ' + bbText(bbs[0]) + ' big blinds' : bbText(Math.min(...bbs)) + ' to ' + bbText(Math.max(...bbs)) + ' big blinds')));
 
-  const tl = el('label', { className: 'muted', style: 'display:block;margin-top:12px' });
-  const tcb = el('input', { type: 'checkbox', id: 'inTimerOn' });
-  tcb.checked = !!setup.timerOn;
-  tcb.onchange = () => { setup.timerOn = tcb.checked; saveSetup(); renderSetup(); };
-  tl.append(tcb, document.createTextNode('Increase the blinds automatically'));
-  rules.append(tl);
-  if (setup.timerOn) {
-    numberRow(rules, 'Every (minutes)', 'inMinutes', setup.minutes, v => { setup.minutes = v; saveSetup(); });
-    rules.append(el('div', { className: 'muted' }, 'Blinds (small/big): ' + ladderPreview() + ' The change applies from the next hand.'));
-  }
+  const check = (parent, id, on, text, onChange) => {
+    const l = el('label', { className: 'muted', style: 'display:block;margin-top:12px' });
+    const cb = el('input', { type: 'checkbox', id });
+    cb.checked = !!on;
+    cb.onchange = () => onChange(cb.checked);
+    l.append(cb, document.createTextNode(text));
+    parent.append(l);
+    return cb;
+  };
+  // Playing online: a turn clock, and (dealt cards) the hand can be cancelled when the dealer's phone disappears
   if (setup.where === 'multi') {
-    const cl = el('label', { className: 'muted', style: 'display:block;margin-top:12px' });
-    const ccb = el('input', { type: 'checkbox', id: 'inClockOn' });
-    ccb.checked = !!setup.clockOn;
-    ccb.onchange = () => { setup.clockOn = ccb.checked; saveSetup(); renderSetup(); };
-    cl.append(ccb, document.createTextNode(DEALT_PAGE ? 'Turn clock (out of time: check or fold; at the showdown a winning hand is shown, a losing hand mucked)' : 'Turn clock (a player who runs out of time checks or folds)'));
-    rules.append(cl);
+    check(rules, 'inClockOn', setup.clockOn, 'Playing online (turn clock' + (DEALT_PAGE ? ', a hand can be cancelled if the dealer goes' : '') + ')', on => {
+      setup.clockOn = on; if (DEALT_PAGE) setup.voidOn = on; saveSetup(); renderSetup();
+    });
     if (setup.clockOn) numberRow(rules, 'Seconds per turn', 'inClockSecs', setup.clockSecs, v => { setup.clockSecs = v; saveSetup(); });
   }
+  // the rest, folded: rarely changed, and also in Menu > Game settings during the game
+  const summary = [setup.timerOn ? 'blinds up every ' + setup.minutes + ' min' : 'blinds fixed'];
   if (DEALT_PAGE) {
-    const hl = el('label', { className: 'muted', style: 'display:block;margin-top:12px' });
-    const hcb = el('input', { type: 'checkbox', id: 'inHints' });
-    hcb.checked = setup.hints !== false;
-    hcb.onchange = () => { setup.hints = hcb.checked; saveSetup(); };
-    hl.append(hcb, document.createTextNode('Show players what they have (for example "Pair of eights")'));
-    rules.append(hl);
-    const vl = el('label', { className: 'muted', style: 'display:block;margin-top:12px' });
-    const vcb = el('input', { type: 'checkbox', id: 'inVoidOn' });
-    vcb.checked = !!setup.voidOn;
-    vcb.onchange = () => { setup.voidOn = vcb.checked; saveSetup(); renderSetup(); };
-    vl.append(vcb, document.createTextNode('Online night: if the dealer\'s phone disappears, anyone may cancel the hand (chips go back)'));
-    rules.append(vl);
-    if (setup.voidOn) numberRow(rules, 'After (minutes)', 'inVoidMins', setup.voidMins, v => { setup.voidMins = v; saveSetup(); });
-    else rules.append(el('div', { className: 'muted small' }, 'Off: the hand waits for the dealer\'s phone (best when you sit together).'));
+    const pace = runPace();
+    summary.push('all-in ' + (pace === 'tap' ? 'tap per card' : pace + ' s per card'), setup.hints !== false ? 'hints on' : 'hints off');
   }
+  const more = el('details', { className: 'more', id: 'moreOptions' });
+  more.open = !!ui.setupMore;
+  more.ontoggle = () => { ui.setupMore = more.open; };
+  more.append(el('summary', {}, 'More options: ' + summary.join(' · ')));
+  check(more, 'inTimerOn', setup.timerOn, 'Increase the blinds automatically', on => { setup.timerOn = on; saveSetup(); renderSetup(); });
+  if (setup.timerOn) {
+    numberRow(more, 'Every (minutes)', 'inMinutes', setup.minutes, v => { setup.minutes = v; saveSetup(); renderSetup(); });
+    more.append(el('div', { className: 'muted small' }, 'Blinds (small/big): ' + ladderPreview() + ' From the next hand.'));
+  }
+  if (DEALT_PAGE) {
+    runPaceRow(more);
+    more.querySelector('#inRunout').addEventListener('change', () => renderSetup());
+    check(more, 'inHints', setup.hints !== false, 'Show players what they have ("Pair of eights")', on => { setup.hints = on; saveSetup(); renderSetup(); });
+    if (setup.clockOn) numberRow(more, 'Cancel a hand after the dealer is gone (minutes)', 'inVoidMins', setup.voidMins, v => { setup.voidMins = v; saveSetup(); });
+  }
+  rules.append(more);
   app.append(rules);
 
   const start = el('button', { id: 'btnStartGame', style: 'width:100%;font-size:18px;padding:14px' }, setup.where === 'one' ? 'Start game' : 'Create table');
@@ -2289,9 +2306,9 @@ async function createTable(force) {
       });
       return;
     }
-    if (DEALT_PAGE && setup.voidOn && !(Number.isInteger(setup.voidMins) && setup.voidMins >= 1 && setup.voidMins <= 60)) throw new Error('The cancel time must be 1 to 60 minutes.');
+    if (DEALT_PAGE && setup.clockOn && !(Number.isInteger(setup.voidMins) && setup.voidMins >= 1 && setup.voidMins <= 60)) throw new Error('The cancel time must be 1 to 60 minutes.');
     const config = { sb, startChips: chips, levelMinutes: setup.timerOn ? setup.minutes : 0, turnClock: setup.clockOn ? setup.clockSecs : 0, engineVersion: E.VERSION };
-    if (DEALT_PAGE) Object.assign(config, { dealt: true, hints: setup.hints !== false, voidMinutes: setup.voidOn ? setup.voidMins : 0 });
+    if (DEALT_PAGE) Object.assign(config, { dealt: true, hints: setup.hints !== false, voidMinutes: setup.clockOn ? (setup.voidMins || 2) : 0 });
     const t = await SY.createTable(fb.be, config);
     const name = (setup.hostName || '').trim();
     if (name) { autoClaim = name; localStorage.setItem(NAME_KEY, name); }
@@ -2458,6 +2475,20 @@ function myHole() {
   return E.holeMatches(game, me, p.c, p.k) ? p : null;
 }
 const handScore = (cards, board) => PokerOdds.evalHand(cards.concat(board));
+// All-in run-out pace, kept on the dealing phone: 'tap' (the dealer taps for each card) or seconds between cards.
+const RUN_KEY = 'pokerV2Runout';
+const runPace = () => { const v = localStorage.getItem(RUN_KEY); return v === 'tap' ? 'tap' : (Number(v) >= 1 && Number(v) <= 30 ? Number(v) : 2); };
+function runPaceRow(parent) {
+  const r = el('div', { className: 'row' });
+  r.append(el('div', { className: 'muted', style: 'flex:1' }, 'All-in: dealing the rest of the cards'));
+  const sel = el('select', { id: 'inRunout' });
+  [['2', 'Quick (2 s)'], ['5', 'Slow (5 s)'], ['7', 'Slower (7 s)'], ['10', 'Very slow (10 s)'], ['tap', 'Tap for each card']].forEach(([v, t]) => {
+    const o = el('option', { value: v }, t); if (String(runPace()) === v) o.selected = true; sel.append(o);
+  });
+  sel.onchange = () => localStorage.setItem(RUN_KEY, sel.value);
+  r.append(sel);
+  parent.append(r);
+}
 // All-in run-out: each player's chance to win (ties count as a share), worked out once per board on every phone.
 function runoutChances(d) {
   if (!d.dealt || !d.runout || d.board.length >= 5) return null;
@@ -2732,7 +2763,7 @@ function renderTable(d) {
 
   // ---- bottom bar: everything you tap lives here, in thumb reach
   const bar = renderBar(d);
-  if (bar) { const u = undoButton(); if (u) bar.append(u); sheet(bar, d); app.append(bar); }
+  if (bar) { const u = undoButton(); if (u) bar.append(u); sheet(bar, d); app.append(bar, bar.__space); }
 }
 
 // Hosting changes: the creator can take it back at any time; a seated player can take over when the host has been away 5 minutes.
@@ -2766,27 +2797,60 @@ function hostCard(me) {
 
 // The bottom bar is a sheet: drag it down to see the whole table (handy after folding), drag up or tap to open it.
 // It opens again by itself when something new needs you (your turn to act, to show or muck, the end of the hand).
+// The bottom panel sizes itself to the free screen below the players (bigger with few players, smaller with nine),
+// so names, stacks and actions stay visible; if it cannot hold everything it scrolls inside, keeping the buttons in view.
+// Drag the handle to any height; tap the handle to go back to the automatic size. A new decision (your turn, show or muck,
+// the end of the hand) brings the automatic size back.
 function sheet(bar, d) {
-  const mine = bar.classList.contains('turn') || d.phase === 'idle' || (canControl() && d.phase === 'showdown');   // between hands: deal, rebuy, sit out
+  const mine = bar.classList.contains('turn') || d.phase === 'idle' || (canControl() && d.phase === 'showdown');
   const key = d.handNo + ':' + d.phase + ':' + d.toAct + ':' + d.showTurn;
-  if (ui.barDown && mine && ui.barDown !== key) ui.barDown = null;      // a new decision: open
-  const grab = el('button', { className: 'grab', id: 'barGrab', title: 'Drag down to see the table', 'aria-label': 'Drag the panel down or up' });
+  if (ui.barKey !== key) ui.barScroll = undefined;
+  if (ui.barH && mine && ui.barKey !== key) ui.barH = null;
+  bar.classList.add('sheet');
+  const grab = el('button', { className: 'grab', id: 'barGrab', title: 'Drag to resize; tap for the automatic size', 'aria-label': 'Resize the panel' });
   bar.prepend(grab);
-  if (ui.barDown) bar.classList.add('down');
-  let y0 = null, dy = 0;
+  // the buttons part sticks to the bottom of the panel, so it stays in view; the cards scroll above it
+  const after = bar.querySelector('#roundLine') || bar.querySelector('#myCards') || bar.querySelector('.barhead');
+  if (after) {
+    const act = el('div', { className: 'baract', id: 'barAct' });
+    while (after.nextSibling) act.append(after.nextSibling);
+    if (act.childNodes.length) bar.append(act);
+  }
+  const space = el('div', { className: 'barspace', id: 'barSpace' });
+  const fit = () => {
+    if (!bar.isConnected) return;
+    const seats = document.querySelector('.card.seats');
+    const content = bar.scrollHeight, vh = window.innerHeight;
+    const free = seats ? vh - (seats.getBoundingClientRect().bottom + window.scrollY) - 8 : vh * 0.5;   // space under the players, page at the top
+    const cards = bar.querySelector('#myCards');
+    const need = content - (cards ? cards.offsetHeight : 0);                 // everything but the cards: stack, bets, buttons
+    const auto = Math.max(need, Math.min(content, free));                    // the free space, and never less than the buttons
+    const h = Math.round(Math.max(64, Math.min(ui.barH || auto, content, vh * 0.92)));
+    bar.style.height = h + 'px';
+    space.style.height = h + 'px';                                          // the page can scroll everything above the panel
+    if (ui.barScroll !== undefined) bar.scrollTop = ui.barScroll;                             // keep where you scrolled
+  };
+  requestAnimationFrame(fit);
+  setTimeout(fit, 60);
+  let y0 = null, h0 = 0, moved = false;
+  grab.onpointerdown = e => { y0 = e.clientY; h0 = bar.getBoundingClientRect().height; moved = false; e.preventDefault(); try { grab.setPointerCapture(e.pointerId); } catch (x) { /* old browser */ } };
+  grab.onpointermove = e => {
+    if (y0 === null) return;
+    const dy = e.clientY - y0;
+    if (Math.abs(dy) > 5) moved = true;
+    if (!moved) return;
+    const h = Math.max(64, Math.min(h0 - dy, bar.scrollHeight, window.innerHeight * 0.92));
+    bar.style.height = h + 'px'; space.style.height = h + 'px';
+  };
   const end = () => {
     if (y0 === null) return;
-    bar.classList.remove('dragging'); bar.style.transform = '';
-    const was = !!ui.barDown;
-    if (!was && dy > 50) ui.barDown = key;
-    else if (was && (dy < -30 || Math.abs(dy) < 6)) ui.barDown = null;   // drag up, or a tap
     y0 = null;
-    if (was !== !!ui.barDown) render();
+    if (moved) { ui.barH = bar.getBoundingClientRect().height; ui.barKey = key; }
+    else { ui.barH = ui.barH ? null : 64; ui.barKey = key; render(); }     // a tap: automatic size <-> just the stack line
   };
-  grab.onpointerdown = e => { y0 = e.clientY; dy = 0; bar.classList.add('dragging'); try { grab.setPointerCapture(e.pointerId); } catch (x) { /* old browser */ } e.preventDefault(); };
-  grab.onpointermove = e => { if (y0 === null) return; dy = e.clientY - y0; if (!ui.barDown && dy > 0) bar.style.transform = 'translateY(' + dy + 'px)'; };
   grab.onpointerup = end; grab.onpointercancel = end;
-  if (ui.barDown) bar.onclick = e => { if (e.target === grab) return; ui.barDown = null; render(); };
+  bar.onscroll = () => { ui.barScroll = bar.scrollTop; };
+  bar.__space = space;
 }
 
 function rebuyAmount(p) {
@@ -2890,12 +2954,21 @@ function renderBar(d) {
   } else if (d.phase === 'deal' || d.phase === 'reveal') {
     potLine();
     const next = d.board.length === 0 ? 'flop' : d.board.length === 3 ? 'turn' : 'river';
-    right.prepend(el('div', { className: 'state wait', id: 'waitMsg' }, d.phase === 'reveal' ? 'All-in: the cards are turned up…' : (d.runout ? 'All-in: dealing the ' : 'Dealing the ') + next + '…'));
+    const tapMode = d.runout && d.phase === 'deal' && d.dealer === myUid() && runPace() === 'tap';
+    right.prepend(el('div', { className: 'state wait', id: 'waitMsg' }, d.phase === 'reveal' ? 'All-in: the cards are turned up…' : tapMode ? 'All-in: deal the ' + next + ' when everyone is ready' : (d.runout ? 'All-in: dealing the ' : 'Dealing the ') + next + '…'));
+    if (tapMode) {
+      const b = el('button', { className: 'gold wide', id: 'btnRunNext' }, 'Deal the ' + next);
+      b.onclick = () => { ui.runTap = d.handNo + ':' + d.board.length; b.disabled = true; dealerStep(); };
+      bar.append(b);
+    }
     const ch = runoutChances(d);
     if (ch) {
       const box = el('div', { className: 'chances', id: 'chances' });
       box.append(el('div', { className: 'muted small' }, 'Chances to win'));
-      Object.keys(ch).sort((a, b) => ch[b] - ch[a]).forEach(s => {
+      // fixed order, so the names do not jump around: you first, then round the table
+      const me = mySeat(), order = d.players.map(p => p.seat).filter(x => ch[x] !== undefined);
+      if (me !== null && ch[me] !== undefined) order.sort((a, b) => (b === me) - (a === me));
+      order.forEach(s => {
         const row = el('div', { className: 'chrow' });
         row.append(el('span', { className: 'chname' }, pname(Number(s))));
         const barEl = el('span', { className: 'chbar' }); const fill = el('span', { className: 'chfill' }); fill.style.width = Math.round(ch[s] * 100) + '%'; barEl.append(fill);
@@ -3841,7 +3914,9 @@ function dealerStep() {
     dueAt.set(k, now + 6000);
     return true;
   };
-  if (h.phase === 'deal' && due('b' + h.no + ':' + h.board.length, h.runout ? 1600 : 500)) conn.send('board', { json: DL.boardJson(deck, h.board.length) });
+  const pace = h.runout ? runPace() : null;
+  if (h.phase === 'deal' && pace === 'tap') { if (ui.runTap === h.no + ':' + h.board.length) { ui.runTap = null; conn.send('board', { json: DL.boardJson(deck, h.board.length) }); } }
+  else if (h.phase === 'deal' && due('b' + h.no + ':' + h.board.length, h.runout ? pace * 1000 : 500)) conn.send('board', { json: DL.boardJson(deck, h.board.length) });
   if (h.phase === 'reveal') h.order.forEach(s => {
     if (!h.seats[s].folded && !h.cards[s] && due('r' + h.no + ':' + s, 500)) conn.send('show', { seat: s, json: DL.showJson(deck, s) });
   });
@@ -4058,9 +4133,14 @@ function dialogBlinds() {
   modal('Change blinds', box => {
     const inp = el('input', { type: 'number', inputMode: 'numeric', style: 'width:100%;margin-bottom:8px' });
     inp.value = game.sb;
-    box.append(el('div', { className: 'muted' }, 'Small blind (big blind is double). Only between hands.'), inp);
+    inp.value = game.bb;
+    box.append(el('div', { className: 'muted' }, 'Big blind (the small blind is half). Only between hands.'), inp);
     const ok = el('button', {}, 'OK');
-    ok.onclick = () => { if (act('setBlinds', { sb: Number(inp.value) })) closeModal(); };
+    ok.onclick = () => {
+      const v = Number(inp.value);
+      if (!Number.isInteger(v) || v < 2 || v % 2) { toast('The big blind must be an even whole number.'); return; }
+      if (act('setBlinds', { sb: v / 2 })) closeModal();
+    };
     box.append(ok);
   });
 }
@@ -4081,6 +4161,7 @@ function dialogSettings() {
     let hints = null, vOn = null, vMin = null;
     if (game.dealt) {
       const l3 = el('label', { className: 'muted', style: 'display:block;margin-bottom:12px' });
+      runPaceRow(box);
       hints = el('input', { type: 'checkbox', id: 'dlgHints' });
       hints.checked = game.hints !== false;
       l3.append(hints, document.createTextNode('Show players what they have ("Pair of eights")'));
@@ -4303,6 +4384,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 document.addEventListener('pointerdown', requestWake);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWake(); });
 window.addEventListener('hashchange', () => location.reload());
+window.addEventListener('resize', () => { if (document.getElementById('barGrab')) render(); });
 
 if (link) startMulti(link); else render();
 </script>
