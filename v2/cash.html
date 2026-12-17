@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Poker Score v2 · Cash game</title>
 <style>
-  :root { --bg:#111827; --card:#1f2937; --fg:#f9fafb; --muted:#9ca3af; --pos:#34d399; --neg:#f87171; --accent:#3b82f6; --gold:#fbbf24; }
+  :root { --bg:#111827; --card:#1f2937; --fg:#f9fafb; --muted:#b4bcc8; --pos:#34d399; --neg:#f87171; --accent:#3b82f6; --gold:#fbbf24; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--fg); padding:12px; max-width:600px; margin:auto; }
   h1 { font-size:20px; margin:4px 0 4px; }
@@ -55,7 +55,7 @@
   .timer { font-size:13px; color:var(--muted); margin-top:6px; }
   .seat { display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; margin-bottom:6px; background:#111827; border:2px solid transparent; }
   .seat.turn { border-color:var(--gold); }
-  .seat.folded { opacity:.45; }
+  .seat.folded { opacity:.55; }
   .seat.me { background:#172554; }
   .seat .who { flex:1; min-width:0; }
   .seat .nm { font-size:17px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -117,6 +117,7 @@
   details.more { margin-top:12px; border-top:1px solid #374151; padding-top:10px; }
   details.more summary { cursor:pointer; color:var(--muted); font-size:14px; }
   details.more[open] summary { color:var(--fg); margin-bottom:4px; }
+  .netbanner { position:fixed; top:calc(6px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); z-index:20; background:#7f1d1d; color:#fff; padding:8px 14px; border-radius:10px; font-size:14px; max-width:92%; text-align:center; box-shadow:0 4px 12px rgba(0,0,0,.4); }
   .mhead { font-size:12px; letter-spacing:1px; text-transform:uppercase; color:var(--muted); margin:12px 0 6px; }
   .mhead:first-of-type { margin-top:4px; }
   .mhint { font-size:13px; color:var(--muted); margin:-2px 0 8px; }
@@ -158,7 +159,7 @@
   .seat .who .nm { flex:none; max-width:62%; }
   .seat .who .st { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .bar.fits .grab { display:none; }
-  .bar { position:sticky; bottom:0; background:#1f2937; border-top:1px solid #374151; margin:0 -12px; padding:10px 12px calc(16px + env(safe-area-inset-bottom)); z-index:5; }
+  .bar { position:relative; background:#1f2937; border-top:1px solid #374151; margin:0 -12px; padding:10px 12px calc(16px + env(safe-area-inset-bottom)); z-index:5; }
   body { padding-top:calc(12px + env(safe-area-inset-top)); }
   .bar.turn { background:#3b2a05; border-top:2px solid var(--gold); }
   .grab { display:block; margin:-10px auto 4px; padding:10px 40px 8px; touch-action:none; cursor:grab; background:none; }
@@ -216,7 +217,7 @@
   .seat .st { font-size:12px; }
   .seat .stack { font-size:17px; }
   .barpot { font-size:13px; color:var(--gold); margin-top:2px; }
-  .rounds { display:flex; justify-content:center; gap:6px; font-size:12px; letter-spacing:.5px; color:#6b7280; margin:0 0 8px; }
+  .rounds { display:flex; justify-content:center; gap:6px; font-size:12px; letter-spacing:.5px; color:#9aa3b2; margin:0 0 8px; }
   .rounds span.now { color:var(--gold); font-weight:700; }
   .rounds span.done { color:var(--muted); }
   .rounds .sep { color:#4b5563; }
@@ -233,6 +234,7 @@
   .highlights { background:#111827; border-radius:10px; padding:8px 10px; margin-bottom:8px; font-size:14px; line-height:1.6; }
   .bar .potbox { padding-top:6px; margin-top:6px; }
   @keyframes turnflash { 0% { background:#a16207; box-shadow:0 -6px 24px rgba(251,191,36,.6); } 100% { background:#3b2a05; box-shadow:none; } }
+  .bar.flow { border-radius:14px 14px 0 0; margin-top:4px; }
   .bar.flash { animation: turnflash 1.4s ease-out 1; }
   @keyframes pulse { 0%, 100% { transform:scale(1); } 50% { transform:scale(1.04); box-shadow:0 0 0 4px rgba(59,130,246,.4); } }
   .pulse { animation: pulse 1.2s ease-in-out infinite; }
@@ -391,8 +393,25 @@
     }
   }
   const handName = cards => nameOfScore(evalHand(cards));
+  // Names for several shown hands on one board. When two hands have the same name but one wins on a kicker,
+  // say which card decides: "Two pair, jacks and fours, ten kicker" against "..., seven kicker".
+  const KICKERS = { 0: [1, 2, 3, 4], 1: [1, 2, 3], 2: [2], 3: [1, 2], 5: [1, 2, 3, 4], 7: [1] };
+  function namesFor(hands, board) {
+    const sc = {}, out = {};
+    Object.keys(hands).forEach(k => { sc[k] = evalHand(hands[k].concat(board)); out[k] = nameOfScore(sc[k]); });
+    const base = Object.assign({}, out);
+    Object.keys(sc).forEach(k => {
+      const same = Object.keys(sc).filter(j => j !== k && base[j] === base[k] && sc[j] !== sc[k]);
+      if (!same.length) return;
+      const idx = KICKERS[category(sc[k])] || [];
+      const d = digits(sc[k]);
+      const i = idx.find(i => same.some(j => digits(sc[j])[i] !== d[i]));
+      if (i !== undefined) out[k] += ', ' + RANK_ONE[d[i]] + ' kicker';
+    });
+    return out;
+  }
 
-  return { RANKS, SUITS, cardName, isRed, evalHand, simulate, handName, nameOfScore, category, CATEGORY_NAMES };
+  return { RANKS, SUITS, cardName, isRed, evalHand, simulate, handName, nameOfScore, namesFor, category, CATEGORY_NAMES };
 });
 
 // ---- engine.js
@@ -458,7 +477,7 @@
 })(typeof self !== 'undefined' ? self : this, function (OD) {
   'use strict';
 
-  const VERSION = 6;   // 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack
+  const VERSION = 7;   // 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack. 7: rebuy choice, chip value
   const MAX_PLAYERS = 9;
   const STREET_NAMES = ['preflop', 'flop', 'turn', 'river'];
 
@@ -550,6 +569,7 @@
       turnClock: isInt(cfg.turnClock) && cfg.turnClock > 0 && cfg.turnClock <= 600 ? cfg.turnClock : 0,
       autoDeal: !!cfg.autoDeal, ended: false, departed: [], requests: [], now: 0,
       keepStack: (cfg.engineVersion || 0) >= 6,   // a player who left and sits down again gets their old stack back
+      v7: (cfg.engineVersion || 0) >= 7, rebuyChoice: (cfg.engineVersion || 0) >= 7 && !!cfg.rebuyChoice, money: moneyOf(cfg.money),
       dealt: !!cfg.dealt, hints: cfg.hints !== false,
       voidMinutes: isInt(cfg.voidMinutes) && cfg.voidMinutes > 0 && cfg.voidMinutes <= 60 ? cfg.voidMinutes : 0,
       players: Array.from({ length: MAX_PLAYERS }, (_, i) => ({ seat: i, name: '', chips: 0, buyIn: 0, status: 'empty', uid: null, sittingOut: false })),
@@ -570,7 +590,7 @@
     });
     const levelMinutes = cfg.levelMinutes > 0 ? cfg.levelMinutes : 0;
     return {
-      v: VERSION, players, sb: cfg.sb, bb: cfg.sb * 2,
+      v: VERSION, players, sb: cfg.sb, bb: cfg.sb * 2, money: moneyOf(cfg.money),
       levelMinutes, ladder: levelMinutes ? (cfg.ladder || makeLadder(cfg.sb, 25)) : null,
       timer: { startT: null, pausedMs: 0, pausedAt: null },
       button: null, handNo: 0, hand: null, lastResult: null,
@@ -578,6 +598,15 @@
   }
 
   // ------------------------------------------------------------------ helpers
+  // Self-serve rebuy amounts: the starting stack, or (rebuy choice) half, full or double it.
+  const rebuyAmounts = st => st.rebuyChoice ? [Math.max(1, Math.round(st.startChips / 2)), st.startChips, st.startChips * 2] : [st.startChips];
+  // Chip value for the settlement: { chips: 1000, amount: 10, cur: '€' } means 1,000 chips = €10. Display only.
+  function moneyOf(m) {
+    if (!m || typeof m !== 'object') return null;
+    const chips = m.chips, amount = Number(m.amount), cur = String(m.cur || '').slice(0, 3);
+    if (!isInt(chips) || chips < 1 || !(amount > 0) || amount > 1e6) return null;
+    return { chips, amount: Math.round(amount * 100) / 100, cur };
+  }
   const potTotal = h => Object.values(h.seats).reduce((a, s) => a + s.total, 0);
 
   // Sum of every chip in the game (stacks + chips in the pot). Must stay constant during play.
@@ -727,7 +756,7 @@
       result.board = h.board.slice();
       result.cards = clone(h.cards);
       result.names = {};
-      for (const s of Object.keys(h.cards)) result.names[s] = OD.handName(h.cards[s].concat(h.board));
+      Object.assign(result.names, OD.namesFor(h.cards, h.board));
       if (result.kind === 'uncontested' && !h.cards[result.winner]) result.showable = { seat: result.winner, fp: h.commit.h[result.winner].slice() };
     }
     st.lastResult = result;
@@ -883,7 +912,7 @@
       if (bad) return fail(bad);
       r.cards = r.cards || {}; r.names = r.names || {};
       r.cards[ev.seat] = o.c.slice();
-      r.names[ev.seat] = OD.handName(o.c.concat(r.board || []));
+      Object.assign(r.names, OD.namesFor(r.cards, r.board || []));
       r.showable = null;
       return null;
     }
@@ -943,7 +972,7 @@
       canBet: h.currentBet === 0 && aggressive, canRaise: h.currentBet > 0 && aggressive,
       canAllIn: s.chips > 0 && (maxTo <= h.currentBet || aggressive),
       minTo, maxTo, allInTo: maxTo,
-      presets: aggressive ? { min: minTo, half: at(0.5), threeQuarter: at(0.75), pot: at(1), allIn: maxTo } : null,
+      presets: aggressive ? { min: minTo, half: at(0.5), threeQuarter: at(0.75), pot: at(1), twoPot: at(2), allIn: maxTo } : null,
     };
   }
 
@@ -1072,11 +1101,11 @@
       case 'muck': r = applyMuck(st, ev); break;
       case 'voidHand': r = voidHand(st, ev); break;
       case 'rebuy': {
-        const p = seatOf(st, ev.seat);
+        const p = seatOf(st, ev.seat);   // amounts a player may take by themselves: rebuyAmounts(st)
         if (!p) return fail('no such seat');
         if (st.hand) return fail('rebuy is only allowed between hands');
         if (!isInt(ev.amount) || ev.amount < 1) return fail('amount must be a positive whole number');
-        if (st.multi && !isHostBy(st, ev.by) && (p.chips > 0 || ev.amount !== st.startChips)) return fail('self-serve rebuy is only for a player with no chips, for the starting amount');
+        if (st.multi && !isHostBy(st, ev.by) && (p.chips > 0 || !rebuyAmounts(st).includes(ev.amount))) return fail(st.rebuyChoice ? 'self-serve rebuy is only for a player with no chips, for half, the full or double the starting stack' : 'self-serve rebuy is only for a player with no chips, for the starting amount');
         if (st.multi && p.status !== 'active') return fail('that seat is not in the game');
         p.chips += ev.amount; p.buyIn += ev.amount; p.status = 'active';
         break;
@@ -1216,6 +1245,8 @@
         if (o.turnClock !== undefined) { if (!isInt(o.turnClock) || o.turnClock < 0 || o.turnClock > 600) return fail('turn clock must be 0 to 600 seconds'); st.turnClock = o.turnClock; }
         if (o.autoDeal !== undefined) st.autoDeal = !!o.autoDeal;
         if (o.hints !== undefined) st.hints = !!o.hints;
+        if (o.money !== undefined) st.money = moneyOf(o.money);
+        if (o.rebuyChoice !== undefined) { if (!st.v7) return fail('this table was created with an older version'); st.rebuyChoice = !!o.rebuyChoice; }
         if (o.voidMinutes !== undefined) { if (!isInt(o.voidMinutes) || o.voidMinutes < 0 || o.voidMinutes > 60) return fail('cancel time must be 0 to 60 minutes'); st.voidMinutes = o.voidMinutes; }
         break;
       }
@@ -1320,7 +1351,7 @@
 
   return {
     VERSION, STREET_NAMES, createGame, apply, replay, legalActions, buildPots, splitPot, suggestWinners,
-    makeLadder, blindsAt, describe, potTotal, chipsTotal, isHostBy,
+    makeLadder, blindsAt, describe, potTotal, chipsTotal, isHostBy, rebuyAmounts,
     sha256hex, cardFp, cardOk, seatsForNextHand, holeMatches, canVoid,
   };
 });
@@ -1872,6 +1903,8 @@
           throw new Error('code taken');
         }
       },
+      // the client library's own connection flag: true when connected to the database
+      onConnection(fn) { let first = true; return m.onValue(m.ref(db, '.info/connected'), x => { const v = !!x.val(); if (first && !v) { first = false; return; } first = false; fn(v); }); },
       async readRoom(code) {
         const snap = await m.get(m.ref(db, 'rooms/' + code + '/gid'));
         return snap.exists() ? snap.val() : null;
@@ -2068,7 +2101,7 @@ let setup = (() => {
       return s;
     }
   } catch (e) { /* use defaults */ }
-  return { where: 'multi', chips: 1000, sb: 10, timerOn: false, minutes: 15, clockOn: false, clockSecs: 45, hostName: '', hints: true, voidOn: false, voidMins: 3,
+  return { where: 'multi', chips: 1000, sb: 10, timerOn: false, minutes: 15, clockOn: false, clockSecs: 45, hostName: '', hints: true, voidOn: false, voidMins: 3, rebuyChoice: false, money: null,
     players: [1, 2, 3].map(() => ({ uid: ++uid, name: '', chips: 1000 })) };
 })();
 const saveSetup = () => localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
@@ -2078,6 +2111,25 @@ function ladderPreview() {
   return E.makeLadder(setup.sb, 6).map(s => s + '/' + s * 2).join(' → ') + ' …';
 }
 
+// Chip value (optional): "1000 chips = 10 €". Calls onChange with { chips, amount, cur } or null when cleared.
+function moneyRow(parent, m, onChange) {
+  const r = el('div', { className: 'row', style: 'flex-wrap:wrap;gap:6px;margin-top:12px' });
+  r.append(el('div', { className: 'muted', style: 'flex:1 1 100%' }, 'Chip value, to settle in money (optional)'));
+  const chips = el('input', { id: 'inMoneyChips', type: 'number', inputMode: 'numeric', min: 1, style: 'width:90px', placeholder: '1000' });
+  const amount = el('input', { id: 'inMoneyAmount', type: 'number', inputMode: 'decimal', min: 0, step: '0.01', style: 'width:80px', placeholder: '10' });
+  const cur = el('select', { id: 'inMoneyCur' });
+  ['€', '$', '£', 'CHF '].forEach(c => { const o = el('option', { value: c }, c.trim()); if (m && m.cur === c) o.selected = true; cur.append(o); });
+  if (m) { chips.value = m.chips; amount.value = m.amount; }
+  const fire = () => {
+    const c = Number(chips.value), a = Number(amount.value);
+    if (!chips.value && !amount.value) { onChange(null); return; }
+    if (!(Number.isInteger(c) && c >= 1 && a > 0)) return;            // wait until both are filled in
+    onChange({ chips: c, amount: Math.round(a * 100) / 100, cur: cur.value });
+  };
+  chips.onchange = fire; amount.onchange = fire; cur.onchange = fire;
+  r.append(chips, el('span', { className: 'muted' }, 'chips ='), amount, cur);
+  parent.append(r);
+}
 function numberRow(parent, label, id, value, onChange) {
   const r = el('div', { className: 'row' });
   r.append(el('div', { className: 'muted', style: 'flex:1' }, label));
@@ -2175,6 +2227,8 @@ function renderSetup() {
   }
   // the rest, folded: rarely changed, and also in Menu > Game settings during the game
   const summary = [setup.timerOn ? 'blinds up every ' + setup.minutes + ' min' : 'blinds fixed'];
+  if (setup.where === 'multi' && setup.rebuyChoice) summary.push('rebuys ½ · 1 · 2×');
+  if (setup.money) summary.push(nfmt(setup.money.chips) + ' chips = ' + moneyFmt(setup.money.amount, setup.money));
   if (DEALT_PAGE) {
     const pace = runPace();
     summary.push('all-in ' + (pace === 'tap' ? 'tap per card' : pace + ' s per card'), setup.hints !== false ? 'hints on' : 'hints off');
@@ -2194,6 +2248,8 @@ function renderSetup() {
     check(more, 'inHints', setup.hints !== false, 'Show players what they have ("Pair of eights")', on => { setup.hints = on; saveSetup(); renderSetup(); });
     if (setup.clockOn) numberRow(more, 'Cancel a hand after the dealer is gone (minutes)', 'inVoidMins', setup.voidMins, v => { setup.voidMins = v; saveSetup(); });
   }
+  if (setup.where === 'multi') check(more, 'inRebuyChoice', setup.rebuyChoice, 'Rebuys: a busted player chooses half, the full or double starting stack', on => { setup.rebuyChoice = on; saveSetup(); renderSetup(); });
+  moneyRow(more, setup.money, m => { setup.money = m; saveSetup(); renderSetup(); });
   rules.append(more);
   app.append(rules);
 
@@ -2270,7 +2326,7 @@ function startGame() {
   if (players.some(p => !Number.isInteger(p.chips) || p.chips < 1)) { toast('Starting chips must be whole numbers of at least 1.'); return; }
   if (!Number.isInteger(setup.sb) || setup.sb < 1) { toast('The small blind must be a whole number of at least 1.'); return; }
   if (setup.timerOn && !(Number.isInteger(setup.minutes) && setup.minutes >= 1)) { toast('Enter the blind timer in whole minutes.'); return; }
-  const config = { players, sb: setup.sb, levelMinutes: setup.timerOn ? setup.minutes : 0, engineVersion: E.VERSION };
+  const config = { players, sb: setup.sb, levelMinutes: setup.timerOn ? setup.minutes : 0, engineVersion: E.VERSION, money: setup.money || null };
   const trial = E.replay([{ type: 'init', config }]);
   if (!trial.state) { toast(trial.ignored[0] ? trial.ignored[0].error : 'Cannot start'); return; }
   events = [{ type: 'init', config }];
@@ -2324,7 +2380,7 @@ async function createTable(force) {
       return;
     }
     if (DEALT_PAGE && setup.clockOn && !(Number.isInteger(setup.voidMins) && setup.voidMins >= 1 && setup.voidMins <= 60)) throw new Error('The cancel time must be 1 to 60 minutes.');
-    const config = { sb, startChips: chips, levelMinutes: setup.timerOn ? setup.minutes : 0, turnClock: setup.clockOn ? setup.clockSecs : 0, engineVersion: E.VERSION };
+    const config = { sb, startChips: chips, levelMinutes: setup.timerOn ? setup.minutes : 0, turnClock: setup.clockOn ? setup.clockSecs : 0, engineVersion: E.VERSION, money: setup.money || null, rebuyChoice: !!setup.rebuyChoice };
     if (DEALT_PAGE) Object.assign(config, { dealt: true, hints: setup.hints !== false, voidMinutes: setup.clockOn ? (setup.voidMins || 2) : 0 });
     const t = await SY.createTable(fb.be, config);
     const name = (setup.hostName || '').trim();
@@ -2342,6 +2398,15 @@ async function createTable(force) {
 let renderQueued = false;
 function scheduleRender() { if (renderQueued) return; renderQueued = true; setTimeout(() => { renderQueued = false; render(); }, 0); }
 
+// A small line at the top when this phone loses the connection (after 3 s, so short blips do not flash it).
+let netTimer = null;
+function netState(online) {
+  let b = document.getElementById('netBanner');
+  if (!b) { b = el('div', { id: 'netBanner', className: 'netbanner hidden' }, 'No connection: reconnecting… Your moves are sent when it is back.'); document.body.append(b); }
+  clearTimeout(netTimer);
+  if (online) b.classList.add('hidden');
+  else netTimer = setTimeout(() => b.classList.remove('hidden'), 3000);
+}
 async function startMulti(lk) {
   mode = 'multi';
   link = lk;
@@ -2361,6 +2426,7 @@ async function startMulti(lk) {
     if (lk.mode === 'join') { await fb.signIn(); await SY.joinTable(fb.be, lk.gid, lk.code); }
     conn = SY.connect(fb.be, lk.gid);
     conn.onChange(scheduleRender);
+    if (fb.be.onConnection) fb.be.onConnection(netState);
     await conn.ready();
     if (conn.status() === 'live') localStorage.setItem(LAST_TABLE_KEY, lk.mode === 'join' ? '#t=' + lk.code : '#watch=' + lk.gid);
     if (conn.status() === 'live' && conn.isHost()) conn.heartbeat().catch(() => {});
@@ -2636,6 +2702,12 @@ function renderGame() {
   else renderTable(d);
 }
 
+// Dial label: the first letter, or two letters when another seated player starts with the same letter (Cy / Ca).
+function dialLabel(p) {
+  const n = (p.name || '?').trim() || '?', one = n.charAt(0).toUpperCase();
+  const clash = game.players.some(q => q.seat !== p.seat && q.status !== 'empty' && (q.name || '').trim().charAt(0).toUpperCase() === one);
+  return clash ? one + n.charAt(1).toLowerCase() : one;
+}
 function dialSvg(d) {
   const NS = 'http://www.w3.org/2000/svg';
   const seats = d.players.filter(p => p.status !== 'empty');
@@ -2659,7 +2731,8 @@ function dialSvg(d) {
     const c = add('circle', { cx: x, cy: y, r: turn ? 11 : 9, fill: turn ? '#fbbf24' : p.seat === me ? '#1d4ed8' : '#374151', opacity: faded ? 0.35 : 1 });
     c.setAttribute('data-seat', p.seat);
     if (turn) c.setAttribute('class', 'dialTurn');
-    add('text', { x, y: y + 3.5, 'font-size': 10, 'text-anchor': 'middle', fill: turn ? '#111' : '#fff', 'font-weight': 700 }, (p.name || '?').slice(0, 1).toUpperCase());
+    const lab = dialLabel(p);
+    add('text', { x, y: y + 3.5, 'font-size': lab.length > 1 ? 8.5 : 10, 'text-anchor': 'middle', fill: turn ? '#111' : '#fff', 'font-weight': 700 }, lab);
     if (p.seat === button) {
       const dx = 50 + (r - 16) * Math.cos(a), dy = 50 + (r - 16) * Math.sin(a);
       add('circle', { cx: dx, cy: dy, r: 5.5, fill: '#fff' });
@@ -2789,7 +2862,7 @@ function renderTable(d) {
 
   // ---- bottom bar: everything you tap lives here, in thumb reach
   const bar = renderBar(d);
-  if (bar) { const u = undoButton(); if (u) bar.append(u); sheet(bar, d); app.append(bar, bar.__space); }
+  if (bar) { const u = undoButton(); if (u) bar.append(u); sheet(bar); app.append(bar); }
 }
 
 // Hosting changes: the creator can take it back at any time; a seated player can take over when the host has been away 5 minutes.
@@ -2827,62 +2900,8 @@ function hostCard(me) {
 // so names, stacks and actions stay visible; if it cannot hold everything it scrolls inside, keeping the buttons in view.
 // Drag the handle to any height; tap the handle to go back to the automatic size. A new decision (your turn, show or muck,
 // the end of the hand) brings the automatic size back.
-function sheet(bar, d) {
-  const mine = bar.classList.contains('turn') || d.phase === 'idle' || (canControl() && d.phase === 'showdown');
-  const key = d.handNo + ':' + d.phase + ':' + d.toAct + ':' + d.showTurn;
-  if (ui.barKey !== key) ui.barScroll = undefined;
-  if (ui.barH && mine && ui.barKey !== key) ui.barH = null;
-  bar.classList.add('sheet');
-  const grab = el('button', { className: 'grab', id: 'barGrab', title: 'Drag to resize; tap for the automatic size', 'aria-label': 'Resize the panel' });
-  bar.prepend(grab);
-  // the buttons part sticks to the bottom of the panel, so it stays in view; the cards scroll above it
-  const after = bar.querySelector('#myCards') || bar.querySelector('#roundLine') || bar.querySelector('.barhead');
-  if (after) {
-    const act = el('div', { className: 'baract', id: 'barAct' });
-    while (after.nextSibling) act.append(after.nextSibling);
-    if (act.childNodes.length) bar.append(act);
-  }
-  const space = el('div', { className: 'barspace', id: 'barSpace' });
-  const fit = () => {
-    if (!bar.isConnected) return;
-    const seats = document.querySelector('.card.seats');
-    const content = bar.scrollHeight, vh = window.innerHeight;
-    const free = seats ? vh - (seats.getBoundingClientRect().bottom + window.scrollY) - 8 : vh * 0.5;   // space under the players, page at the top
-    // everything fits under the players: plain panel at its natural height, no handle
-    bar.classList.add('fits');
-    const natural = bar.scrollHeight;
-    if (!ui.barH && seats && free >= natural) { bar.style.height = natural + 'px'; space.style.height = natural + 'px'; return; }
-    bar.classList.remove('fits');
-    const cards = bar.querySelector('#myCards');
-    const need = content - (cards ? cards.offsetHeight : 0);                 // everything but the cards: stack, bets, buttons
-    const auto = Math.max(need, Math.min(content, free));                    // the free space, and never less than the buttons
-    const h = Math.round(Math.max(64, Math.min(ui.barH || auto, content, vh * 0.92)));
-    bar.style.height = h + 'px';
-    space.style.height = h + 'px';                                          // the page can scroll everything above the panel
-    if (ui.barScroll !== undefined) bar.scrollTop = ui.barScroll;                             // keep where you scrolled
-  };
-  requestAnimationFrame(fit);
-  setTimeout(fit, 60);
-  let y0 = null, h0 = 0, moved = false;
-  grab.onpointerdown = e => { y0 = e.clientY; h0 = bar.getBoundingClientRect().height; moved = false; e.preventDefault(); try { grab.setPointerCapture(e.pointerId); } catch (x) { /* old browser */ } };
-  grab.onpointermove = e => {
-    if (y0 === null) return;
-    const dy = e.clientY - y0;
-    if (Math.abs(dy) > 5) moved = true;
-    if (!moved) return;
-    const h = Math.max(64, Math.min(h0 - dy, bar.scrollHeight, window.innerHeight * 0.92));
-    bar.style.height = h + 'px'; space.style.height = h + 'px';
-  };
-  const end = () => {
-    if (y0 === null) return;
-    y0 = null;
-    if (moved) { ui.barH = bar.getBoundingClientRect().height; ui.barKey = key; }
-    else { ui.barH = ui.barH ? null : 64; ui.barKey = key; render(); }     // a tap: automatic size <-> just the stack line
-  };
-  grab.onpointerup = end; grab.onpointercancel = end;
-  bar.onscroll = () => { ui.barScroll = bar.scrollTop; };
-  bar.__space = space;
-}
+// The bottom panel is the last part of the page: it scrolls together with the table, nothing is fixed or resized.
+function sheet(bar) { bar.classList.add('flow'); }
 
 function rebuyAmount(p) {
   if (isMulti()) return game.startChips;
@@ -3086,9 +3105,20 @@ function renderBar(d) {
     if (multi && myP && myP.chips === 0) {
       const box = el('div', { className: 'rebuybox' });
       box.append(el('div', {}, 'You are out of chips.'));
-      const rb = el('button', { id: 'btnRebuy', className: 'gold wide' }, 'Rebuy ' + nfmt(game.startChips) + ' chips');
-      rb.onclick = () => act('rebuy', { seat: me, amount: game.startChips });
-      box.append(rb);
+      const amounts = E.rebuyAmounts(game);
+      if (amounts.length === 1) {
+        const rb = el('button', { id: 'btnRebuy', className: 'gold wide' }, 'Rebuy ' + nfmt(game.startChips) + ' chips');
+        rb.onclick = () => act('rebuy', { seat: me, amount: game.startChips });
+        box.append(rb);
+      } else {
+        const row = el('div', { className: 'btns' });
+        amounts.forEach(v => {
+          const rb = el('button', { id: v === game.startChips ? 'btnRebuy' : 'btnRebuy' + v, className: v === game.startChips ? 'gold' : 'sec' }, 'Rebuy ' + nfmt(v));
+          rb.onclick = () => act('rebuy', { seat: me, amount: v });
+          row.append(rb);
+        });
+        box.append(row);
+      }
       bar.append(box);
     }
   }
@@ -3230,8 +3260,10 @@ function inviteCard() {
   copy.onclick = () => copyText(join);
   row.append(share, copy);
   c.append(row);
-  c.append(el('div', { className: 'muted', style: 'margin-top:10px' }, 'Watch only (cannot play):'));
-  c.append(el('div', { className: 'link', id: 'watchLink' }, watch));
+  const wd = el('details', { className: 'more', id: 'watchBox' });
+  wd.append(el('summary', {}, 'Watch-only link (for someone who does not play)'));
+  wd.append(el('div', { className: 'link', id: 'watchLink' }, watch));
+  c.append(wd);
   return c;
 }
 async function shareLink(title, url) {
@@ -3336,7 +3368,7 @@ function raisePanel(L, seat) {
 
   const presets = el('div', { className: 'presets' });
   const seen = new Set();
-  [['Min', L.presets.min], ['½ pot', L.presets.half], ['¾ pot', L.presets.threeQuarter], ['Pot', L.presets.pot], ['All-in', L.presets.allIn]].forEach(([name, v]) => {
+  [['Min', L.presets.min], ['½ pot', L.presets.half], ['¾ pot', L.presets.threeQuarter], ['Pot', L.presets.pot], ['2× pot', L.presets.twoPot]].forEach(([name, v]) => {   // all-in has its own button
     if (seen.has(v)) return;
     seen.add(v);
     const b = el('button', { className: 'sec', title: chipsText(v) }, name);
@@ -3509,13 +3541,8 @@ function betStrip(d) {
   return row;
 }
 function roundLine(d) {
-  const order = ['preflop', 'flop', 'turn', 'river'];
-  const now = order.indexOf(d.street);
   const row = el('div', { className: 'rounds', id: 'roundLine' });
-  order.forEach((st, i) => {
-    if (i) row.append(el('span', { className: 'sep' }, '·'));
-    row.append(el('span', { className: i === now ? 'now' : i < now ? 'done' : '' }, STREET_LABEL[st]));
-  });
+  row.append(el('span', { className: 'now' }, STREET_LABEL[d.street] || d.street));
   return row;
 }
 const STREET_LABEL = { preflop: 'Before the flop', flop: 'Flop', turn: 'Turn', river: 'River' };
@@ -3609,7 +3636,7 @@ function summaryCanvas() {
   if (plan.length) {
     y += 50; g.fillStyle = '#9ca3af'; g.font = '34px sans-serif'; g.fillText('Who pays whom', 70, y); y += 60;
     g.fillStyle = '#f9fafb'; g.font = '38px sans-serif';
-    plan.forEach(t => { g.fillText(t.from + ' pays ' + t.to + ' ' + nfmt(t.amount), 70, y); y += 58; });
+    plan.forEach(t => { g.fillText(t.from + ' pays ' + t.to + ' ' + (game.money ? moneyFmt(t.amount / game.money.chips * game.money.amount, game.money) : nfmt(t.amount)), 70, y); y += 58; });
   }
   if (hl.length) { y += 50; g.fillStyle = '#fbbf24'; g.font = '34px sans-serif'; g.fillText(hl[0], 70, y); }
   return c;
@@ -3781,14 +3808,26 @@ function renderStatsTab() {
     ['Went to showdown', p => p.sd + ' (' + pctOf(p.sd, p.n) + ')'],
     ['Won at showdown', p => pctOf(p.sdWon, p.sd)],
     ['Hands shown', p => String(p.shown)]);
-  rows.forEach(([label, f, colour]) => {
+  const HEAD = ['Net total', 'Hands', 'Wins', 'Biggest win', game && game.dealt ? 'Won at showdown' : 'Win % when played'];
+  const addRow = (tb, [label, f, colour]) => {
     const tr = el('tr');
     tr.append(el('td', {}, label));
     S.forEach(p => tr.append(el('td', { className: colour ? cls(colour(p) || 0) : '' }, f(p))));
-    t.append(tr);
-  });
+    tb.append(tr);
+  };
+  HEAD.map(h => rows.find(r => r[0] === h)).filter(Boolean).forEach(r => addRow(t, r));
   wrap.append(t);
   c.append(wrap);
+  const more = el('details', { className: 'more', id: 'moreStats' });
+  more.append(el('summary', {}, 'More stats'));
+  const wrap2 = el('div', { className: wrap.className });
+  const t2 = t.cloneNode(false); t2.id = 'statsMore';
+  const headRow = t.querySelector('tr');
+  if (headRow && headRow.querySelector('th')) t2.append(headRow.cloneNode(true));
+  rows.filter(r => !HEAD.includes(r[0])).forEach(r => addRow(t2, r));
+  wrap2.append(t2);
+  more.append(wrap2);
+  c.append(more);
   if (S.length > 3) c.append(el('div', { className: 'swipe' }, 'Swipe the table sideways to see everyone →'));
   app.append(c);
 
@@ -4096,6 +4135,7 @@ function openMenu() {
       } else settings('Change blinds (between hands)', () => dialogBlinds());
     }
     if (control && isMulti()) settings(game.dealt ? 'Turn clock, auto-deal, card options' : 'Turn clock and auto-deal', () => dialogSettings());
+    if (control) settings(game.money ? 'Chip value: ' + nfmt(game.money.chips) + ' chips = ' + moneyFmt(game.money.amount, game.money) : 'Chip value (settle in money)', () => dialogMoney(), 'sec', 'mnuMoney');
     settings('Show amounts as ' + (bbMode ? 'chips' : 'big blinds'), () => { closeModal(); toggleBB(); });
     const mine = group('Me');
     if (E.describe(game).dealt) mine('How my cards turn up…', () => dialogPeek(), 'sec', 'mnuPeek');
@@ -4191,6 +4231,16 @@ function dialogBlinds() {
   });
 }
 
+function dialogMoney() {
+  modal('Chip value', box => {
+    box.append(el('div', { className: 'muted', style: 'margin-bottom:6px' }, 'Shows "who pays whom" in money at the end. Leave both boxes empty for chips only.'));
+    let val = game.money;
+    moneyRow(box, game.money, m => { val = m; });
+    const ok = el('button', { id: 'dlgOk', style: 'margin-top:12px' }, 'Save');
+    ok.onclick = () => { if (act('settings', { json: JSON.stringify({ money: val }) })) closeModal(); };
+    box.append(ok);
+  });
+}
 function dialogSettings() {
   modal('Turn clock and auto-deal', box => {
     const l1 = el('label', { className: 'muted', style: 'display:block;margin-bottom:8px' });
@@ -4219,11 +4269,20 @@ function dialogSettings() {
       vMin.value = game.voidMinutes > 0 ? game.voidMinutes : 3;
       box.append(l3, l4, vMin, el('div', { className: 'muted small', style: 'margin:-6px 0 12px' }, 'minutes (for online nights; off = the hand waits)'));
     }
+    let rc = null;
+    if (game.v7) {
+      const l5 = el('label', { className: 'muted', style: 'display:block;margin-bottom:12px' });
+      rc = el('input', { type: 'checkbox', id: 'dlgRebuyChoice' });
+      rc.checked = !!game.rebuyChoice;
+      l5.append(rc, document.createTextNode('Rebuys: a busted player chooses half, the full or double starting stack'));
+      box.append(l5);
+    }
     const ok = el('button', { id: 'dlgOk' }, 'Save');
     ok.onclick = () => {
       const s = Number(secs.value);
       if (on.checked && !(Number.isInteger(s) && s >= 5 && s <= 600)) { toast('The turn clock must be 5 to 600 seconds.'); return; }
       const o = { turnClock: on.checked ? s : 0, autoDeal: ad.checked };
+      if (rc) o.rebuyChoice = rc.checked;
       if (game.dealt) {
         const m = Number(vMin.value);
         if (vOn.checked && !(Number.isInteger(m) && m >= 1 && m <= 60)) { toast('Enter 1 to 60 minutes.'); return; }
@@ -4342,12 +4401,14 @@ function resultsTable(ledger) {
   });
   return t;
 }
+const moneyFmt = (v, m) => (m.cur || '') + (Math.round(v * 100) / 100).toFixed(2).replace(/\.00$/, '');
 function settlementList(ledger) {
   const plan = ST.settlement(ledger);
   const box = el('div', { id: 'settlement', style: 'margin-top:10px' });
-  box.append(el('div', { className: 'muted' }, 'Who pays whom (in chips):'));
+  const m = game && game.money;
+  box.append(el('div', { className: 'muted' }, 'Who pays whom' + (m ? ' (' + nfmt(m.chips) + ' chips = ' + moneyFmt(m.amount, m) + '):' : ' (in chips):')));
   if (!plan.length) box.append(el('div', {}, 'Nobody owes anything.'));
-  plan.forEach(x => box.append(el('div', {}, x.from + ' pays ' + x.to + ' ' + nfmt(x.amount))));
+  plan.forEach(x => box.append(el('div', {}, x.from + ' pays ' + x.to + ' ' + (m ? moneyFmt(x.amount / m.chips * m.amount, m) + ' (' + nfmt(x.amount) + ' chips)' : nfmt(x.amount)))));
   return box;
 }
 
@@ -4430,7 +4491,6 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 document.addEventListener('pointerdown', requestWake);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWake(); });
 window.addEventListener('hashchange', () => location.reload());
-window.addEventListener('resize', () => { if (document.getElementById('barGrab')) render(); });
 
 if (link) startMulti(link); else render();
 </script>
