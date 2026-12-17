@@ -141,6 +141,23 @@
   .dialbox svg { width:100%; height:auto; display:block; }
   .idleline { font-size:15px; margin:10px 0 4px; }
   .lastline { font-size:14px; text-align:center; background:#0f172a; border-radius:8px; padding:7px; margin:-4px 0 12px; }
+  /* compact hand screen */
+  .potrow { display:flex; align-items:baseline; justify-content:center; gap:8px; margin-top:2px; }
+  .potrow .potlabel { margin:0; }
+  .potrow .pot { font-size:36px; }
+  .potside .lastact { font-size:13px; color:#e5e7eb; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .barhead.oneline { align-items:baseline; margin-bottom:6px; }
+  .barhead.oneline .barright { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:0 10px; text-align:left; }
+  .barhead.oneline .barright > * { margin:0; }
+  .mycards .cardstack { flex:none; align-self:stretch; display:flex; flex-direction:column; justify-content:center; margin-left:-12px; padding:0 10px 0 12px;
+                        background:#111827; border-radius:0 10px 10px 0; min-width:64px; }
+  .mycards .cardstack .lab { font-size:10px; letter-spacing:1.5px; color:#93c5fd; }
+  .mycards .cardstack .big { font-size:22px; font-weight:800; cursor:pointer; }
+  .mycards .rounds { justify-content:flex-start; flex-wrap:wrap; margin:6px 0 0; }
+  .seat .who { display:flex; align-items:baseline; gap:8px; }
+  .seat .who .nm { flex:none; max-width:62%; }
+  .seat .who .st { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .bar.fits .grab { display:none; }
   .bar { position:sticky; bottom:0; background:#1f2937; border-top:1px solid #374151; margin:0 -12px; padding:10px 12px calc(16px + env(safe-area-inset-bottom)); z-index:5; }
   body { padding-top:calc(12px + env(safe-area-inset-top)); }
   .bar.turn { background:#3b2a05; border-top:2px solid var(--gold); }
@@ -159,7 +176,7 @@
   }
   .barhead { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px; }
   .mystk .lab { font-size:11px; letter-spacing:1.5px; color:#93c5fd; }
-  .mystk .big { font-size:26px; font-weight:800; cursor:pointer; }
+  .mystk .big { font-size:24px; font-weight:800; cursor:pointer; }
   .barright { text-align:right; flex:1; }
   .state { font-size:17px; font-weight:700; color:var(--gold); }
   .state.wait { color:var(--muted); font-weight:500; font-size:15px; }
@@ -2533,8 +2550,8 @@ function myCardsBox(d) {
   if (!hole) side.append(el('div', { className: 'muted small', id: 'cardsWait' }, 'Your cards are on the way…'));
   else if (up) {
     if (d.hints) side.append(el('div', { className: 'handname', id: 'myHandName' }, PokerOdds.handName(hole.c.concat(d.board))));
-    side.append(el('div', { className: 'muted small' }, shownUp ? 'Shown to everyone.' : mode === 'toggle' ? 'Tap them again to hide.' : mode === 'hold' ? 'Let go to hide.' : 'They turn back by themselves.'));
-  } else side.append(el('div', { className: 'muted small' }, (p.folded ? 'You folded. ' : '') + (mode === 'hold' ? 'Hold your cards to look' : 'Tap your cards to look') + (p.folded ? ' again.' : ' (keep the screen away from your neighbours).')));
+    side.append(el('div', { className: 'muted small' }, shownUp ? 'Shown to everyone.' : mode === 'toggle' ? 'Tap to hide.' : mode === 'hold' ? 'Let go to hide.' : 'They turn back by themselves.'));
+  } else side.append(el('div', { className: 'muted small' }, (p.folded ? 'You folded. ' : '') + (mode === 'hold' ? 'Hold to look' : 'Tap to look') + (p.folded ? ' again.' : '')));
   if (hole && !shownUp) {
     if (mode === 'hold') {
       row.style.touchAction = 'none';
@@ -2571,6 +2588,12 @@ function shownPots(d) {
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
 const VERB = { fold: 'folded', check: 'checked', call: 'called', bet: 'bet', raise: 'raised to', allin: 'went all-in' };
+// Seat rows: one word and the amount ("Raise 1,200", "Call 50", "Check").
+function shortAction(a) {
+  if (!a) return '';
+  const w = { fold: 'Folded', check: 'Check', call: 'Call', bet: 'Bet', raise: 'Raise', allin: 'All-in' }[a.kind] || actionText(a);
+  return a.kind === 'fold' || a.kind === 'check' ? w : w + ' ' + chipsText(a.amount);
+}
 function actionText(a) {
   if (!a) return '';
   const amt = a.kind === 'fold' || a.kind === 'check' ? '' : ' ' + chipsText(a.amount);
@@ -2593,6 +2616,7 @@ function renderGame() {
   setTitle(d.dealt);
   app.replaceChildren();
   const tabs = el('div', { className: 'tabs', id: 'tabs' });
+  const hideTabs = tabLocked('stats', d) && tabLocked('info', d);      // in the hand on your own phone: more room for the table
   const me = mySeat();
   const myTurn = d.phase === 'betting' && ((isMulti() && d.toAct === me && me !== null));
   if (tabLocked(ui.tab, d)) ui.tab = 'table';
@@ -2605,7 +2629,7 @@ function renderGame() {
     };
     tabs.append(b);
   });
-  app.append(tabs);
+  if (!hideTabs) app.append(tabs);
   if (ui.tab === 'info') renderInfoTab();
   else if (ui.tab === 'stats') renderStatsTab();
   else if (ui.tab === 'odds') renderOddsTab();
@@ -2656,8 +2680,8 @@ function seatStatus(p, d) {
   if (p.inHand && p.folded) return 'Folded';
   if (p.inHand && p.allIn) return 'All-in · ' + chipsText(p.total);
   if (p.inHand && p.isToAct) return isMulti() ? 'Thinking…' : 'To act';
-  if (p.inHand && p.last) return actionText(p.last).replace(/^./, c => c.toUpperCase());
-  if (p.inHand && d.street === 'preflop' && p.bet > 0) return (p.isSB ? 'Small blind ' : p.isBB ? 'Big blind ' : 'Bet ') + chipsText(p.bet);
+  if (p.inHand && p.last) return shortAction(p.last);
+  if (p.inHand && d.street === 'preflop' && p.bet > 0) return (p.isSB || p.isBB ? 'Blind ' : 'Bet ') + chipsText(p.bet);
   if (p.inHand) return 'In hand';
   if (p.chips === 0) return 'Out of chips';
   if (p.sittingOut) return 'Sitting out';
@@ -2696,13 +2720,16 @@ function renderTable(d) {
     if (d.dealt && game.lastResult && game.lastResult.kind !== 'void') left.append(lastHandBox(game.lastResult));
     if (d.nextButton !== null) left.append(el('div', { className: 'muted small' }, 'Next dealer: ' + pname(d.nextButton)));
   } else {
-    left.append(el('div', { className: 'potlabel' }, 'TOTAL POT'));
+    const potRow = el('div', { className: 'potrow' });
+    potRow.append(el('div', { className: 'potlabel' }, 'POT'));
     const potEl = el('div', { className: 'pot', id: 'potValue', title: 'Tap to switch between chips and big blinds' }, chipsText(d.pot));
     potEl.onclick = toggleBB;
-    left.append(potEl);
+    potRow.append(potEl);
+    left.append(potRow);
     const sp = shownPots(d);
-    left.append(el('div', { className: 'sidepots' }, sp.length > 1 ? sp.map((p, i) => (i === 0 ? 'Main ' : 'Side ' + i + ' ') + chipsText(p.amount)).join(' · ') : ' '));
+    if (sp.length > 1) left.append(el('div', { className: 'sidepots' }, sp.map((p, i) => (i === 0 ? 'Main ' : 'Side ' + i + ' ') + chipsText(p.amount)).join(' · ')));
     if (d.dealt) left.append(boardRow(d.board, '', 'board'));
+    if (d.lastAction) left.append(el('div', { className: 'lastact', id: 'lastAction' }, pname(d.lastAction.seat) + ' ' + actionText(d.lastAction) + (d.lastAction.timeout ? ' (time ran out)' : '')));
   }
   top.append(left);
   const dialBox = el('div', { className: 'dialbox' });
@@ -2711,7 +2738,6 @@ function renderTable(d) {
   app.append(top);
   const lvl = levelInfo();
   if (lvl) app.append(el('div', { className: 'timer', id: 'timerLine' }, lvl));
-  if (d.phase !== 'idle' && d.lastAction) app.append(el('div', { className: 'lastline', id: 'lastAction' }, pname(d.lastAction.seat) + ' ' + actionText(d.lastAction) + (d.lastAction.timeout ? ' (time ran out)' : '')));
 
   const needSeat = isMulti() && me === null && link && link.mode === 'join' && !game.ended;
   if (needSeat) app.append(takeSeatCard(d));                         // a new player: the seat picture comes first
@@ -2810,7 +2836,7 @@ function sheet(bar, d) {
   const grab = el('button', { className: 'grab', id: 'barGrab', title: 'Drag to resize; tap for the automatic size', 'aria-label': 'Resize the panel' });
   bar.prepend(grab);
   // the buttons part sticks to the bottom of the panel, so it stays in view; the cards scroll above it
-  const after = bar.querySelector('#roundLine') || bar.querySelector('#myCards') || bar.querySelector('.barhead');
+  const after = bar.querySelector('#myCards') || bar.querySelector('#roundLine') || bar.querySelector('.barhead');
   if (after) {
     const act = el('div', { className: 'baract', id: 'barAct' });
     while (after.nextSibling) act.append(after.nextSibling);
@@ -2822,6 +2848,11 @@ function sheet(bar, d) {
     const seats = document.querySelector('.card.seats');
     const content = bar.scrollHeight, vh = window.innerHeight;
     const free = seats ? vh - (seats.getBoundingClientRect().bottom + window.scrollY) - 8 : vh * 0.5;   // space under the players, page at the top
+    // everything fits under the players: plain panel at its natural height, no handle
+    bar.classList.add('fits');
+    const natural = bar.scrollHeight;
+    if (!ui.barH && seats && free >= natural) { bar.style.height = natural + 'px'; space.style.height = natural + 'px'; return; }
+    bar.classList.remove('fits');
     const cards = bar.querySelector('#myCards');
     const need = content - (cards ? cards.offsetHeight : 0);                 // everything but the cards: stack, bets, buttons
     const auto = Math.max(need, Math.min(content, free));                    // the free space, and never less than the buttons
@@ -2906,7 +2937,9 @@ function renderBar(d) {
     return bar;
   }
   const headRow = el('div', { className: 'barhead' });
-  if (multi && me !== null) {
+  const mc = multi && me !== null && d.dealt ? myCardsBox(d) : null;     // during a dealt hand my stack sits next to my cards
+  if (mc) headRow.classList.add('oneline');
+  if (multi && me !== null && !mc) {
     const p = d.players[me];
     const ms = el('div', { className: 'mystk', id: 'myStack' });
     ms.append(el('div', { className: 'lab' }, 'YOUR STACK'));
@@ -2918,10 +2951,23 @@ function renderBar(d) {
   const right = el('div', { className: 'barright' });
   headRow.append(right);
   bar.append(headRow);
-  if (multi && me !== null && d.dealt) { const mc = myCardsBox(d); if (mc) bar.append(mc); }
+  if (mc) {
+    const p = d.players[me];
+    const ms = el('div', { className: 'cardstack', id: 'myStack' });
+    ms.append(el('div', { className: 'lab' }, 'STACK'));
+    const big = el('div', { className: 'big', id: 'myChips' }, chipsText(p.chips));
+    big.onclick = e => { e.stopPropagation(); toggleBB(); };
+    ms.append(big);
+    mc.prepend(ms);
+    bar.append(mc);
+  }
   const potLine = () => right.append(el('div', { className: 'barpot', id: 'barPot' }, 'Pot ' + chipsText(d.pot)));
 
-  if (d.phase === 'betting') { const bs = betStrip(d); if (bs) bar.append(bs); bar.append(roundLine(d)); }
+  if (d.phase === 'betting') {
+    const bs = betStrip(d); if (bs) bar.append(bs);
+    const rl = roundLine(d), side = mc && mc.querySelector('.mycardtext');
+    if (side) side.append(rl); else bar.append(rl);                    // with cards: the round line sits under the hand name
+  }
   if (d.phase === 'betting') {
     const actingForSomeone = multi && d.toAct !== me && canControl() && ui.actFor === actForKey(d);
     const mine = !multi || d.toAct === me || actingForSomeone;
