@@ -13,11 +13,17 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Poker Score v2 · Point tracker</title>
 <style>
-  :root { --bg:#111827; --card:#1f2937; --fg:#f9fafb; --muted:#9ca3af; --pos:#34d399; --neg:#f87171; --accent:#3b82f6; }
+  :root { --bg:#111827; --card:#1f2937; --fg:#f9fafb; --muted:#b4bcc8; --pos:#34d399; --neg:#f87171; --accent:#3b82f6; }
   * { box-sizing: border-box; }
   body { margin:0; font-family: -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--fg); padding:12px; max-width:600px; margin:auto; }
   h1 { font-size:20px; margin:4px 0 12px; }
   .card { background:var(--card); border-radius:12px; padding:12px; margin-bottom:12px; }
+  .topbar { display:flex; align-items:center; gap:12px; margin:0 0 10px; font-size:14px; }
+  .topbar .back { color:#93c5fd; font-size:18px; }
+  .topbar .title { font-weight:700; font-size:20px; }
+  details.howto { margin:6px 0 0; }
+  details.howto summary { cursor:pointer; color:#93c5fd; font-size:14px; }
+  details.howto .muted { margin-top:6px; }
   .row { display:flex; align-items:center; gap:6px; margin-bottom:8px; }
   .name { flex:1; font-size:17px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
   .total { min-width:56px; text-align:right; font-weight:700; font-size:20px; }
@@ -71,8 +77,7 @@
 </style>
 </head>
 <body>
-<h1>♠ Point tracker</h1>
-<div class="muted" style="margin-bottom:10px"><a href="./" style="color:#93c5fd">← Menu</a></div>
+<div class="topbar"><a href="./" class="back">← Games</a><span class="title">♠ Point tracker</span></div>
 <div class="tabs">
   <button id="tabGame" class="on">Game</button>
   <button id="tabStats">Stats</button>
@@ -95,10 +100,12 @@
   </div>
 
   <div class="card owner-only">
-    <div class="muted">Result per player, e.g. <b>-3</b> or <b>-3 + 6</b>. <b>Fold</b> enters 0.<br>
+    <div class="muted">Type what each player won or lost this hand, for example <b>-3</b>.</div>
+    <details class="howto"><summary>How it works</summary>
+      <div class="muted">You can type sums like <b>-3 + 6</b>. <b>Fold</b> enters 0.
       When every player but one is entered, the last one is filled in automatically so the hand sums to 0.
-      Only one positive value is allowed, unless players split the same amount.<br>
-      <b>±</b> flips the sign. <b>All-in</b> marks the player as all-in and, if the box is empty, enters minus the all-in amount.</div>
+      Only one positive value is allowed, unless players split the same amount.
+      <b>±</b> flips the sign. <b>All-in</b> marks the player as all-in and, if the box is empty, enters minus the all-in amount.</div></details>
     <div id="entries" style="margin-top:8px"></div>
     <div id="entryCheck" class="check" style="margin:0 0 8px"></div>
     <div class="actions">
@@ -125,14 +132,14 @@
   </div>
 
   <div class="card owner-only" id="shareCard">
-    <div class="muted" style="margin-bottom:6px"><b>Live link</b> (needs the one-time Firebase setup): others see updates automatically, read-only.</div>
+    <div class="muted" style="margin-bottom:6px"><b>Live link</b>: others follow the score as it changes (they cannot edit it).</div>
     <div class="link" id="shareLink"></div>
     <div class="actions">
       <button id="shareStart">Start live sharing</button>
       <button class="sec hidden" id="shareCopy">Copy link</button>
       <button class="danger hidden" id="shareStop">Stop sharing</button>
     </div>
-    <div class="muted" style="margin:14px 0 8px"><b>Snapshot link</b> (no setup, no server): the scores are inside the link. It does not update; send a new link to refresh.</div>
+    <div class="muted" style="margin:14px 0 8px"><b>Snapshot link</b>: today's score as it is now. Send a new one to update it.</div>
     <div class="actions">
       <button class="sec" id="shareGame">Share this game</button>
     </div>
