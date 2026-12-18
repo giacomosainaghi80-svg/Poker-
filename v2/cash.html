@@ -4122,7 +4122,7 @@ function openMenu() {
     if (!tabLocked('info', E.describe(game))) table('History and results', () => { closeModal(); ui.tab = 'info'; render(); });
     const players = group('Players', control ? 'Tip: tap a player on the table to add chips, fix chips or remove them.' : '');
     if (control) players(isMulti() ? 'Add chips to a player' : 'Rebuy / add chips', () => dialogAmount('Add chips', 'Chips to add', game.startChips || game.players.map(p => p.buyIn)[0] || 1000, (seat, v) => act('rebuy', { seat, amount: v })));
-    if (control) players('Adjust chips (fix a mistake)', () => dialogAmount('Adjust chips', 'Change (use a minus to remove)', 0, (seat, v) => act('adjust', { seat, delta: v }), true));
+    if (control) players('Fix or reset chips', () => dialogFixChips());
     if (control) players(isMulti() ? 'Remove a player from the table' : 'A player leaves the table', () => dialogLeave());
     if (!isMulti() && !game.ended) players('Add a player', () => { closeModal(); ui.tab = 'info'; render(); });
     if (control && !game.hand) players('Seating order & dealer', () => { closeModal(); dialogSeating(); });
@@ -4164,7 +4164,7 @@ function dialogPlayer(seat) {
     const add = (text, fn, cls, id) => { const b = el('button', { className: cls || 'sec', id }, text); b.onclick = fn; box.append(b); };
     if (isMulti() && d.phase === 'betting' && d.toAct === seat && seat !== mySeat()) add('Act for ' + p.name + ' now', () => { closeModal(); ui.actFor = actForKey(d); render(); }, '', 'plActFor');
     add('Add chips', () => dialogAmount('Add chips: ' + p.name, 'Chips to add', game.startChips || p.buyIn || 1000, (s, v) => act('rebuy', { seat: s, amount: v }), false, seat), 'sec', 'plAdd');
-    add('Fix chips (correct a mistake)', () => dialogAmount('Fix chips: ' + p.name, 'Change (use a minus to remove)', 0, (s, v) => act('adjust', { seat: s, delta: v }), true, seat), 'sec', 'plFix');
+    add('Fix or reset chips', () => dialogFixChips(seat), 'sec', 'plFix');
     if (isMainHost() && p.uid && p.uid !== game.host) {
       const isCo = p.uid === game.coHost;
       add(isCo ? 'Remove as co-host' : 'Make co-host', () => {
@@ -4202,6 +4202,47 @@ function dialogAmount(title, labelText, def, onOk, allowNegative, fixedSeat) {
       if (onOk(Number(sel.value), v)) closeModal();
     };
     box.append(ok);
+  });
+}
+
+// Fix a mistake in someone's stack: add, remove or set an exact amount, or reset to the starting stack.
+// Phone number keypads often have no minus key, so removing is its own button (a typed minus still works).
+function dialogFixChips(fixedSeat) {
+  modal(fixedSeat === undefined ? 'Fix or reset chips' : 'Fix chips: ' + game.players[fixedSeat].name, box => {
+    const sel = fixedSeat === undefined ? playerSelect() : null;
+    const seatNow = () => sel ? Number(sel.value) : fixedSeat;
+    const info = el('div', { className: 'muted', id: 'fixInfo', style: 'margin-bottom:8px' });
+    let how = 'add';
+    const seg = el('div', { className: 'seg' });
+    const modes = [['add', 'Add', 'fixAdd'], ['remove', 'Remove', 'fixRemove'], ['set', 'Set to', 'fixSet']];
+    const label = el('div', { className: 'muted' });
+    const inp = el('input', { type: 'number', inputMode: 'numeric', style: 'width:100%;margin-bottom:8px', id: 'dlgAmount' });
+    const reset = el('button', { className: 'sec', id: 'fixReset' });
+    const show = () => {
+      const p = game.players[seatNow()];
+      info.textContent = p.name + ' has ' + chipsText(p.chips) + (game.hand ? '. Chips can only be changed between hands.' : '.');
+      [...seg.children].forEach((b, i) => b.classList.toggle('on', modes[i][0] === how));
+      label.textContent = how === 'add' ? 'Chips to add' : how === 'remove' ? 'Chips to take away' : 'New number of chips';
+      reset.textContent = 'Reset to the starting stack (' + nfmt(rebuyAmount(p)) + ')';
+    };
+    modes.forEach(([k, t, id]) => { const b = el('button', { id }, t); b.onclick = () => { how = k; show(); inp.focus(); }; seg.append(b); });
+    const send = delta => {
+      const p = game.players[seatNow()];
+      if (delta === 0) { toast(p.name + ' already has ' + chipsText(p.chips) + '.'); return; }
+      if (p.chips + delta < 0) { toast(p.name + ' only has ' + chipsText(p.chips) + '.'); return; }
+      if (act('adjust', { seat: seatNow(), delta })) closeModal();
+    };
+    reset.onclick = () => { const p = game.players[seatNow()]; send(rebuyAmount(p) - p.chips); };
+    const ok = el('button', { id: 'dlgOk' }, 'OK');
+    ok.onclick = () => {
+      const raw = String(inp.value).trim(), v = Number(raw);
+      if (raw === '' || !Number.isInteger(v) || (how === 'set' && v < 0) || (how !== 'set' && v === 0)) { toast('Enter a whole number.'); return; }
+      const p = game.players[seatNow()];
+      send(how === 'set' ? v - p.chips : how === 'remove' ? -Math.abs(v) : v);
+    };
+    if (sel) { sel.onchange = show; box.append(sel); }
+    box.append(info, seg, label, inp, ok, reset);
+    show();
   });
 }
 
