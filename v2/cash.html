@@ -341,8 +341,13 @@
   @keyframes cxHue { 0%, 100% { filter:none; } 50% { filter:hue-rotate(140deg) saturate(2.2); } }
   /* acid trip: the page wobbles and keeps changing colour; a rainbow spins over everything (taps still go through) */
   body.cx-acid #app { animation:cxAcid 4s linear infinite; }
-  body.cx-spicy #app { animation:cxSpicy 9s linear infinite; }
-  @keyframes cxSpicy { 0% { filter:hue-rotate(0deg) saturate(1.25); } 50% { filter:hue-rotate(180deg) saturate(1.5); } 100% { filter:hue-rotate(360deg) saturate(1.25); } }
+  /* Spicy: the page slowly changes colour behind the table; the cards and the hands keep their real colours */
+  body.cx-spicy::before { content:''; position:fixed; inset:0; z-index:-1; pointer-events:none; opacity:.55;
+    background:radial-gradient(circle at 30% 20%, #f43f5e, transparent 55%), radial-gradient(circle at 75% 80%, #3b82f6, transparent 55%), linear-gradient(135deg, #a855f7, #f59e0b);
+    animation:cxSpicy 9s linear infinite; }
+  @keyframes cxSpicy { to { filter:hue-rotate(360deg); } }
+  body.cx-spicy .card { animation:cxSpicyEdge 9s linear infinite; }
+  @keyframes cxSpicyEdge { 0% { box-shadow:0 0 0 2px #f43f5e55; } 33% { box-shadow:0 0 0 2px #22c55e55; } 66% { box-shadow:0 0 0 2px #3b82f655; } 100% { box-shadow:0 0 0 2px #f43f5e55; } }
   body.cx-wash::after { content:''; position:fixed; inset:0; pointer-events:none; z-index:2; mix-blend-mode:color; animation:cxWash 1.8s ease-out forwards;
     background:linear-gradient(120deg, #f43f5e, #f59e0b, #22c55e, #3b82f6, #a855f7); }
   @keyframes cxWash { 0% { opacity:0; } 25% { opacity:.55; } 100% { opacity:0; } }
@@ -2597,7 +2602,8 @@
       if (now.board.length === 4 && (!p || p.board.length < 4)) out.push({ type: 'river' });
     }
     // the hand is over (shown once the suspense is done on this phone)
-    if (now.result && !(p && p.result && p.result.hand === now.result.hand)) {
+    // only when the hand ends while this phone watches (no replay of the last hand when effects are switched on)
+    if (now.result && p && !(p.result && p.result.hand === now.result.hand)) {
       const r = now.result, last = p && p.eq ? p.eq : null;
       if (r.split) out.push({ type: 'chop' });
       const w = r.winners[0];
@@ -2859,13 +2865,13 @@
   ];
   let lastRiver = '', nextRiver = null;
   // the page asks first how long this phone's river show lasts (it holds the card that long), then calls river()
-  function riverMs(lvl) {
+  function riverMs(lvl, cat) {
     const L = lvl === undefined ? level : lvl;
-    if (L <= 1) { nextRiver = { key: 'flip', text: 'The river…', burst: ['✨'] }; return 2000; }
+    if (L <= 1 && !(cat >= 6)) { nextRiver = { key: 'flip', text: 'The river…', burst: ['✨'] }; return 2000; }
     const pool = RIVERS.concat(ACID_RIVERS);
     let v; do { v = pool[Math.floor(Math.random() * pool.length)]; } while (v.key === lastRiver && pool.length > 1);
     lastRiver = v.key; nextRiver = v;
-    return v.ms ? v.ms - (L >= 3 ? 0 : 600) : (L >= 3 ? 4200 : 3400);
+    return v.ms ? v.ms - (L >= 3 ? 0 : 600) : (L >= 3 ? 4200 : 3400);   // Mild shows run as long as Spicy ones
   }
   const el = (cls, text, parent) => { const d = document.createElement('div'); d.className = cls; if (text) d.textContent = text; if (parent) parent.append(d); return d; };
   const redOf = c => (c & 3) === 1 || (c & 3) === 2;
@@ -2873,7 +2879,7 @@
   function river(card, ms) {
     if (!level || !ensure()) return;
     const v = nextRiver || (riverMs(), nextRiver); nextRiver = null;
-    const box = node('cx-river v-' + v.key + (level >= 3 ? ' big' : ''), '', '--ms:' + ms + 'ms', ms + 450);
+    const box = node('cx-river l' + level + ' v-' + v.key + (level >= 3 ? ' big' : ''), '', '--ms:' + ms + 'ms', ms + 450);
     if (!box) return;
     const stage = el('rstage', v.stage ? v.stage[0] : ''), cap = el('rcap', v.text), card0 = el('rcard' + (card.red ? ' red' : ''), card.text);
     box.append(stage, cap);
@@ -2948,7 +2954,7 @@
   // ---- the full-screen intro of a famous (or top 5%) hand: the player's name on top, the two cards, the nickname, themed emoji
   function intro(who, cards, title, color, emojis, power) {
     if (!ensure()) return;
-    const ms = level === 2 ? SPICY_MS : INTRO_MS;
+    const ms = level === 3 ? INTRO_MS : SPICY_MS;
     const box = node('cx-intro l' + level, '', '--c:' + color + ';--ms:' + ms + 'ms', ms);
     if (!box) return;
     const mk = (cls, txt) => { const d = document.createElement('div'); d.className = cls; if (txt) d.textContent = txt; return d; };
@@ -3059,7 +3065,7 @@
         case 'famous': {
           handEmoji = true; setTimeout(() => { handEmoji = false; }, 0);
           const f = m.fam, pw = f.power || 4, k = pw / 5;          // power 1..10 scales everything
-          if (f.simple || level === 1) {                            // lower pairs, and every hand on Mild: a stamp, a little themed rain, the joke
+          if (f.simple || (level === 1 && !MILD_INTRO.has(f.key))) {                            // lower pairs, and every hand on Mild: a stamp, a little themed rain, the joke
             stamp(f.name, f.color); rain(f.emoji, n(6)); sound('coin');
             spoke = false; say('famous', { name: m.name, line: fill(pick(f.lines), { name: m.name }) });
             break;
@@ -3076,9 +3082,8 @@
           break;
         }
         case 'facts':                                               // Acid trip: the numbers, at the top edge, one after another
-          if (level < 2) break;
           { const box = node('cx-facts', '', '', 7600); if (!box) break;
-            m.lines.slice(0, level === 2 ? 2 : 3).forEach((t, i) => setTimeout(() => { const d = document.createElement('div'); d.className = 'cx-fact'; d.textContent = t; box.append(d); }, 1200 + i * 700)); }
+            m.lines.slice(0, level === 3 ? 3 : 2).forEach((t, i) => setTimeout(() => { const d = document.createElement('div'); d.className = 'cx-fact'; d.textContent = t; box.append(d); }, 1200 + i * 700)); }
           break;
         case 'premium':
           if (level >= 3) { intro(m.name, m.cards, 'TOP 5% HAND', '#facc15', ['💎', '✨', '👑', '🪙'], 7); pop('#facc15', 7); }
@@ -3088,9 +3093,9 @@
           handEmoji = true; setTimeout(() => { handEmoji = false; }, 0);
           const t = m.tier, pw = t.power, k = pw / 4;               // high card 1 ... royal flush 11
           // a straight or better takes over the whole screen, like a hand intro: the winner's name, their cards, the hand
-          if (m.cat >= (level === 2 ? 6 : 4) && level >= 2) intro((m.name === 'You' ? 'YOU WIN' : m.name + ' WINS'), m.cards, t.name, t.color, t.emoji, Math.min(10, pw));
+          if (m.cat >= (level === 3 ? 4 : 6)) intro((m.name === 'You' ? 'YOU WIN' : m.name + ' WINS'), m.cards, t.name, t.color, t.emoji, Math.min(10, pw));
           if (m.cat >= 8) legend(m.cat >= 9);
-          if (m.cat < (level === 2 ? 6 : 4) || level === 1) stamp(t.name, t.color, pw >= 3);
+          if (m.cat < (level === 3 ? 4 : 6)) stamp(t.name, t.color, pw >= 3);
           rain(t.emoji, n(6 * k));
           if (pw >= 3) burst(t.emoji, n(6 * k), 50, 40);
           pop(t.color, pw);
@@ -3213,10 +3218,12 @@
 
   // how long a hand's turn-up lasts on each phone (ms): plain hand, lower pair, the ducks, other famous or top-5% hands
   const INTRO_MS = 4500, SPICY_MS = 3000;
+  // Mild: the full-screen intro only for the main hands and the owner's own (the rest get a stamp)
+  const MILD_INTRO = new Set(['AA', 'KK', 'QQ', 'AK', 'AKs', '72', 'J5h', 'JTs', '69', '22']);
   function introMs(cards, level) {
     const f = famous(cards);
-    if (f && (f.simple || level === 1)) return level === 1 ? 1800 : 2400;
-    if (f || (tierOf(cards) === 10 && level >= 3)) return (level === 2 ? SPICY_MS : INTRO_MS) + 300;   // the full-screen intro, then a beat
+    if (f && (f.simple || (level === 1 && !MILD_INTRO.has(f.key)))) return level === 1 ? 1800 : 2400;
+    if (f || (tierOf(cards) === 10 && level >= 3)) return (level === 3 ? INTRO_MS : SPICY_MS) + 300;   // the full-screen intro, then a beat
     return level === 1 ? 1000 : 1400;
   }
   return { riverMs, skip, get calm() { return calm; }, introMs, LEVELS, LINES, FAMOUS, FINAL, RANKING, famous, startPct, tierOf, river, setBubbleLow, scene, leaderOf, play, ambient, setLevel, setMuted, unlock, emoteSvg, fill,
@@ -4236,7 +4243,9 @@ function chaosMask(d) {
   // the river of an all-in run-out: this phone keeps it face down for a short show (one of 7, rotating), then turns it up
   const r0 = game.lastResult;
   if (idle && r0 && r0.hand === hand && r0.info && r0.info.runout && r0.board && r0.board.length === 5 && cx.boardSeen === 4 && !cx.riverUntil) {
-    const ms = CX.riverMs(lvl), start = Math.max(now, cx.queueEnd || 0);
+    // the best hand shown at the end (Mild gets a river show only for a full house or better)
+    let best = -1; Object.keys(r0.cards || {}).forEach(k => { const h = r0.cards[k]; if (h && h.length === 2) best = Math.max(best, PokerOdds.category(PokerOdds.evalHand(h.concat(r0.board)))); });
+    const ms = CX.riverMs(lvl, best), start = Math.max(now, cx.queueEnd || 0);
     cx.riverUntil = start + ms;
     const c = r0.board[4], go = () => CX.river({ text: PokerOdds.cardName(c), red: PokerOdds.isRed(c), c, outs: cx.outsTurn || [] }, ms);
     if (start > now) setTimeout(go, start - now); else go();
