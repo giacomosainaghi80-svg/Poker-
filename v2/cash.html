@@ -324,6 +324,27 @@
   @keyframes cxShake2 { 0%,100% { transform:none; } 15% { transform:translate(-12px,6px) rotate(-2.5deg); } 30% { transform:translate(12px,-6px) rotate(2.5deg); } 45% { transform:translate(-10px,4px) rotate(-1.5deg); } 60% { transform:translate(10px,-4px) rotate(1.5deg); } 80% { transform:translate(-4px,2px); } }
   body.cx-lose #app { filter:grayscale(.85) brightness(.85); transition:filter .6s; }
   body.cx-win #app { filter:saturate(1.4) brightness(1.08); transition:filter .6s; }
+  .cx-word { transform:translate(-50%,-50%) rotate(var(--rot)) scale(0); font:900 30px/1 system-ui, sans-serif; color:var(--c); -webkit-text-stroke:1.5px #000;
+             text-shadow:3px 3px 0 #000; white-space:nowrap; animation:cxWord 1.4s cubic-bezier(.2,1.7,.4,1) forwards; }
+  @keyframes cxWord { 0% { transform:translate(-50%,-50%) rotate(var(--rot)) scale(0); } 18% { transform:translate(-50%,-50%) rotate(var(--rot)) scale(1.3); }
+                      80% { opacity:1; } 100% { transform:translate(-50%,-80%) rotate(var(--rot)) scale(1); opacity:0; } }
+  .cx-diag { left:-20%; width:140%; transform:rotate(var(--rot)); background:var(--c); color:#111; font:900 22px/1.5 system-ui, sans-serif; white-space:nowrap; overflow:hidden;
+             box-shadow:0 0 0 3px #111; opacity:0; animation:cxDiag 3s linear forwards; }
+  @keyframes cxDiag { 0% { text-indent:0; opacity:0; } 10%, 85% { opacity:.82; } 100% { text-indent:-900px; opacity:0; } }
+  .cx-spin { left:50%; top:45%; font-size:30px; animation:cxSpin 2.4s ease-out forwards; }
+  @keyframes cxSpin { 0% { transform:rotate(var(--a)) translateX(0) scale(.3); opacity:1; } 100% { transform:rotate(calc(var(--a) + 540deg)) translateX(var(--r)) scale(1.5); opacity:0; } }
+  .cx-giant { font-size:150px; opacity:0; animation:cxGiant 5s ease-in-out forwards; }
+  @keyframes cxGiant { 0% { transform:scale(.2) rotate(-30deg); opacity:0; } 20%, 80% { opacity:.45; } 100% { transform:scale(1.7) rotate(45deg) translate(40px,-60px); opacity:0; } }
+  body.cx-hue #app { animation:cxHue 1.2s ease-in-out; }
+  @keyframes cxHue { 0%, 100% { filter:none; } 50% { filter:hue-rotate(140deg) saturate(2.2); } }
+  /* acid trip: the page wobbles and keeps changing colour; a rainbow spins over everything (taps still go through) */
+  body.cx-acid #app { animation:cxAcid 4s linear infinite; }
+  @keyframes cxAcid { 0% { filter:hue-rotate(0deg) saturate(1.8); transform:rotate(-.7deg) skewX(.6deg); } 25% { transform:rotate(.9deg) scale(1.012); }
+                      50% { filter:hue-rotate(180deg) saturate(2.3); transform:rotate(-.5deg) skewX(-1.2deg); } 75% { transform:rotate(.7deg) scale(.99); }
+                      100% { filter:hue-rotate(360deg) saturate(1.8); transform:rotate(-.7deg) skewX(.6deg); } }
+  .cx-rainbow { left:-50%; top:-50%; width:200%; height:200%; background:conic-gradient(#f00,#f80,#ff0,#0f0,#0ff,#00f,#f0f,#f00); opacity:.17; mix-blend-mode:screen;
+                animation:cxSpinBg 5s linear infinite; }
+  @keyframes cxSpinBg { to { transform:rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { #chaosLayer .cx-drop, #chaosLayer .cx-pop { display:none; } }
   .allin.compact .airow { padding:4px 8px; margin-bottom:4px; }
   .allin.compact .aisub { margin-top:2px; }
@@ -2179,7 +2200,9 @@
  *   - play(moments, ctx): the show, in the page: one fixed overlay on top of everything that never takes taps
  *     (pointer-events: none), so the table, the numbers and the buttons keep working underneath.
  * Nothing here changes the game. Sounds are made with Web Audio (no files); they start after the first tap on the page.
- * Levels: 0 off, 1 mild (stamps, small bursts), 2 spicy (+ sound, shake, emotes, roasts), 3 total chaos (+ ambient spam).
+ * Levels: 0 off, 1 mild (stamps, emoji, sounds, shakes, emotes, roasts, a little background noise), 2 spicy (much more: random
+ * words and stickers popping up, diagonal banners, colour flashes, way more emoji), 3 acid trip (everything at once, the whole
+ * screen shifting colour and wobbling, spinning rainbow, emoji spirals). Famous starting hands (AA, KK, 7-2, ...) get their own moment.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -2187,7 +2210,50 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const LEVELS = ['Off', 'Mild', 'Spicy', 'Total chaos'];
+  const LEVELS = ['Off', 'Mild', 'Spicy', 'Acid trip'];
+
+  // ------------------------------------------------------------------ famous starting hands (nicknames from poker slang)
+  // card = 0..51, rank = floor(card / 4): 0 = deuce ... 12 = ace
+  const R = { A: 12, K: 11, Q: 10, J: 9, T: 8, 9: 7, 8: 6, 7: 5, 6: 4, 5: 3, 4: 2, 3: 1, 2: 0 };
+  const F = (name, emoji, lines, color) => ({ name, emoji, lines, color: color || '#facc15' });
+  const FAMOUS = {
+    AA: F('POCKET ROCKETS', ['🚀', '🚀', '✈️', '🅰️', '🔥'], ['{name} has POCKET ROCKETS. Somebody call NASA.', '{name}: American Airlines, now boarding. Your chips are the luggage.', 'Aces for {name}. They have been waiting for this since 2009.'], '#ef4444'),
+    KK: F('COWBOYS', ['🤠', '🐴', '🌵', '🤠'], ['{name} has the COWBOYS. Yeehaw, unless an ace walks into the saloon.', 'Kings for {name}: the second best hand and the first to cry.'], '#f59e0b'),
+    QQ: F('LADIES', ['👸', '👑', '💅', '💃'], ['The LADIES for {name}. Beautiful, expensive, and they always leave.', 'Queens for {name}. Queens never stick around for the river.'], '#ec4899'),
+    JJ: F('FISHHOOKS', ['🪝', '🎣', '🐟', '🐠'], ['FISHHOOKS. {name} has the hardest hand in poker and it shows on their face.', 'Jacks for {name}: one overcard away from a breakdown.'], '#38bdf8'),
+    TT: F('DIMES', ['🔟', '💰', '🪙'], ['DIMES for {name}. Ten out of ten, would cry again.']),
+    '99': F('GRETZKYS', ['🏒', '🥅', '🧊'], ['{name} has the GRETZKYS. 99, like the number of ways this goes wrong.'], '#60a5fa'),
+    '88': F('SNOWMEN', ['⛄', '☃️', '❄️', '❄️'], ['{name} has SNOWMEN. Cute. Melts under pressure.'], '#e0f2fe'),
+    '77': F('HOCKEY STICKS', ['🏑', '🏒', '🎰'], ['Hockey sticks for {name}. Lucky sevens, unlucky everything else.']),
+    '66': F('ROUTE 66', ['🛣️', '🚗', '🌵', '🏜️'], ['{name} is on ROUTE 66. Long drive, probably ends in the desert.']),
+    '55': F('SPEED LIMIT', ['🚓', '🚨', '🚦'], ['{name} has the SPEED LIMIT. Driving 55 straight into a wall.'], '#3b82f6'),
+    '44': F('SAILBOATS', ['⛵', '⛵', '🌊', '🛟'], ['SAILBOATS for {name}. Hope they packed a life jacket.'], '#22d3ee'),
+    '33': F('CRABS', ['🦀', '🦀', '🦀', '🦀'], ['{name} has CRABS. Please wash your hands before touching the chips.'], '#f97316'),
+    '22': F('DUCKS', ['🦆', '🦆', '🐥', '🦆'], ['DUCKS! Quack quack, {name} is in with deuces.', '{name} has ducks. Lowest pair, highest confidence.'], '#fde047'),
+    AK: F('BIG SLICK', ['🎾', '🛝', '💸'], ['BIG SLICK for {name}. Also known as the Anna Kournikova: looks great, rarely wins.']),
+    AQ: F('BIG CHICK', ['🐥', '🐣', '🐔'], ['BIG CHICK for {name}. Big Slick\'s less successful cousin.']),
+    AJ: F('BLACKJACK', ['🃏', '🎰', '🎲'], ['{name} has BLACKJACK. Wrong game, but go off.']),
+    KQ: F('ROYAL COUPLE', ['💍', '👑', '💒'], ['The ROYAL COUPLE for {name}. Marriage counselling after the river.'], '#a855f7'),
+    KJ: F('KOJAK', ['👨‍🦲', '🍭', '🕵️'], ['KOJAK for {name}. Who loves ya, baby? Not the deck.']),
+    QJ: F('MAVERICK', ['🛩️', '😎', '🔥'], ['MAVERICK for {name}. Highway to the danger zone.']),
+    T2: F('THE DOYLE BRUNSON', ['🤠', '🏆', '🏆'], ['Ten-deuce: the DOYLE BRUNSON. He won the World Series with it twice. {name} will not.'], '#22c55e'),
+    '72': F('THE HAMMER', ['🔨', '🔨', '🗑️', '💩', '🤡'], ['{name} is in with 7-2. THE HAMMER. The most famous garbage in poker. Absolute legend.', 'Seven-deuce for {name}. Fears nothing. Understands nothing.'], '#ef4444'),
+    A8: F("DEAD MAN'S HAND", ['💀', '🔫', '🤠', '⚰️'], ["Aces and eights: the DEAD MAN'S HAND. Legend says Wild Bill was holding it when he got shot. Good luck {name}."], '#9ca3af'),
+    K9: F('CANINE', ['🐕', '🦴', '🐶'], ['K-9 for {name}. Good boy. Sit. Stay. Fold next time.']),
+    Q7: F('THE COMPUTER HAND', ['💻', '🤖', '📊'], ['Queen-seven: the COMPUTER HAND, the most exactly average hand there is. Just like {name}.'], '#22d3ee'),
+    J5: F('MOTOWN', ['🎤', '🕺', '🎶'], ['Jack-five: the JACKSON FIVE. A B C, easy as losing.'], '#a855f7'),
+    '54': F('JESSE JAMES', ['🔫', '🤠', '💰'], ['Four-five: the JESSE JAMES (.45). {name} is robbing this pot. Or trying.']),
+    T5: F('FIVE AND DIME', ['🛒', '🪙', '🏪'], ['Ten-five: the FIVE AND DIME. Cheap hand, expensive mistake.']),
+    '96': F('DINNER FOR TWO', ['🍽️', '🕯️', '🍷', '😏'], ['Six-nine for {name}. Dinner for two. Nice.'], '#ec4899'),
+  };
+  const KEYS = Object.keys(R);
+  const rankKey = r => KEYS.find(k => R[k] === r);
+  function famous(cards) {
+    if (!Array.isArray(cards) || cards.length !== 2) return null;
+    const a = Math.floor(cards[0] / 4), b = Math.floor(cards[1] / 4), hi = Math.max(a, b), lo = Math.min(a, b);
+    const k = rankKey(hi) + rankKey(lo);
+    return FAMOUS[k] ? Object.assign({ key: k }, FAMOUS[k]) : null;
+  }
   const pick = (a, rnd) => a[Math.floor((rnd || Math.random)() * a.length)];
   const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => (v[k] !== undefined ? v[k] : ''));
 
@@ -2212,6 +2278,10 @@
     showbest: ['{name}: {hand}. Takes the lead!', '{name} with {hand}. That\'s the one to beat.'],
     shownot: ['{name}: {hand}. Not enough. Embarrassing.', '{name} showed {hand}. Why though.', '{name}: {hand}. Should have mucked, bestie.'],
     muck: ['{name} mucked. Coward\'s way out. Smart though.', '{name} threw them away. We\'ll never know (it was trash).'],
+    famous: ['{line}'],
+    famouswin: ['{name} WON WITH {hand}. HAMMER TIME. Everyone else should quit poker.', '{name} took it down with {hand}. Delete the app. Burn the cards.'],
+    cracked: ['{name} aces got CRACKED. The rockets exploded on the launch pad.', 'ACES CRACKED. {name} pocket rockets just became pocket fireworks.'],
+    kingsaces: ['{name} ran kings into {winner}\'s aces. The oldest tragedy in poker.'],
     spect: ['🍿 You\'re out of this one. Enjoy the carnage.', 'Not your money, not your problem. Watch them suffer.'],
   };
 
@@ -2236,7 +2306,11 @@
     if (now.allin && !(p && p.allin)) out.push({ type: 'allin' });
     // newly shown hands (after the suspense on this phone)
     const pShown = new Set(p ? p.shown : []);
-    for (const s of now.shown || []) if (!pShown.has(s) && p) out.push({ type: now.showdown ? 'showreveal' : 'reveal', seat: s, name: name(s), hand: now.hands && now.hands[s], best: now.bestSeat === s, me: s === now.me });
+    for (const s of now.shown || []) if (!pShown.has(s) && p) {
+      const fam = now.cards ? famous(now.cards[s]) : null;
+      out.push({ type: now.showdown ? 'showreveal' : 'reveal', seat: s, name: name(s), hand: now.hands && now.hands[s], best: now.bestSeat === s, me: s === now.me });
+      if (fam) out.push({ type: 'famous', seat: s, name: s === now.me ? 'You' : name(s), fam, me: s === now.me });
+    }
     for (const s of now.mucked || []) if (!(p && (p.mucked || []).includes(s))) out.push({ type: 'muck', seat: s, name: name(s), me: s === now.me });
     // a new board card during the run-out
     const newCard = p && now.board.length > p.board.length;
@@ -2269,6 +2343,16 @@
       if (last) {
         const loser = Object.keys(last).map(Number).filter(s => !r.winners.includes(s)).sort((a, b) => last[b] - last[a])[0];
         if (loser !== undefined && last[loser] >= 0.8) out.push({ type: 'badbeat', seat: loser, loser: name(loser), pct: last[loser], me: loser === now.me, winner: w });
+      }
+      // famous hands at the end: 7-2 or Doyle winning, aces cracked, kings into aces
+      const fc = s => (r.cards ? famous(r.cards[s]) : null);
+      const wf = fc(w);
+      if (wf && (wf.key === '72' || wf.key === 'T2')) out.push({ type: 'famouswin', seat: w, name: name(w), fam: wf });
+      for (const s of r.inHand || []) {
+        if (r.winners.includes(s)) continue;
+        const lf = fc(s);
+        if (lf && lf.key === 'AA') out.push({ type: 'cracked', seat: s, name: name(s), me: s === now.me });
+        else if (lf && lf.key === 'KK' && wf && wf.key === 'AA') out.push({ type: 'kingsaces', seat: s, name: name(s), winner: name(w), me: s === now.me });
       }
       if (now.me !== null && r.winners.includes(now.me)) out.push({ type: 'youwin', pot: r.pot });
       else if (now.me !== null && r.inHand && r.inHand.includes(now.me)) out.push({ type: 'youlose' });
@@ -2345,13 +2429,15 @@
     boom() { noise(0, 0.9, 0.9, 200, 40); tone('sine', 80, 30, 0, 0.8, 1); },
     sad() { tone('triangle', 330, 220, 0, 1.2, 0.35); },
     tick() { tone('square', 1500, 0, 0, 0.03, 0.15); },
+    trip() { for (let i = 0; i < 6; i++) { const f = 200 + Math.random() * 700; tone('sine', f, f * (Math.random() < 0.5 ? 2 : 0.5), i * 0.35, 0.6, 0.18); } },
     ooh() { noise(0, 1.1, 0.35, 500, 900); tone('sine', 220, 300, 0, 1, 0.12); },
   };
   function sound(name, arg) { if (!muted && SOUNDS[name]) try { SOUNDS[name](arg); } catch (e) { /* no audio */ } }
 
   // ------------------------------------------------------------------ the overlay
   let layer = null, level = 0, live = 0, reduce = false;
-  const MAX = 90;                                   // particles on screen at once
+  const MAXES = [0, 110, 200, 300];                 // particles on screen at once, per level
+  const maxNow = () => MAXES[level] || 110;
   function ensure() {
     if (typeof document === 'undefined') return null;
     if (layer && document.body.contains(layer)) return layer;
@@ -2381,63 +2467,93 @@
   function stamp(text, color, big) {
     const now = Date.now(), wait = Math.max(0, nextStamp - now);
     if (wait > 2500) return;
-    nextStamp = now + wait + 1050;
+    nextStamp = now + wait + (level >= 3 ? 450 : 1050);
     const rot = rand(-14, 14).toFixed(1);
     setTimeout(() => node('cx-stamp' + (big ? ' big' : ''), esc(text), '--rot:' + rot + 'deg;--c:' + (color || '#facc15'), 1700), wait);
   }
   function rain(emojis, n, dur) {
-    n = Math.min(n, MAX - live); if (n <= 0) return;
+    n = Math.min(n, maxNow() - live); if (n <= 0) return;
     for (let i = 0; i < n; i++) node('cx-drop', esc(pick(emojis)), 'left:' + rand(0, 96).toFixed(1) + '%;font-size:' + rand(22, 46).toFixed(0) + 'px;animation-duration:' + rand(1.6, 3.2).toFixed(2) + 's;animation-delay:' + rand(0, (dur || 1.2)).toFixed(2) + 's;--sway:' + rand(-60, 60).toFixed(0) + 'px', 4600);
   }
   function burst(emojis, n, x, y) {
-    n = Math.min(n, MAX - live); if (n <= 0) return;
+    n = Math.min(n, maxNow() - live); if (n <= 0) return;
     for (let i = 0; i < n; i++) {
       const a = rand(0, Math.PI * 2), r = rand(80, 220);
       node('cx-pop', esc(pick(emojis)), 'left:' + (x || 50) + '%;top:' + (y || 40) + '%;--dx:' + (Math.cos(a) * r).toFixed(0) + 'px;--dy:' + (Math.sin(a) * r).toFixed(0) + 'px;font-size:' + rand(20, 40).toFixed(0) + 'px', 1500);
     }
   }
   function emote(kind, who, side) {
-    if (level < 2) return;
+    if (level < 1) return;
     node('cx-emote ' + (side || pick(['l', 'r'])), '', '', 2300, emoteSvg(kind, who || pick(WHO)));
   }
   function bubble(text) {
-    if (level < 2) return;
+    if (level < 1) return;
     const old = layer && layer.querySelector('.cx-bubble'); if (old) old.remove();
     node('cx-bubble', esc(text), '', 3600);
   }
   function shake(power) {
-    if (level < 2 || reduce || typeof document === 'undefined') return;
+    if (level < 1 || reduce || typeof document === 'undefined') return;
     const b = document.body;
     b.classList.remove('cx-shake', 'cx-shake2'); void b.offsetWidth;
     b.classList.add(power > 1 ? 'cx-shake2' : 'cx-shake');
     setTimeout(() => b.classList.remove('cx-shake', 'cx-shake2'), 700);
   }
   function flash(color) { if (!reduce) node('cx-flash', '', 'background:' + color, 600); }
+  const RANDOM = ['🦄', '🐸', '🍕', '🌮', '🦆', '🐙', '🧠', '👽', '🛸', '🌈', '🍄', '🌀', '🪩', '🦩', '🐔', '🫨', '🤠', '🥴', '🤪', '🧃', '🪅', '🎺', '📣', '💅',
+    '🦖', '🐉', '🌶️', '🥵', '🥶', '🫡', '🫢', '🤌', '🧨', '💥', '🤑', '😵‍💫', '🫠', '🙏', '🦐', '🍌', '🥒', '🧀', '🦷', '👁️', '🗿', '🐐', '🦍', '🐒', '🎪', '🎢', '🚽', '🧻'];
+  const WORDS = ['BRUH', 'NO WAY', 'SHEESH', 'RIGGED', 'COOKED', 'EZ', 'OOF', 'LMAOOO', 'NOT LIKE THIS', 'CALL THE COPS', 'MUM PICK ME UP', "HE'S COOKING",
+    'SKILL ISSUE', 'EMOTIONAL DAMAGE', 'TILT', 'YOLO', 'SEND IT', 'WHAT', 'HELP', 'GG', 'RUN IT', 'PAIN', 'DIABOLICAL', 'CRIMINAL', 'BANKRUPT', 'BOOM', 'CHAOS'];
+  const hue = () => Math.floor(rand(0, 360));
+  // a word popping up at a random place, tilted, in a random colour
+  function word(text) { node('cx-word', text || pick(WORDS), 'left:' + rand(12, 88).toFixed(0) + '%;top:' + rand(12, 80).toFixed(0) + '%;--rot:' + rand(-35, 35).toFixed(0) + 'deg;--c:hsl(' + hue() + ',95%,60%)', 1400); }
+  // a diagonal banner sliding across the screen
+  function diag(text) {
+    if (reduce) return;
+    node('cx-diag', (' ' + (text || pick(WORDS)) + ' ✦').repeat(10), 'top:' + rand(15, 75).toFixed(0) + '%;--rot:' + (Math.random() < 0.5 ? -1 : 1) * rand(12, 24).toFixed(0) + 'deg;--c:hsl(' + hue() + ',95%,60%)', 3000);
+  }
+  function tint() { if (!reduce) node('cx-flash', '', 'background:hsla(' + hue() + ',95%,55%,.3)', 600); }
+  function huePulse() {
+    if (reduce || typeof document === 'undefined') return;
+    const b = document.body; b.classList.remove('cx-hue'); void b.offsetWidth; b.classList.add('cx-hue');
+    setTimeout(() => b.classList.remove('cx-hue'), 1300);
+  }
+  function spiral(emojis) {
+    const k = Math.min(18, maxNow() - live); if (k <= 0 || reduce) return;
+    const set = emojis || [pick(RANDOM), pick(RANDOM), pick(RANDOM)];
+    for (let i = 0; i < k; i++) node('cx-spin', pick(set), '--a:' + (i * 360 / k).toFixed(0) + 'deg;--r:' + rand(120, 260).toFixed(0) + 'px', 2400);
+  }
+  function giant() { node('cx-giant', pick(RANDOM), 'left:' + rand(0, 70).toFixed(0) + '%;top:' + rand(5, 65).toFixed(0) + '%', 5000); }
+  function invert() { if (!reduce) node('cx-flash', '', 'background:#fff;mix-blend-mode:difference', 350); }
+  // the big moments get extra noise on spicy and acid
+  function hype(text) {
+    if (level >= 2) { diag(text); word(); tint(); }
+    if (level >= 3) { word(text); word(); spiral(); huePulse(); }
+  }
   function mood(kind) {
     if (typeof document === 'undefined') return;
     const b = document.body;
     b.classList.remove('cx-lose', 'cx-win');
     if (kind) { b.classList.add('cx-' + kind); setTimeout(() => b.classList.remove('cx-' + kind), 4200); }
   }
-  function buzz(ms) { try { if (level >= 2 && navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } }
+  function buzz(ms) { try { if (level >= 1 && navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } }
 
   // ------------------------------------------------------------------ the show: one reaction per moment, scaled by level
   const pctOf = x => Math.round(x * 100) + '%';
   function play(moments, ctx) {
     if (!level || !moments.length) return;
     const lines = (k, v) => bubble(fill(pick(LINES[k]), v || {}));
-    const n = k => Math.round(k * (level === 1 ? 0.35 : level === 2 ? 0.8 : 1.4));
+    const n = k => Math.round(k * [0, 1.4, 2.6, 4][level]);
     let spoke = false;
     const say = (k, v) => { if (!spoke) { lines(k, v); spoke = true; } };
     for (const m of moments) {
       switch (m.type) {
-        case 'allin': stamp('ALL IN!!!', '#ef4444', true); rain(['🔥', '💰', '🪙', '😱', '🎰'], n(26)); sound('drumroll', 1.6); shake(1); emote('shock', 'king'); say('allin'); buzz([80, 40, 80]); break;
+        case 'allin': hype('ALL IN'); stamp('ALL IN!!!', '#ef4444', true); rain(['🔥', '💰', '🪙', '😱', '🎰'], n(26)); sound('drumroll', 1.6); shake(1); emote('shock', 'king'); say('allin'); buzz([80, 40, 80]); break;
         case 'card': sound(m.street === 5 ? 'boom' : 'whoosh'); if (m.street === 5) { flash('rgba(250,204,21,.35)'); shake(1); } break;
         case 'river': sound('heartbeat'); say('river'); break;
-        case 'comeback': stamp('COMEBACK!', '#22c55e', true); burst(['🚀', '🔥', '⚡', '😤'], n(24)); sound('airhorn'); shake(2); emote('rage', 'goblin', 'l'); emote('laugh', 'king', 'r'); say('comeback', { name: m.name }); if (m.me) mood('win'); if (m.victimMe) mood('lose'); buzz(200); break;
-        case 'suckout': stamp('SUCK OUT!!', '#a855f7', true); burst(['🤢', '🤮', '🍀', '🧲', '🤯'], n(30)); rain(['🍀', '🤡'], n(16)); sound('airhorn'); sound('cackle'); shake(2); emote('laugh', 'goblin'); say('sucked', { name: m.name, card: ctx && ctx.cardName ? ctx.cardName(m.card) : 'card' }); if (m.me) mood('win'); if (m.victimMe) mood('lose'); buzz([200, 60, 200]); break;
-        case 'dead': stamp(m.me ? 'YOU ARE DEAD' : 'DRAWING DEAD', '#9ca3af'); rain(['🪦', '💀', '⚰️', '👻'], n(14)); sound('trombone'); emote('cry', 'skull'); say('dead', { name: m.me ? 'You' : m.name }); if (m.me) mood('lose'); break;
-        case 'over': stamp("IT'S OVER", '#f97316'); rain(['👑', '🍳', '🔪'], n(10)); emote('smug', 'king'); say('over', { name: m.name, pct: pctOf(m.pct) }); sound('cackle'); break;
+        case 'comeback': hype('COMEBACK'); stamp('COMEBACK!', '#22c55e', true); burst(['🚀', '🔥', '⚡', '😤'], n(24)); sound('airhorn'); shake(2); emote('rage', 'goblin', 'l'); emote('laugh', 'king', 'r'); say('comeback', { name: m.name }); if (m.me) mood('win'); if (m.victimMe) mood('lose'); buzz(200); break;
+        case 'suckout': hype('SUCK OUT'); stamp('SUCK OUT!!', '#a855f7', true); burst(['🤢', '🤮', '🍀', '🧲', '🤯'], n(30)); rain(['🍀', '🤡'], n(16)); sound('airhorn'); sound('cackle'); shake(2); emote('laugh', 'goblin'); say('sucked', { name: m.name, card: ctx && ctx.cardName ? ctx.cardName(m.card) : 'card' }); if (m.me) mood('win'); if (m.victimMe) mood('lose'); buzz([200, 60, 200]); break;
+        case 'dead': if (level >= 2) word('RIP'); stamp(m.me ? 'YOU ARE DEAD' : 'DRAWING DEAD', '#9ca3af'); rain(['🪦', '💀', '⚰️', '👻'], n(14)); sound('trombone'); emote('cry', 'skull'); say('dead', { name: m.me ? 'You' : m.name }); if (m.me) mood('lose'); break;
+        case 'over': if (level >= 2) diag("IT'S OVER"); stamp("IT'S OVER", '#f97316'); rain(['👑', '🍳', '🔪'], n(10)); emote('smug', 'king'); say('over', { name: m.name, pct: pctOf(m.pct) }); sound('cackle'); break;
         case 'coinflip': stamp('COIN FLIP', '#38bdf8'); burst(['🪙', '🪙', '🎲'], n(16)); sound('coin'); sound('heartbeat'); say('coinflip'); break;
         case 'outs': if (Math.random() < (level === 3 ? 0.9 : 0.5)) say(m.n === 1 ? 'oneout' : 'outs', { name: m.me ? 'You' : m.name, n: m.n }); break;
         case 'reveal': burst(['🃏', '👀', '✨'], n(10), 50, 55); sound('whoosh'); break;
@@ -2447,8 +2563,8 @@
           break;
         case 'muck': stamp('MUCKED', '#6b7280'); node('cx-pop', '🗑️', 'left:50%;top:45%;--dx:0px;--dy:-120px;font-size:64px', 1500); sound('boing'); emote('shock', 'chicken'); say('muck', { name: m.name }); break;
         case 'chop': stamp('CHOP CHOP', '#38bdf8'); burst(['🤝', '🪓', '🥖'], n(18)); sound('coin'); say('chop'); break;
-        case 'badbeat': stamp('BAD BEAT', '#ef4444', true); rain(['😭', '💔', '🧂', '🤬'], n(34)); sound('boom'); sound('trombone'); shake(2); emote('rage', 'king', 'l'); emote('laugh', 'goblin', 'r'); spoke = false; say('badbeat', { loser: m.me ? 'You' : m.loser, pct: pctOf(m.pct) }); if (m.me) mood('lose'); buzz([300, 100, 300]); break;
-        case 'youwin': stamp('YOU WIN', '#facc15', true); rain(['🎉', '💰', '🥳', '💸', '👑'], n(40)); sound('fanfare'); mood('win'); emote('love', 'king'); say('youwin'); buzz([60, 40, 60, 40, 200]); break;
+        case 'badbeat': hype('BAD BEAT'); stamp('BAD BEAT', '#ef4444', true); rain(['😭', '💔', '🧂', '🤬'], n(34)); sound('boom'); sound('trombone'); shake(2); emote('rage', 'king', 'l'); emote('laugh', 'goblin', 'r'); spoke = false; say('badbeat', { loser: m.me ? 'You' : m.loser, pct: pctOf(m.pct) }); if (m.me) mood('lose'); buzz([300, 100, 300]); break;
+        case 'youwin': hype('WINNER'); stamp('YOU WIN', '#facc15', true); rain(['🎉', '💰', '🥳', '💸', '👑'], n(40)); sound('fanfare'); mood('win'); emote('love', 'king'); say('youwin'); buzz([60, 40, 60, 40, 200]); break;
         case 'youlose': rain(['🌧️', '😭', '💸'], n(20)); sound('sad'); mood('lose'); emote('cry', pick(WHO)); say('youlose'); break;
         case 'win': rain(['🍿', '🎉'], n(14)); sound('fanfare'); say(m.spectator ? 'win' : 'win', { name: m.name, pot: m.pot }); break;
         case 'suspense': {
@@ -2465,28 +2581,66 @@
           rain(['❓', '👀', '😬'], n(8), 2.5);
           break;
         }
+        case 'famous': {
+          const f = m.fam;
+          stamp(f.name, f.color, true);
+          rain(f.emoji, n(18));
+          burst(f.emoji, n(10), 50, 50);
+          if (level >= 2) diag(f.name);
+          if (level >= 3) spiral(f.emoji);
+          sound(f.key === '72' ? 'cackle' : f.key === 'AA' ? 'airhorn' : f.key === 'A8' ? 'trombone' : 'fanfare');
+          spoke = false; say('famous', { name: m.name, line: fill(pick(f.lines), { name: m.name }) });
+          break;
+        }
+        case 'famouswin': hype('HAMMER TIME'); stamp(m.fam.key === '72' ? 'HAMMER TIME' : 'DOYLE WOULD BE PROUD', '#22c55e', true); rain(m.fam.emoji.concat(['🎉', '🕺']), n(30)); sound('airhorn'); sound('fanfare');
+          spoke = false; say('famouswin', { name: m.name, hand: m.fam.key === '72' ? '7-2' : '10-2' }); break;
+        case 'cracked': hype('ACES CRACKED'); stamp('ACES CRACKED', '#ef4444', true); rain(['💥', '🚀', '💔', '🪦'], n(30)); sound('boom'); shake(2);
+          spoke = false; say('cracked', { name: m.me ? 'Your' : m.name + '\'s' }); break;
+        case 'kingsaces': stamp('KINGS INTO ACES', '#f59e0b', true); rain(['🤠', '🚀', '😭'], n(24)); sound('trombone');
+          spoke = false; say('kingsaces', { name: m.me ? 'You' : m.name, winner: m.winner }); break;
         default: break;
       }
     }
   }
-  // total chaos: random noise while the all-in panel is up
-  let ambientT = null;
+  // background noise while the all-in panel or a river showdown is up: a little on mild, a lot on spicy, everything on acid
+  let ambientT = null, rainbow = null;
+  function acid(on) {
+    if (typeof document === 'undefined') return;
+    document.body.classList.toggle('cx-acid', !!on && !reduce);
+    if (on && !reduce && !rainbow && ensure()) { rainbow = document.createElement('div'); rainbow.className = 'cx-rainbow'; layer.prepend(rainbow); }
+    if (!on && rainbow) { rainbow.remove(); rainbow = null; }
+  }
   function ambient(on) {
-    if (!on || level < 3) { if (ambientT) { clearInterval(ambientT); ambientT = null; } return; }
+    if (!on || !level) { if (ambientT) { clearInterval(ambientT); ambientT = null; } acid(false); return; }
     if (ambientT) return;
+    if (level >= 3) { acid(true); sound('trip'); }
     ambientT = setInterval(() => {
-      if (live > MAX / 2) return;
+      if (live > maxNow() * 0.7) return;
       const r = Math.random();
-      if (r < 0.4) burst(['🔥', '💥', '🤑', '😵', '🫠', '🙏', '🧨'], 6, rand(10, 90), rand(15, 70));
-      else if (r < 0.7) emote(pick(Object.keys(FACES)), pick(WHO));
-      else sound(pick(['tick', 'boing', 'coin', 'cackle']));
-    }, 1600);
+      if (level === 1) {
+        if (r < 0.4) burst(['🔥', '💥', '🤑', '😵', '🫠', '🙏', '🧨'], 6, rand(10, 90), rand(15, 70));
+        else if (r < 0.7) emote(pick(Object.keys(FACES)), pick(WHO));
+        else sound(pick(['tick', 'boing', 'coin', 'cackle']));
+        return;
+      }
+      if (r < 0.22) word();
+      else if (r < 0.40) burst(RANDOM, level >= 3 ? 14 : 9, rand(10, 90), rand(15, 75));
+      else if (r < 0.52) emote(pick(Object.keys(FACES)), pick(WHO));
+      else if (r < 0.62) rain(RANDOM, level >= 3 ? 14 : 8, 0.6);
+      else if (r < 0.70) diag();
+      else if (r < 0.78) tint();
+      else if (r < 0.84) huePulse();
+      else if (level >= 3 && r < 0.90) spiral();
+      else if (level >= 3 && r < 0.95) giant();
+      else if (level >= 3 && r < 0.97) invert();
+      else sound(pick(['tick', 'boing', 'coin', 'cackle', 'ooh', 'whoosh']));
+    }, [0, 1600, 650, 260][level]);
   }
 
   function setLevel(n) { level = Math.max(0, Math.min(3, n | 0)); if (reduce && level > 1) level = 1; if (!level) ambient(false); }
   function setMuted(m) { muted = !!m; }
 
-  return { LEVELS, LINES, scene, leaderOf, play, ambient, setLevel, setMuted, unlock, emoteSvg, fill,
+  return { LEVELS, LINES, FAMOUS, famous, scene, leaderOf, play, ambient, setLevel, setMuted, unlock, emoteSvg, fill,
     get level() { return level; }, get muted() { return muted; } };
 });
 
@@ -3463,8 +3617,8 @@ function tabLocked(k, d) {
 // down for a few seconds of suspense on this phone (5 s at a river showdown, 3.5 s when all-in hands are turned up),
 // then the effects react to what the cards mean. Display only: the game itself never waits.
 const CHAOS_PHONE = 'pokerV2ChaosPhone', CHAOS_MUTE = 'pokerV2ChaosMute';
-const CHAOS_NAMES = ['Off', 'Mild', 'Spicy', 'Total chaos'];
-const CHAOS_HELP = ['', 'Stamps and a few emoji when something happens.', 'Sounds, screen shakes, cartoon emotes and roasts.', 'Everything, all the time. Not for the faint of heart.'];
+const CHAOS_NAMES = ['Off', 'Mild', 'Spicy', 'Acid trip 🍄'];
+const CHAOS_HELP = ['', 'Stamps, emoji, sounds, shakes, cartoon emotes and roasts.', 'Much more: words popping up, diagonal banners, colour flashes, emoji everywhere.', 'Everything at once, the whole screen tripping. The numbers stay readable, your sanity does not.'];
 function chaosLevel() {
   if (!isMulti() || !game || !game.dealt || !(game.chaos > 0)) return 0;
   const ph = localStorage.getItem(CHAOS_PHONE);
@@ -3517,15 +3671,15 @@ function chaosScene(d) {
     const real = (r.pots || []).filter(p => !p.uncalled);
     const main = real[0], winners = main ? Object.keys(main.shares).map(Number) : [];
     result = { hand: r.hand, winners, split: winners.length > 1, pot: chipsText(real.reduce((a, p) => a + p.amount, 0)),
-      inHand: r.info ? r.info.order.filter(s => !(r.info.seats[s] || {}).folded) : [] };
+      inHand: r.info ? r.info.order.filter(s => !(r.info.seats[s] || {}).folded) : [], cards: r.cards || {} };
   }
   const snap = { hand: ui.cx.hand, phase: d.phase, allin: showdownView(d), board: idle ? (r && r.board) || [] : d.board.slice(),
     eq: info ? info.eq : null, outs: info ? info.outs : null, shown: Object.keys(cards).map(Number), hands, names, me: mySeat(),
-    showdown: d.phase === 'show' || (d.phase === 'reveal' && !d.runout), bestSeat, mucked: Object.keys(idle ? {} : d.mucked).map(Number), result };
+    showdown: d.phase === 'show' || (d.phase === 'reveal' && !d.runout), bestSeat, mucked: Object.keys(idle ? {} : d.mucked).map(Number), result, cards };
   const moments = CX.scene(ui.cx.prev, snap);
   ui.cx.prev = snap;
   CX.play(moments, { cardName: c => PokerOdds.cardName(c) });
-  CX.ambient(snap.allin && chaosLevel() === 3);
+  CX.ambient(snap.allin || snap.showdown || chaosHolding());
 }
 function chaosSelect(id, value) {
   const sel = el('select', { id, style: 'width:100%' });
