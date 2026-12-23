@@ -394,6 +394,53 @@
   .cx-tier.t6 { --tc:#eab308; } .cx-tier.t7 { --tc:#f97316; } .cx-tier.t8 { --tc:#ef4444; } .cx-tier.t9 { --tc:#d946ef; }
   .cx-tier.t10 { --tc:#facc15; animation:cxGold 1s ease-in-out infinite alternate; } .cx-tier.t10::after { content:'✨'; position:absolute; right:8px; top:-14px; font-size:22px; }
   @keyframes cxGold { from { box-shadow:inset 6px 0 0 #facc15, 0 0 6px #facc15; } to { box-shadow:inset 6px 0 0 #fde68a, 0 0 22px #facc15, 0 0 0 2px #facc15; } }
+  /* full-screen hand intro */
+  .cx-facts { left:6%; right:6%; top:calc(78px + env(safe-area-inset-top)); z-index:6; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .cx-fact { position:static; text-align:center; color:#fff; font:800 14px/1.25 system-ui, sans-serif;
+    background:rgba(0,0,0,.55); padding:4px 10px; border-radius:10px; text-shadow:0 1px 0 #000; animation:cxFact 6s ease forwards; }
+  @keyframes cxFact { 0% { opacity:0; transform:translateY(-8px); } 8%, 85% { opacity:1; transform:none; } 100% { opacity:0; } }
+  .cx-intro { inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+              background:radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--c) 55%, #000), #05060a 75%); animation:cxIntro var(--ms) ease forwards; overflow:hidden; }
+  .cx-intro.l3 { animation:cxIntro var(--ms) ease forwards, cxIntroHue 1.6s linear infinite; }
+  @keyframes cxIntro { 0% { opacity:0; transform:scale(1.15); } 8%, 90% { opacity:1; transform:none; } 100% { opacity:0; transform:scale(.95); } }
+  @keyframes cxIntroHue { to { filter:hue-rotate(360deg); } }
+  .cx-intro .iname { position:absolute; top:calc(26px + env(safe-area-inset-top)); left:0; right:0; text-align:center; font:900 30px/1.1 system-ui, sans-serif; color:#fff;
+                     text-shadow:0 0 18px var(--c), 0 3px 0 #000; animation:cxDrop1 .6s cubic-bezier(.2,1.6,.4,1) both; }
+  .cx-intro .ititle { font:900 44px/1 system-ui, sans-serif; color:var(--c); -webkit-text-stroke:2px #000; text-shadow:0 0 30px var(--c), 0 5px 0 #000; text-align:center; padding:0 10px;
+                      animation:cxTitle 1s cubic-bezier(.2,1.8,.4,1) .2s both, cxPulse 1.1s ease-in-out 1.2s infinite alternate; z-index:2; }
+  .cx-intro .icards { display:flex; gap:14px; z-index:2; }
+  .cx-intro .icard { width:84px; height:118px; border-radius:12px; background:#fff; color:#111; font:900 36px/118px system-ui, 'Segoe UI', Roboto, sans-serif; white-space:nowrap; text-align:center; box-shadow:0 0 30px var(--c);
+                     animation:cxCardIn .7s cubic-bezier(.2,1.6,.4,1) both; }
+  .cx-intro .icard.red { color:#dc2626; }
+  .cx-intro .ibig { position:absolute; bottom:8%; font-size:110px; animation:cxBounce .7s ease-in-out infinite alternate; filter:drop-shadow(0 0 20px var(--c)); }
+  .cx-intro .iring { position:absolute; left:50%; top:47%; width:0; height:0; animation:cxSpinBg 6s linear infinite; }
+  .cx-intro.l3 .iring { animation-duration:2.5s; }
+  .cx-intro .iorb { position:absolute; font-size:34px; transform:rotate(var(--a)) translateX(var(--r)) rotate(calc(-1 * var(--a))); }
+  @keyframes cxDrop1 { from { transform:translateY(-80px); opacity:0; } to { transform:none; opacity:1; } }
+  @keyframes cxTitle { from { transform:scale(3) rotate(-12deg); opacity:0; } to { transform:none; opacity:1; } }
+  @keyframes cxPulse { from { transform:scale(1); } to { transform:scale(1.08); } }
+  @keyframes cxCardIn { from { transform:translateY(120px) rotateY(180deg) scale(.4); opacity:0; } to { transform:none; opacity:1; } }
+  @keyframes cxBounce { from { transform:translateY(0) rotate(-8deg); } to { transform:translateY(-26px) rotate(8deg); } }
+  /* v4 effects */
+  .cx-glow { inset:0; background:radial-gradient(circle at 50% 45%, var(--c), transparent 70%); opacity:0; mix-blend-mode:screen; animation:cxGlow 1.4s ease-out forwards; }
+  @keyframes cxGlow { 0% { opacity:0; } 25% { opacity:.55; } 100% { opacity:0; } }
+  .cx-cannon { left:4%; bottom:-30px; animation:cxCannon 2s cubic-bezier(.2,.8,.4,1) forwards; }
+  .cx-cannon.r { left:auto; right:4%; }
+  @keyframes cxCannon { 0% { transform:translate(0,0) rotate(0); opacity:1; } 100% { transform:translate(var(--dx), var(--dy)) rotate(720deg); opacity:0; } }
+  .cx-frame { inset:0; border:8px solid; border-image:linear-gradient(45deg,#f00,#f80,#ff0,#0f0,#0ff,#00f,#f0f) 1; animation:cxFrame .6s linear infinite alternate, cxFrameOut 2.4s ease forwards; }
+  @keyframes cxFrame { from { filter:hue-rotate(0deg); } to { filter:hue-rotate(180deg); } }
+  @keyframes cxFrameOut { 0%, 80% { opacity:1; } 100% { opacity:0; } }
+  body.cx-bg { background:var(--cxbg) !important; transition:background .5s; }
+  body.cx-chroma #app { text-shadow:-2px 0 rgba(255,0,80,.75), 2px 0 rgba(0,220,255,.75); }
+  body.cx-melt #app { animation:cxMelt 1.5s ease-in-out; }
+  @keyframes cxMelt { 0%, 100% { transform:none; } 25% { transform:skewY(3deg) scaleY(1.04); } 50% { transform:skewY(-3deg) scaleY(.97); } 75% { transform:skewX(4deg); } }
+  body.cx-breathe #app { animation:cxBreathe 2s ease-in-out; }
+  @keyframes cxBreathe { 0%, 100% { transform:scale(1); filter:none; } 50% { transform:scale(.96); filter:saturate(2.6) contrast(1.15); } }
+  body.cx-mirror #app { animation:cxMirror .7s ease-in-out; }
+  @keyframes cxMirror { 0%, 100% { transform:none; } 50% { transform:scaleX(-1); } }
+  .cx-kaleido { inset:-30%; background:repeating-conic-gradient(from 0deg, hsla(0,100%,60%,.25) 0 15deg, hsla(60,100%,60%,.25) 15deg 30deg, hsla(180,100%,60%,.25) 30deg 45deg, hsla(300,100%,60%,.25) 45deg 60deg);
+                mix-blend-mode:difference; animation:cxKal 3s linear forwards; }
+  @keyframes cxKal { 0% { transform:rotate(0) scale(.6); opacity:0; } 15%, 80% { opacity:.6; } 100% { transform:rotate(240deg) scale(1.5); opacity:0; } }
   @media (prefers-reduced-motion: reduce) { #chaosLayer .cx-drop, #chaosLayer .cx-pop { display:none; } }
   .allin.compact .airow { padding:4px 8px; margin-bottom:4px; }
   .allin.compact .aisub { margin-top:2px; }
@@ -2308,7 +2355,6 @@
     J5: F('MOTOWN', ['🎤', '🕺', '🎶'], ['Jack-five: the JACKSON FIVE. A B C, easy as losing.'], '#a855f7'),
     QT: F('THE CUTIE', ['🥰', '🦻', '🎬'], ['Queen-ten: THE CUTIE, the Q-Tip, the Quentin Tarantino. Looks good, ends in a bloodbath.'], '#ec4899', 4, '🥰', true),
     T5: F('FIVE AND DIME', ['🛒', '🪙', '🏪'], ['Ten-five: the FIVE AND DIME. Cheap hand, expensive mistake.']),
-    '96': F('DINNER FOR TWO', ['🍽️', '🕯️', '🍷', '😏'], ['Six-nine for {name}. Dinner for two. Nice.'], '#ec4899'),
   };
   // all 169 starting hands, strongest first (equity against one random hand, worked out once with odds.js)
   const RANKING = 'AA KK QQ JJ TT 99 88 AKs 77 AQs AKo AJs AQo ATs AJo 66 KQs A9s KJs ATo A8s KQo KTs A7s A9o KJo 55 QJs A5s K9s A6s A8o KTo QTs A4s A3s QJo A7o A6o K8s A5o Q9s A2s K9o 44 K7s QTo JTs K6s K5s A4o K8o A3o A2o J9s Q8s Q9o JTo K4s K7o Q7s Q6s T9s Q8o K6o 33 K3s J8s J9o K2s K5o J7s T8s Q5s K4o Q7o J8o Q4s T9o K3o Q6o 98s Q3s J6s T7s K2o 22 J7o Q5o Q2s T8o J5s 97s J4s Q4o T6s 98o Q3o J3s 87s 96s J6o T5s Q2o J2s J5o T7o T4s 86s J4o 97o 76s T6o T3s 95s J3o 87o T2s 96o 85s 94s T5o J2o 93s 75s T4o 86o 65s 84s T3o 74s 95o 92s 76o T2o 54s 85o 83s 94o 64s 82s 75o 73s 53s 65o 93o 84o 63s 92o 74o 43s 64o 54o 72s 62s 52s 83o 42s 82o 53o 73o 32s 63o 43o 52o 72o 62o 42o 32o'.split(' ');
@@ -2331,6 +2377,52 @@
     if (p === null) return null;
     return p < 0.05 ? 0 : p >= 0.95 ? 10 : 1 + Math.floor((p - 0.05) / 0.1);
   }
+  const SIXNINE = F('THE 69', ['😏', '🍑', '🍆', '🔥', '💦', '😳', '🫦'], ['6-9 for {name}. Nice.', 'The 69. {name} knows exactly what they did.'], '#ec4899', 7, '🍑');
+  // how often each final hand turns up in a 7-card hand (standard odds: high card 17.4% ... royal flush 0.0032%)
+  const MADE_PCT = [17.4, 43.8, 23.5, 4.83, 4.62, 3.03, 2.6, 0.168, 0.0279, 0.0032];
+  const MADE_NAME = ['High card', 'One pair', 'Two pair', 'Three of a kind', 'A straight', 'A flush', 'A full house', 'Four of a kind', 'A straight flush', 'A royal flush'];
+  const pc = x => (x < 0.01 ? 'under 1%' : Math.round(x * 100) + '%');
+  const tmpl = a => a[Math.floor(Math.random() * a.length)];
+  // two or three short lines of numbers with a joke: only facts the app really computed
+  function facts(r, w, name, me) {
+    const out = [], who = w === me ? 'You' : name(w), V = w === me ? { was: 'were', obj: 'you', is: 'are' } : { was: 'was', obj: who, is: 'is' };
+    const p = r.cards && r.cards[w] ? startPct(r.cards[w]) : null;
+    const e0 = r.eqStart ? r.eqStart[w] : undefined, e4 = r.eqTurn ? r.eqTurn[w] : undefined;
+    if (e4 !== undefined && e4 < 0.5) out.push(fill(tmpl(['{n} {was} {p} on the turn. The river owed {obj} money.', '{p} on the turn. {n} prayed. It worked.', '{n} had {p} on the turn. Science has no explanation.']), { n: who, was: V.was, obj: V.obj, p: pc(e4) }));
+    else if (e0 !== undefined && e0 < 0.4) out.push(fill(tmpl(['{n} {was} {p} before the flop. Maths is just a suggestion.', '{p} before the flop. {n} did not read the odds.']), { n: who, was: V.was, obj: V.obj, p: pc(e0) }));
+    else if (e0 !== undefined && e0 > 0.75) out.push(fill(tmpl(['{n} {was} {p} before the flop. Boringly correct.', '{p} before the flop. {n} {was} never in danger. Yawn.']), { n: who, was: V.was, obj: V.obj, p: pc(e0) }));
+    // the unluckiest loser on the turn
+    if (r.eqTurn) {
+      const l = Object.keys(r.eqTurn).map(Number).filter(s => s !== w).sort((a, b) => r.eqTurn[b] - r.eqTurn[a])[0];
+      if (l !== undefined && r.eqTurn[l] >= 0.7) out.push(fill(tmpl(['{l} {lw} {p} on the turn. Somebody hug {lo}.', '{l} had {p} on the turn. Pain.', '{l} {lw} {p} to win. {l} will be fine. Eventually.']), { l: l === me ? 'You' : name(l), lw: l === me ? 'were' : 'was', lo: l === me ? 'you' : name(l), p: pc(r.eqTurn[l]) }));
+    }
+    if (p !== null && out.length < 3) {
+      if (p >= 0.9) out.push(fill(tmpl(['Started with a top {x}% hand. Shocking. Truly.', 'Top {x}% starting hand. Nobody is surprised.']), { x: Math.max(1, Math.round((1 - p) * 100)) }));
+      else if (p < 0.2) out.push(fill(tmpl(['Bottom {x}% starting hand. And won. Teach us, {obj}.', 'A bottom {x}% hand won. Folding is overrated.']), { x: Math.max(1, Math.round(p * 100)), obj: V.obj }));
+    }
+    if (Number.isInteger(r.cat) && r.cat >= 3 && out.length < 3) {
+      const c = Math.min(9, r.cat), q = MADE_PCT[c];
+      out.push(fill(tmpl(['{h} turns up in {q}% of hands. Tonight it picked {obj}.', '{h}: {q}% of hands. {n} {is} buying a lottery ticket.']), { h: MADE_NAME[c], q: q < 0.1 ? q : q.toFixed(q < 1 ? 2 : 1), n: who, obj: V.obj, is: V.is }));
+    }
+    // one more line: tonight's numbers or a true fact about this app
+    const extra = [], N = r.night;
+    if (N && N.hands >= 3) {
+      if (N.wins >= 2) extra.push(fill(tmpl(['{n} has won {k} of {t} hands tonight. Suspicious.', '{k} pots out of {t} for {n} tonight. Someone check the sleeves.']), { n: who, k: N.wins, t: N.hands }));
+      if (N.allins >= 2) extra.push(fill(tmpl(['All-in number {k} tonight for {n}. Commitment issues: none.', '{n}: {k} all-ins tonight. The fold button misses {obj}.']), { n: who, k: N.allins, obj: V.obj }));
+      if (N.lastPot && N.lastPot === N.biggest) extra.push(tmpl(['Biggest pot of the night so far. Phones down, everyone.', 'Biggest pot of the night. Somebody screenshot this.']));
+      extra.push(fill('Hand {t} tonight. Nobody is going home early.', { t: N.hands }));
+    }
+    const players = (N && N.players) || 2;
+    extra.push(tmpl([
+      'Every card here comes from the phone\'s secure random generator. Blame the phone.',
+      'There are 1,326 possible starting hands. ' + who + ' got this one.',
+      'Chips are never created here. Only stolen.',
+    ]));
+    if (r.eqTurn && players >= 2 && players <= 9) extra.push('On the turn the app checked all ' + (48 - 2 * players) + ' possible rivers. This one still surprised it.');
+    const add = tmpl(extra);
+    if (add) out.splice(Math.min(1, out.length), 0, add);
+    return out.slice(0, 3);
+  }
   const KEYS = Object.keys(R);
   const rankKey = r => KEYS.find(k => R[k] === r);
   function famous(cards) {
@@ -2341,6 +2433,7 @@
     if (hi === 9 && lo === 8 && suited) return Object.assign({ key: 'JTs' }, FAMOUS.JTs);
     if (hi === 12 && lo === 11 && suited) return Object.assign({ key: 'AKs' }, FAMOUS.AKs);
     if (hi === 12 && lo === 3 && suited) return Object.assign({ key: 'A5s' }, FAMOUS.A5s);
+    if (a === 4 && b === 7 && !suited) return Object.assign({ key: '69' }, SIXNINE);    // 6 then 9, offsuit only (not 9-6)
     const k = rankKey(hi) + rankKey(lo);
     return FAMOUS[k] ? Object.assign({ key: k }, FAMOUS[k]) : null;
   }
@@ -2432,8 +2525,8 @@
     for (const s of now.shown || []) if (!pShown.has(s) && p) {
       const fam = now.cards ? famous(now.cards[s]) : null;
       out.push({ type: now.showdown ? 'showreveal' : 'reveal', seat: s, name: name(s), hand: now.hands && now.hands[s], best: now.bestSeat === s, me: s === now.me });
-      if (fam) out.push({ type: 'famous', seat: s, name: s === now.me ? 'You' : name(s), fam, me: s === now.me, preflop: !now.board.length });
-      else if (now.cards && tierOf(now.cards[s]) === 10) out.push({ type: 'premium', seat: s, name: s === now.me ? 'You' : name(s), me: s === now.me });
+      if (fam) out.push({ type: 'famous', seat: s, name: s === now.me ? 'You' : name(s), fam, me: s === now.me, preflop: !now.board.length, cards: now.cards[s] });
+      else if (now.cards && tierOf(now.cards[s]) === 10) out.push({ type: 'premium', seat: s, name: s === now.me ? 'You' : name(s), me: s === now.me, cards: now.cards[s] });
     }
     for (const s of now.mucked || []) if (!(p && (p.mucked || []).includes(s))) out.push({ type: 'muck', seat: s, name: name(s), me: s === now.me });
     // a new board card during the run-out
@@ -2469,9 +2562,10 @@
         if (loser !== undefined && last[loser] >= 0.8) out.push({ type: 'badbeat', seat: loser, loser: name(loser), pct: last[loser], me: loser === now.me, winner: w });
       }
       // what the winner won with, and how unlikely it was
-      if (Number.isInteger(r.cat)) out.push({ type: 'final', seat: w, name: w === now.me ? 'You' : name(w), tier: FINAL[Math.min(9, r.cat)], cat: r.cat, me: w === now.me });
+      if (Number.isInteger(r.cat)) out.push({ type: 'final', seat: w, name: w === now.me ? 'You' : name(w), tier: FINAL[Math.min(9, r.cat)], cat: r.cat, me: w === now.me, cards: r.cards ? r.cards[w] : null });
       if (r.eqTurn && r.eqTurn[w] !== undefined && r.eqTurn[w] < 0.5 && !r.split) out.push({ type: 'rivered', seat: w, name: name(w), pct: r.eqTurn[w] });
       if (r.eqStart && r.eqStart[w] !== undefined && r.eqStart[w] < 0.25 && !r.split) out.push({ type: 'fromdead', seat: w, name: name(w), pct: r.eqStart[w] });
+      if (!r.split) { const lines = facts(r, w, name, now.me); if (lines.length) out.push({ type: 'facts', lines }); }
       if (r.made) out.push({ type: 'made', key: r.made, name: w === now.me ? 'You' : name(w) });
       if (r.cooler) out.push({ type: 'cooler', winner: name(w), loser: name(r.cooler) });
       if (r.streak >= 3) out.push({ type: 'onfire', seat: w, name: name(w), n: r.streak });
@@ -2604,11 +2698,14 @@
     const rot = rand(-14, 14).toFixed(1);
     setTimeout(() => node('cx-stamp' + (big ? ' big' : ''), esc(text), '--rot:' + rot + 'deg;--c:' + (color || '#facc15'), 1700), wait);
   }
+  let handEmoji = false;                            // on Mild only the hand's own emoji fall (famous hands, the winning hand)
   function rain(emojis, n, dur) {
+    if (level === 1 && !handEmoji) return;
     n = Math.min(n, maxNow() - live); if (n <= 0) return;
     for (let i = 0; i < n; i++) node('cx-drop', esc(pick(emojis)), 'left:' + rand(0, 96).toFixed(1) + '%;font-size:' + rand(22, 46).toFixed(0) + 'px;animation-duration:' + rand(1.6, 3.2).toFixed(2) + 's;animation-delay:' + rand(0, (dur || 1.2)).toFixed(2) + 's;--sway:' + rand(-60, 60).toFixed(0) + 'px', 4600);
   }
   function burst(emojis, n, x, y) {
+    if (level === 1 && !handEmoji) return;
     n = Math.min(n, maxNow() - live); if (n <= 0) return;
     for (let i = 0; i < n; i++) {
       const a = rand(0, Math.PI * 2), r = rand(80, 220);
@@ -2623,7 +2720,7 @@
   function bubble(text) {
     if (level < 1) return;
     const old = layer && layer.querySelector('.cx-bubble'); if (old) old.remove();
-    node('cx-bubble' + (bubbleLow ? ' low' : ''), esc(text), '', 3600);
+    node('cx-bubble' + (bubbleLow || document.querySelector('.cx-intro') ? ' low' : ''), esc(text), '', 3600);
   }
   function shake(power) {
     if (level < 1 || reduce || typeof document === 'undefined') return;
@@ -2641,9 +2738,11 @@
   const hue = () => Math.floor(rand(0, 360));
   // a word popping up at a random place, tilted, in a random colour
   function word(text) {
+    return;                                          // owner 2026-12-23: no floating text
     if (ensure() && layer.querySelectorAll('.cx-word').length >= (level >= 3 ? 5 : 3)) return; node('cx-word', text || pick(WORDS), 'left:' + rand(12, 88).toFixed(0) + '%;top:' + rand(12, 80).toFixed(0) + '%;--rot:' + rand(-35, 35).toFixed(0) + 'deg;--c:hsl(' + hue() + ',95%,60%)', 1400); }
   // a diagonal banner sliding across the screen
   function diag(text) {
+    return;                                          // owner 2026-12-23: no banners
     if (reduce || !ensure()) return;
     const now = layer.querySelectorAll('.cx-diag');                // never more than 1 (2 on acid) so the numbers stay readable
     if (now.length >= (level >= 3 ? 2 : 1)) { now[0].remove(); live--; }
@@ -2730,10 +2829,61 @@
     }, ms * 0.8);
   }
 
+  // ---- the full-screen intro of a famous (or top 5%) hand: the player's name on top, the two cards, the nickname, themed emoji
+  const cardTxt = c => { const R = '23456789TJQKA', S = ['♠\uFE0E', '♥\uFE0E', '♦\uFE0E', '♣\uFE0E']; return (R[c >> 2] === 'T' ? '10' : R[c >> 2]) + S[c & 3]; };   // text-style suits, never emoji
+  function intro(who, cards, title, color, emojis, power) {
+    if (!ensure()) return;
+    const ms = level === 2 ? SPICY_MS : INTRO_MS;
+    const box = node('cx-intro l' + level, '', '--c:' + color + ';--ms:' + ms + 'ms', ms);
+    if (!box) return;
+    const mk = (cls, txt) => { const d = document.createElement('div'); d.className = cls; if (txt) d.textContent = txt; return d; };
+    const cs = mk('icards');
+    (cards || []).forEach((c, i) => { const k = mk('icard' + ((c & 3) === 1 || (c & 3) === 2 ? ' red' : ''), cardTxt(c)); k.style.animationDelay = (0.5 + i * 0.35) + 's'; cs.append(k); });
+    const ring = mk('iring');
+    const k = Math.round(8 + power * (level >= 3 ? 1.6 : level === 2 ? 1.1 : 0.6));
+    for (let i = 0; i < k; i++) { const e = mk('iorb', pick(emojis)); e.style.setProperty('--a', (i * 360 / k).toFixed(0) + 'deg'); e.style.setProperty('--r', rand(110, 175).toFixed(0) + 'px'); e.style.animationDelay = (-rand(0, 3)).toFixed(2) + 's'; ring.append(e); }
+    box.append(mk('iname', who), mk('ititle', title), cs, ring, mk('ibig', emojis[0]));
+    // the rest of the screen joins in, by level
+    rain(emojis, Math.round(power * [0, 1.5, 3, 4.5][level]));
+    if (level >= 2) { setTimeout(() => cannons(emojis), 900); setTimeout(() => cannons(emojis), 2600); }
+    if (level >= 3) { setTimeout(kaleido, 400); setTimeout(chroma, 1600); setTimeout(() => zoom(3), 2200); if (power >= 8) setTimeout(strobe, 3200); }
+  }
+
+  // ---- more visual effects
+  // every level: a soft colour glow over the screen
+  function glow(color) { if (!reduce) node('cx-glow', '', '--c:' + (color || 'hsl(' + hue() + ',95%,60%)'), 1400); }
+  // spicy: confetti cannons from the bottom corners, a pulsing rainbow frame round the screen, the background changes colour
+  function cannons(emojis) {
+    const k = Math.min(16, maxNow() - live); if (k <= 0) return;
+    for (let i = 0; i < k; i++) { const left = i % 2 === 0; node('cx-cannon' + (left ? '' : ' r'), pick(emojis || ['🎉', '🎊', '✨', '⭐', '💥']), '--dx:' + (left ? 1 : -1) * rand(40, 200).toFixed(0) + 'px;--dy:' + (-rand(300, 700)).toFixed(0) + 'px;font-size:' + rand(20, 38).toFixed(0) + 'px;animation-delay:' + rand(0, 0.3).toFixed(2) + 's', 2200); }
+  }
+  function frame(ms) { if (!reduce) node('cx-frame', '', '', ms || 2400); }
+  function bgShift() {
+    if (reduce || typeof document === 'undefined') return;
+    document.body.style.setProperty('--cxbg', 'hsl(' + hue() + ',70%,14%)');
+    document.body.classList.add('cx-bg'); clearTimeout(bgShift.t); bgShift.t = setTimeout(() => document.body.classList.remove('cx-bg'), 2200);
+  }
+  // acid only: colour-split text, melting, a kaleidoscope, strobe, screen flips and breathing
+  function body(cls, ms) {
+    if (reduce || typeof document === 'undefined') return;
+    const b = document.body; b.classList.remove(cls); void b.offsetWidth; b.classList.add(cls);
+    setTimeout(() => b.classList.remove(cls), ms);
+  }
+  const chroma = () => body('cx-chroma', 1600), melt = () => body('cx-melt', 1500), breathe = () => body('cx-breathe', 2000), mirror = () => body('cx-mirror', 700);
+  function kaleido(ms) { if (!reduce) node('cx-kaleido', '', '', ms || 3000); }
+  function strobe() { if (reduce) return; for (let i = 0; i < 6; i++) setTimeout(() => node('cx-flash', '', 'background:hsla(' + hue() + ',100%,55%,.35)', 140), i * 120); }
+  // a big moment, by level: mild glows, spicy adds cannons, frame and background, acid adds the trip
+  function pop(color, power) {
+    glow(color);
+    if (level >= 2) { cannons(); frame(); bgShift(); }
+    if (level >= 3) { chroma(); if ((power || 5) >= 5) kaleido(); if ((power || 5) >= 7) { strobe(); melt(); } else breathe(); }
+  }
+
   // the big moments get extra noise on spicy and acid
   // big moments: one poker banner (spicy and acid), colour and emoji; words stay rare
   function hype(text) {
-    if (level >= 2) { diag(text); tint(); }
+    pop(null, 7);
+    if (level >= 2) tint();
     if (level >= 3) { spiral(); huePulse(); }
   }
   function mood(kind) {
@@ -2751,7 +2901,9 @@
     const lines = (k, v) => bubble(fill(pick(LINES[k]), v || {}));
     const n = k => Math.round(k * [0, 1.4, 2.6, 4][level]);
     let spoke = false;
-    const say = (k, v) => { if (!spoke) { lines(k, v); spoke = true; } };
+    // jokes only once the hand is over (owner: less text during the hand)
+    const END = ['final', 'made', 'youwin', 'youlose', 'win', 'badbeat', 'chop', 'famouswin', 'cracked', 'kingsaces', 'rivered', 'fromdead', 'cooler', 'onfire', 'revenge', 'hero'];
+    const say = (k, v) => { if (!spoke && END.includes(k)) { lines(k, v); spoke = true; } };
     for (const m of moments) {
       switch (m.type) {
         case 'allin': hype('ALL IN'); stamp('ALL IN!!!', '#ef4444', true); rain(['🔥', '💰', '🪙', '😱', '🎰'], n(26)); sound('drumroll', 1.6); shake(1); emote('shock', 'king'); say('allin'); buzz([80, 40, 80]); break;
@@ -2781,7 +2933,7 @@
           if (nd) {
             const d1 = document.createElement('span'), d2 = document.createElement('b');
             const two = / & /.test(m.name);
-            d1.textContent = '🥁'; d2.textContent = fill(pick(LINES.suspense), { name: m.name, s: two ? '' : 's', has: two ? 'have' : 'has', is: two ? 'are' : 'is' });
+            d1.textContent = '🥁'; d2.textContent = '';
             nd.append(d1, d2); nd.style.setProperty('--ms', (m.ms || 4800) + 'ms');
           }
           sound('drumroll', Math.max(1, (m.ms || 4800) / 1000 - 0.6));
@@ -2789,17 +2941,17 @@
           break;
         }
         case 'famous': {
+          handEmoji = true; setTimeout(() => { handEmoji = false; }, 0);
           const f = m.fam, pw = f.power || 4, k = pw / 5;          // power 1..10 scales everything
-          if (f.simple) {                                           // lower pairs: a stamp, a little themed rain, the joke
+          if (f.simple || level === 1) {                            // lower pairs, and every hand on Mild: a stamp, a little themed rain, the joke
             stamp(f.name, f.color); rain(f.emoji, n(6)); sound('coin');
             spoke = false; say('famous', { name: m.name, line: fill(pick(f.lines), { name: m.name }) });
             break;
           }
-          if (f.key === 'AA' && m.preflop && level >= 2) rocket();
-          stamp(f.name, f.color, true);
-          rain(f.emoji, n(10 * k));
-          burst(f.emoji, n(8 * k), 50, 50);
-          if (level >= 2) { walk(f.walk, Math.round(pw * (level >= 3 ? 1.6 : 0.8))); if (pw >= 6) diag(f.name); tint(); }
+          intro(m.name, m.cards, f.name, f.color, f.emoji, pw);
+          if (f.key === 'AA' && m.preflop && level >= 2) setTimeout(rocket, 1200);
+          pop(f.color, pw);
+          if (level >= 2) { walk(f.walk, Math.round(pw * (level >= 3 ? 1.6 : 0.8))); tint(); }
           if (level >= 3) { zoom(pw >= 8 ? 4 : 2); if (pw >= 6) spiral(f.emoji); if (pw >= 8) giant(); }
           if (pw >= 8) shake(2); else if (pw >= 5) shake(1);
           sound(f.key === '72' || pw <= 5 && f.color === '#9ca3af' ? 'trombone' : f.key === 'AA' ? 'airhorn' : f.key === 'A8' ? 'trombone' : f.key === 'J5h' ? 'fanfare' : 'fanfare');
@@ -2807,15 +2959,26 @@
           spoke = false; say('famous', { name: m.name, line: fill(pick(f.lines), { name: m.name }) });
           break;
         }
-        case 'premium': stamp('PREMIUM 💎', '#facc15', true); rain(['💎', '✨', '👑'], n(14)); if (level >= 3) zoom(2); sound('fanfare');
-          spoke = false; say('premium', { name: m.name }); break;
+        case 'facts':                                               // Acid trip: the numbers, at the top edge, one after another
+          if (level < 2) break;
+          { const box = node('cx-facts', '', '', 7600); if (!box) break;
+            m.lines.slice(0, level === 2 ? 2 : 3).forEach((t, i) => setTimeout(() => { const d = document.createElement('div'); d.className = 'cx-fact'; d.textContent = t; box.append(d); }, 1200 + i * 700)); }
+          break;
+        case 'premium':
+          if (level >= 3) { intro(m.name, m.cards, 'TOP 5% HAND', '#facc15', ['💎', '✨', '👑', '🪙'], 7); pop('#facc15', 7); }
+          else stamp('PREMIUM', '#facc15');
+          sound('fanfare'); spoke = false; say('premium', { name: m.name }); break;
         case 'final': {
+          handEmoji = true; setTimeout(() => { handEmoji = false; }, 0);
           const t = m.tier, pw = t.power, k = pw / 4;               // high card 1 ... royal flush 11
+          // a straight or better takes over the whole screen, like a hand intro: the winner's name, their cards, the hand
+          if (m.cat >= (level === 2 ? 6 : 4) && level >= 2) intro((m.name === 'You' ? 'YOU WIN' : m.name + ' WINS'), m.cards, t.name, t.color, t.emoji, Math.min(10, pw));
           if (m.cat >= 8) legend(m.cat >= 9);
-          stamp(t.name, t.color, pw >= 3);
+          if (m.cat < (level === 2 ? 6 : 4) || level === 1) stamp(t.name, t.color, pw >= 3);
           rain(t.emoji, n(6 * k));
           if (pw >= 3) burst(t.emoji, n(6 * k), 50, 40);
-          if (level >= 2 && pw >= 5) { diag(t.name); tint(); }
+          pop(t.color, pw);
+          if (level >= 2 && pw >= 5) tint();
           if (level >= 2 && pw >= 6) huePulse();
           if (level >= 3 && pw >= 5) { spiral(t.emoji); zoom(Math.min(6, pw - 3)); }
           if (pw >= 7) { shake(2); flash('rgba(255,255,255,.4)'); } else if (pw >= 4) shake(1);
@@ -2864,22 +3027,41 @@
       if (live > maxNow() * 0.7) return;
       const r = Math.random();
       if (level === 1) {
-        if (r < 0.4) burst(['🔥', '💥', '🤑', '😵', '🫠', '🙏', '🧨'], 6, rand(10, 90), rand(15, 70));
+        if (r < 0.5) glow();
         else if (r < 0.7) emote(pick(Object.keys(FACES)), pick(WHO));
         else sound(pick(['tick', 'boing', 'coin', 'cackle']));
         return;
       }
-      if (r < 0.044) word();                                      // words at a fifth of before
-      else if (r < 0.30) burst(RANDOM, level >= 3 ? 14 : 9, rand(10, 90), rand(15, 75));
-      else if (r < 0.44) emote(pick(Object.keys(FACES)), pick(WHO));
-      else if (r < 0.62) rain(RANDOM, level >= 3 ? 16 : 10, 0.6);
-      else if (r < 0.70) walk(pick(RANDOM));
-      else if (r < 0.78) tint();
-      else if (r < 0.84) huePulse();
-      else if (level >= 3 && r < 0.90) spiral();
-      else if (level >= 3 && r < 0.95) giant();
-      else if (level >= 3 && r < 0.97) invert();
-      else sound(pick(['tick', 'boing', 'coin', 'cackle', 'ooh', 'whoosh']));
+      if (level === 2) {                                         // spicy: party, colour and emoji; the page itself stays still
+        if (r < 0.26) burst(RANDOM, 10, rand(10, 90), rand(15, 75));
+        else if (r < 0.40) rain(RANDOM, 10, 0.6);
+        else if (r < 0.50) walk(pick(RANDOM));
+        else if (r < 0.58) cannons();
+        else if (r < 0.66) glow();
+        else if (r < 0.74) bgShift();
+        else if (r < 0.80) frame(1600);
+        else if (r < 0.88) emote(pick(Object.keys(FACES)), pick(WHO));
+        else if (r < 0.94) tint();
+        else sound(pick(['tick', 'boing', 'coin', 'cackle', 'ooh', 'whoosh']));
+        return;
+      }
+      // acid: the page itself trips (colour split, melting, kaleidoscope, strobe, mirror, breathing, zooms) plus emoji everywhere
+      if (r < 0.14) burst(RANDOM, 14, rand(10, 90), rand(15, 75));
+      else if (r < 0.24) rain(RANDOM, 16, 0.6);
+      else if (r < 0.32) chroma();
+      else if (r < 0.39) melt();
+      else if (r < 0.46) kaleido(2200);
+      else if (r < 0.52) breathe();
+      else if (r < 0.57) strobe();
+      else if (r < 0.62) zoom(2);
+      else if (r < 0.67) spiral();
+      else if (r < 0.72) giant();
+      else if (r < 0.76) mirror();
+      else if (r < 0.81) huePulse();
+      else if (r < 0.86) invert();
+      else if (r < 0.92) walk(pick(RANDOM), 2);
+      else if (r < 0.96) emote(pick(Object.keys(FACES)), pick(WHO));
+      else sound(pick(['tick', 'boing', 'coin', 'cackle', 'ooh', 'whoosh', 'trip']));
     }, [0, 1600, 650, 260][level]);
   }
 
@@ -2888,11 +3070,11 @@
   function setBubbleLow(on) { bubbleLow = !!on; }
 
   // how long a hand's turn-up lasts on each phone (ms): plain hand, lower pair, the ducks, other famous or top-5% hands
+  const INTRO_MS = 4500, SPICY_MS = 3000;
   function introMs(cards, level) {
     const f = famous(cards);
-    if (f && f.key === '22') return 4000;
-    if (f && f.simple) return level === 1 ? 1800 : 2400;
-    if (f || tierOf(cards) === 10) return level === 1 ? 2400 : level === 2 ? 3400 : 3800;
+    if (f && (f.simple || level === 1)) return level === 1 ? 1800 : 2400;
+    if (f || (tierOf(cards) === 10 && level >= 3)) return (level === 2 ? SPICY_MS : INTRO_MS) + 300;   // the full-screen intro, then a beat
     return level === 1 ? 1000 : 1400;
   }
   return { introMs, LEVELS, LINES, FAMOUS, FINAL, RANKING, famous, startPct, tierOf, river, setBubbleLow, scene, leaderOf, play, ambient, setLevel, setMuted, unlock, emoteSvg, fill,
@@ -3958,6 +4140,10 @@ function chaosExtras(r, winners) {
     const hs = (currentStats() || { hands: [] }).hands || [];
     const top = h => { let b = null; Object.keys(h.net || {}).forEach(k => { if (h.net[k] > 0 && (b === null || h.net[k] > h.net[b])) b = k; }); return b === null ? null : Number(b); };
     for (let i = hs.length - 1; i >= 0 && top(hs[i]) === w; i--) v.streak++;
+    // tonight's numbers for the after-river lines
+    const pots = hs.map(h => h.pot || 0), allins = hs.reduce((a, h) => a + (h.actions || []).filter(x => x.seat === w && /^allin/.test(x.kind)).length, 0);
+    v.night = { hands: hs.length, wins: hs.filter(h => h.net && h.net[w] > 0).length, allins, biggest: pots.length ? Math.max.apply(null, pots) : 0,
+      lastPot: pots.length ? pots[pots.length - 1] : 0, players: inHand.length };
     const last = hs[hs.length - 1];
     if (last && last.actions) {
       const acts = last.actions, idx = acts.findIndex(a => /^allin/.test(a.kind) && a.seat !== w);
