@@ -2400,6 +2400,8 @@
     JTs: F('THE GABRI', ['🍸', '🍋', '🧊', '🥒', '🫧'], ['Jack-ten suited: THE GABRI. Shaken, not folded. One gin tonic for {name}, extra gin.', 'THE GABRI is in the house. Ice, gin, tonic, and a suspicious amount of confidence.'], '#a3e635', 8, '🍸'),
     J5h: F('THE CREATOR', ['📦', '🤖', '🧠', '➡️', '😊', '🚚'], ['J♥5♥: THE CREATOR. This app was built on this hand. Your order is out for delivery, {name}.', 'THE CREATOR enters. Prime delivery of chips to {name}: arriving today.', 'J♥5♥. The model has been trained on this exact moment. {name} cannot lose (it can).'], '#38bdf8', 10, '📦'),
     A8: F("DEAD MAN'S HAND", ['💀', '🔫', '🤠', '⚰️'], ["Aces and eights: the DEAD MAN'S HAND. Wild Bill died holding it. Good luck {name}."], '#9ca3af'),
+    // K-8: "fare cappotto" = a clean sweep in Italian card games (and a cappotto is a winter coat)
+    K8: F('IL CAPPOTTO', ['🧥', '🧣', '❄️', '🇮🇹'], ['K-8 for {name}: il cappotto. Someone is going home with nothing.', 'Il Cappotto. {name} came dressed for the cold. Brrr.', 'Cappotto! {name} wants the whole table, not a single point left.'], '#60a5fa', 6, '🧥'),
     K9: F('CANINE', ['🐕', '🦴', '🐶'], ['K-9 for {name}. Good boy. Sit. Stay. Fold next time.']),
     Q7: F('THE COMPUTER HAND', ['💻', '🤖', '📊'], ['Queen-seven: the COMPUTER HAND. Perfectly average. Just like {name}.'], '#22d3ee'),
     J5: F('MOTOWN', ['🎤', '🕺', '🎶'], ['Jack-five: the JACKSON FIVE. A B C, easy as losing.'], '#a855f7'),
@@ -2952,9 +2954,9 @@
   }
 
   // ---- the full-screen intro of a famous (or top 5%) hand: the player's name on top, the two cards, the nickname, themed emoji
-  function intro(who, cards, title, color, emojis, power) {
+  function intro(who, cards, title, color, emojis, power, long) {
     if (!ensure()) return;
-    const ms = level === 3 ? INTRO_MS : SPICY_MS;
+    const ms = level === 3 || long ? INTRO_MS : SPICY_MS;   // top 5% starting hands: always the long one
     const box = node('cx-intro l' + level, '', '--c:' + color + ';--ms:' + ms + 'ms', ms);
     if (!box) return;
     const mk = (cls, txt) => { const d = document.createElement('div'); d.className = cls; if (txt) d.textContent = txt; return d; };
@@ -3065,12 +3067,12 @@
         case 'famous': {
           handEmoji = true; setTimeout(() => { handEmoji = false; }, 0);
           const f = m.fam, pw = f.power || 4, k = pw / 5;          // power 1..10 scales everything
-          if (f.simple || (level === 1 && !MILD_INTRO.has(f.key))) {                            // lower pairs, and every hand on Mild: a stamp, a little themed rain, the joke
+          if (shortIntro(f, level)) {                            // lower pairs, and every hand on Mild: a stamp, a little themed rain, the joke
             stamp(f.name, f.color); rain(f.emoji, n(6)); sound('coin');
             spoke = false; say('famous', { name: m.name, line: fill(pick(f.lines), { name: m.name }) });
             break;
           }
-          intro(m.name, m.cards, f.name, f.color, f.emoji, pw);
+          intro(m.name, m.cards, f.name, f.color, f.emoji, pw, true);
           if (f.key === 'AA' && m.preflop && level >= 2) setTimeout(rocket, 1200);
           pop(f.color, pw);
           if (level >= 2) { walk(f.walk, Math.round(pw * (level >= 3 ? 1.6 : 0.8))); tint(); }
@@ -3086,7 +3088,7 @@
             m.lines.slice(0, level === 3 ? 3 : 2).forEach((t, i) => setTimeout(() => { const d = document.createElement('div'); d.className = 'cx-fact'; d.textContent = t; box.append(d); }, 1200 + i * 700)); }
           break;
         case 'premium':
-          if (level >= 3) { intro(m.name, m.cards, 'TOP 5% HAND', '#facc15', ['💎', '✨', '👑', '🪙'], 7); pop('#facc15', 7); }
+          if (level >= 3) { intro(m.name, m.cards, 'TOP 5% HAND', '#facc15', ['💎', '✨', '👑', '🪙'], 7, true); pop('#facc15', 7); }
           else stamp('PREMIUM', '#facc15');
           sound('fanfare'); spoke = false; say('premium', { name: m.name }); break;
         case 'final': {
@@ -3219,11 +3221,12 @@
   // how long a hand's turn-up lasts on each phone (ms): plain hand, lower pair, the ducks, other famous or top-5% hands
   const INTRO_MS = 4500, SPICY_MS = 3000;
   // Mild: the full-screen intro only for the main hands and the owner's own (the rest get a stamp)
-  const MILD_INTRO = new Set(['AA', 'KK', 'QQ', 'AK', 'AKs', '72', 'J5h', 'JTs', '69', '22']);
+  const MILD_INTRO = new Set(['AA', 'KK', 'QQ', 'JJ', 'TT', '99', '88', '77', '66', '55', '44', '33', '22', 'K9', 'K8', 'AK', 'AKs', '72', 'J5h', 'JTs', '69']);
+  const shortIntro = (f, lvl) => (lvl === 1 ? !MILD_INTRO.has(f.key) : !!f.simple);   // a stamp instead of the full-screen intro
   function introMs(cards, level) {
     const f = famous(cards);
-    if (f && (f.simple || (level === 1 && !MILD_INTRO.has(f.key)))) return level === 1 ? 1800 : 2400;
-    if (f || (tierOf(cards) === 10 && level >= 3)) return (level === 3 ? INTRO_MS : SPICY_MS) + 300;   // the full-screen intro, then a beat
+    if (f && shortIntro(f, level)) return level === 1 ? 1800 : 2400;
+    if (f || (tierOf(cards) === 10 && level >= 3)) return INTRO_MS + 300;          // every full-screen hand intro: 4.5 s   // the full-screen intro, then a beat
     return level === 1 ? 1000 : 1400;
   }
   return { riverMs, skip, get calm() { return calm; }, introMs, LEVELS, LINES, FAMOUS, FINAL, RANKING, famous, startPct, tierOf, river, setBubbleLow, scene, leaderOf, play, ambient, setLevel, setMuted, unlock, emoteSvg, fill,
