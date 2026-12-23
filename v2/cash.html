@@ -2617,6 +2617,16 @@
         const from = peq[lead] !== undefined ? peq[lead] : 0;
         out.push({ type: from < 0.25 ? 'suckout' : 'comeback', seat: lead, name: name(lead), from, pct: eq[lead], card: now.board[now.board.length - 1], me: lead === now.me, victim: plead, victimMe: plead === now.me });
       }
+      const leadChanged = newCard && peq && lead !== null && plead !== null && lead !== plead;
+      // the worst hand of a 3+ way all-in is ahead after the flop
+      if (newCard && peq && now.board.length === 3 && Object.keys(peq).length >= 3) {
+        const worst = Object.keys(peq).map(Number).sort((a, b) => peq[a] - peq[b])[0];
+        if (lead === worst) out.push({ type: 'worstup', seat: worst, name: name(worst), from: peq[worst], pct: eq[worst], me: worst === now.me, quiet: !!leadChanged });
+      }
+      // someone under 20% is now 50% or more (without taking the lead, which is a comeback or suck-out already)
+      if (newCard && peq && !leadChanged) for (const k of Object.keys(eq)) {
+        if (peq[k] !== undefined && peq[k] < 0.2 && eq[k] >= 0.5) { out.push({ type: 'rise', seat: Number(k), name: name(Number(k)), from: peq[k], pct: eq[k], me: Number(k) === now.me }); break; }
+      }
       for (const k of Object.keys(eq)) {
         const s = Number(k), was = peq && peq[k] !== undefined ? peq[k] : null;
         if (eq[k] <= 0 && (was === null || was > 0)) out.push({ type: 'dead', seat: s, name: name(s), me: s === now.me });
@@ -3054,8 +3064,15 @@
     // jokes only once the hand is over (owner: less text during the hand)
     const END = ['final', 'made', 'youwin', 'youlose', 'win', 'badbeat', 'chop', 'famouswin', 'cracked', 'kingsaces', 'rivered', 'fromdead', 'cooler', 'onfire', 'revenge', 'hero'];
     const say = (k, v) => { if (!spoke && END.includes(k)) { lines(k, v); spoke = true; } };
+    // Mild: emoji only when something crazy happens (plus the intros, the river show and the showdown)
+    const CRAZY = ['comeback', 'suckout', 'rise', 'worstup', 'badbeat', 'rivered', 'fromdead', 'cooler', 'cracked', 'kingsaces', 'famouswin', 'hero', 'revenge', 'onfire'];
+    setTimeout(() => { handEmoji = false; }, 0);
     for (const m of moments) {
+      if (level === 1) handEmoji = CRAZY.includes(m.type);
       switch (m.type) {
+        case 'rise': stamp('BACK FROM ' + pctOf(m.from), '#22c55e', true); burst(['📈', '🚀', '😤', '⚡'], n(18)); sound('airhorn'); shake(1); emote('shock', 'king'); if (m.me) mood('win'); break;
+        case 'worstup': if (m.quiet) { burst(['🐢', '🏁', '🤯'], n(10)); break; }
+          stamp('WORST TO FIRST', '#22c55e', true); burst(['🐢', '🏁', '🤯', '🚀'], n(20)); sound('airhorn'); shake(1); emote('laugh', 'goblin'); if (m.me) mood('win'); break;
         case 'allin': hype('ALL IN'); stamp('ALL IN!!!', '#ef4444', true); rain(['🔥', '💰', '🪙', '😱', '🎰'], n(26)); sound('drumroll', 1.6); shake(1); emote('shock', 'king'); say('allin'); buzz([80, 40, 80]); break;
         case 'card': sound(m.street === 5 ? 'boom' : 'whoosh'); if (m.street === 5) { flash('rgba(250,204,21,.35)'); shake(1); } break;
         case 'river': sound('heartbeat'); say('river'); break;
