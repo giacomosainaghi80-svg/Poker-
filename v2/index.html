@@ -36,7 +36,10 @@
   a.game.off { border-style:dashed; opacity:.55; pointer-events:none; }
   .tag { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:#111827; background:var(--muted);
          border-radius:6px; padding:2px 6px; margin-left:6px; vertical-align:middle; }
-  .testlink { display:block; margin:10px auto 0; width:max-content; font-size:13px; color:#9ca3af; text-decoration:none; border:1px dashed #4b5563; border-radius:10px; padding:6px 12px; }
+  .bottomrow { display:flex; gap:8px; align-items:flex-start; margin-top:12px; }
+  .bottomrow .tip { flex:4; min-width:0; margin-top:0; }
+  .testlink { flex:1; min-width:0; display:flex; align-items:center; justify-content:center; min-height:44px; box-sizing:border-box; font-size:13px; color:#9ca3af;
+              text-decoration:none; border:1px dashed #4b5563; border-radius:12px; padding:6px 4px; white-space:nowrap; }
   .tip { margin-top:12px; background:#172033; border:1px solid #374151; border-radius:12px; padding:10px 12px; font-size:14px; color:#d1d5db; line-height:1.4; }
   .tip summary { cursor:pointer; font-weight:700; color:var(--fg); }
   .tip b { color:var(--fg); }
@@ -97,12 +100,14 @@
   <span class="go" aria-hidden="true">›</span>
 </a>
 
-<a class="testlink" href="cash.html?mode=dealt&amp;test=1" id="goTest">Testing: dealt cards with 3 bots</a>
+<div class="bottomrow">
 <details class="tip" id="installTip">
   <summary>Tip: put Poker Score on your home screen</summary>
   <p>iPhone: in Safari tap the Share button, then "Add to Home Screen".</p>
   <p>Android: in Chrome tap the three-dot menu, then "Add to Home screen".</p>
 </details>
+<a class="testlink" href="cash.html?mode=dealt&amp;test=1" id="goTest" title="Testing: dealt cards with 3 bots">🧪 Test</a>
+</div>
 
 <script>
   // Hide the tip when the page is already opened from the home screen.
