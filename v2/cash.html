@@ -446,6 +446,9 @@
   @keyframes cxGold { from { box-shadow:inset 6px 0 0 #facc15, 0 0 6px #facc15; } to { box-shadow:inset 6px 0 0 #fde68a, 0 0 22px #facc15, 0 0 0 2px #facc15; } }
   /* full-screen hand intro */
   .cx-facts { left:6%; right:6%; top:calc(78px + env(safe-area-inset-top)); z-index:6; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .cx-intro .cx-facts.in, .cx-facts.low { position:absolute; left:5%; right:5%; top:auto; bottom:calc(78px + env(safe-area-inset-bottom)); z-index:6; }
+  .cx-intro.has-facts .ibig { display:none; }
+  .cx-fact { animation-duration:4s !important; }
   .cx-fact { position:static; text-align:center; color:#fff; font:800 14px/1.25 system-ui, sans-serif;
     background:rgba(0,0,0,.55); padding:4px 10px; border-radius:10px; text-shadow:0 1px 0 #000; animation:cxFact 6s ease forwards; }
   @keyframes cxFact { 0% { opacity:0; transform:translateY(-8px); } 8%, 85% { opacity:1; transform:none; } 100% { opacity:0; } }
@@ -3127,8 +3130,13 @@
           break;
         }
         case 'facts':                                               // Acid trip: the numbers, at the top edge, one after another
-          { const box = node('cx-facts', '', '', 7600); if (!box) break;
-            m.lines.slice(0, level === 3 ? 3 : 2).forEach((t, i) => setTimeout(() => { const d = document.createElement('div'); d.className = 'cx-fact'; d.textContent = t; box.append(d); }, 1200 + i * 700)); }
+          { // the lines sit at the bottom of the showdown animation: inside the takeover, or at the bottom of the screen with the stamp
+            const host = layer && layer.querySelector('.cx-intro');
+            let box;
+            if (host) { box = document.createElement('div'); box.className = 'cx-facts in'; host.classList.add('has-facts'); host.append(box); }
+            else box = node('cx-facts low', '', '', 4200);
+            if (!box) break;
+            m.lines.slice(0, level === 3 ? 3 : 2).forEach((t, i) => setTimeout(() => { const d = document.createElement('div'); d.className = 'cx-fact'; d.textContent = t; box.append(d); }, 300 + i * 500)); }
           break;
         case 'premium':
           if (level >= 3) { intro(m.name, m.cards, 'TOP 5% HAND', '#facc15', ['💎', '✨', '👑', '🪙'], 7, true); pop('#facc15', 7); }
@@ -5925,7 +5933,17 @@ function loadDeck() {
 // No pause between hands (owner request 2026-12-23): the deal button works at once.
 const resultPauseMs = () => 0;
 // chaotic all-ins: more time between run-out cards, and the first card waits for the suspense of the turned-up hands
-const chaosRunExtra = h => (!chaosLevel() ? 0 : (ui.cxRun === h.no ? 1500 : (ui.cxRun = h.no, 4200)));
+// With chaos on, run-out cards come 1.5 s slower; the first one waits until every hand turned up has had its intro
+// (the dealing phone adds them up: the lead-in plus each hand's intro), and at least 4.2 s.
+function chaosRunExtra(h, pace) {
+  const lvl = chaosLevel();
+  if (!lvl) return 0;
+  if (ui.cxRun === h.no) return 1500;
+  ui.cxRun = h.no;
+  const cards = (game.hand && game.hand.cards) || {};
+  const intros = Object.keys(cards).reduce((a, s) => a + (cards[s] && cards[s].length === 2 ? CX.introMs(cards[s], lvl) : 0), 2000 * (lvl === 1 ? 0.6 : 1));
+  return Math.max(4200, intros + 600 - (pace || 0) * 1000);
+}
 function dealNext() {
   if (!game.dealt) return act('startHand');
   const p = DL.prepare(game);
@@ -5957,7 +5975,7 @@ function dealerStep() {
   };
   const pace = h.runout ? runPace() : null;
   if (h.phase === 'deal' && pace === 'tap') { if (ui.runTap === h.no + ':' + h.board.length || (Number.isFinite(h.waitStart) && nowMs() - h.waitStart > 20000 && due('t' + h.no + ':' + h.board.length, 0))) { ui.runTap = null; conn.send('board', { json: DL.boardJson(deck, h.board.length) }); } }
-  else if (h.phase === 'deal' && due('b' + h.no + ':' + h.board.length, h.runout ? pace * 1000 + chaosRunExtra(h) : 500)) conn.send('board', { json: DL.boardJson(deck, h.board.length) });
+  else if (h.phase === 'deal' && due('b' + h.no + ':' + h.board.length, h.runout ? pace * 1000 + chaosRunExtra(h, pace) : 500)) conn.send('board', { json: DL.boardJson(deck, h.board.length) });
   if (h.phase === 'reveal') h.order.forEach(s => {
     if (!h.seats[s].folded && !h.cards[s] && due('r' + h.no + ':' + s, 500)) conn.send('show', { seat: s, json: DL.showJson(deck, s) });
   });
