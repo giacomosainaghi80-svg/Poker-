@@ -270,6 +270,8 @@
   .seat.tile .tbot { display:flex; align-items:center; gap:4px; min-height:22px; }
   .seat.tile .tbot .st { flex:1; min-width:0; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .seat.tile .tbadges { flex:none; display:flex; gap:2px; }
+  .seat.tile.allin { border-color:#f87171; }
+  .seat.tile.allin .st { color:#fca5a5; font-weight:700; }
   .seat.tile .badge { font-size:10px; padding:0 4px; margin:0; }
   .seat.tile .betchip { font-size:12px; padding:1px 6px 1px 3px; gap:3px; }
   .seat.tile .betchip::before { width:10px; height:10px; border-width:2px; }
@@ -1786,7 +1788,8 @@
 
     // per-player ledger from the final state (current chips, total bought in, departed players)
     // a hand still running when the table closes does not count: everyone gets back what they put in it
-    const back = seat => (st.hand && st.hand.seats && st.hand.seats[seat] ? st.hand.seats[seat].total || 0 : 0);
+    // during a hand the players' stacks are still the stacks from before it (the engine settles at the end), so nothing is added back
+    const back = () => 0;
     // chips taken off at a chip reset (cashOut) still count: Chips = chips now + chips set aside
     const ledger = st.players.filter(p => p.status !== 'empty').map(p => ({ seat: p.seat, name: p.name, buyIn: p.buyIn, chips: p.chips + back(p.seat) + (p.cashOut || 0), net: p.chips + back(p.seat) + (p.cashOut || 0) - p.buyIn, left: p.status === 'left', setAside: p.cashOut || 0 }))
       .concat((st.departed || []).map(d => ({ seat: null, name: d.name, buyIn: d.buyIn, chips: d.chips + (d.cashOut || 0), net: d.chips + (d.cashOut || 0) - d.buyIn, left: true, setAside: d.cashOut || 0 })));
@@ -2487,6 +2490,155 @@
     get level() { return level; }, get muted() { return muted; } };
 });
 
+// ---- fake-server.js
+/*
+ * In-memory stand-in for Firebase (used by the tests, and by the app's Testing table: you + 3 bots, nothing online), for testing the sync layer without a network. Mimics what matters:
+ *  - push keys are made on the phone from its own clock (so a slow or offline phone can create "old" keys)
+ *  - the pushing phone sees its own event at once (local echo) with an estimated time; the server then confirms it with the real time
+ *  - events reach other phones after a delay; an offline phone receives nothing until it comes back, and its writes wait
+ *  - writes that the real security rules would refuse are refused (the local echo is then rolled back)
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.PokerFakeServer = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+const PLAYER_TYPES = ['action', 'timeout', 'claim', 'sitOut', 'sitIn', 'leave', 'rebuy', 'show', 'muck', 'board', 'voidHand'];
+const AWAY_MS = 5 * 60 * 1000, IDLE_MS = 12 * 60 * 60 * 1000;
+const clone = o => JSON.parse(JSON.stringify(o));
+
+class FakeServer {
+  constructor() { this.tables = {}; this.codes = {}; this.claims = {}; this.rooms = {}; this.priv = {}; this.privSubs = []; this.subs = []; this.seq = 0; this.writes = 0; this.clockShift = 0; }
+  now() { return Date.now() + this.clockShift; }
+  sendMeta(gid) { const t = this.tables[gid]; this.subs.filter(s => s.gid === gid).forEach(s => this.deliver(s, () => s.h.onMeta(t ? clone(t.meta) : null))); }
+
+  connect(uid, opts) {
+    const server = this, o = Object.assign({ latency: 0, skew: 0 }, opts);
+    const be = {
+      online: true, latency: o.latency, pending: [], queue: [], name: uid,
+      uid: () => uid,
+      now: () => server.now() + o.skew,
+      goOffline() { be.online = false; },
+      goOnline() {
+        be.online = true;
+        const q = be.queue.splice(0), p = be.pending.splice(0);
+        q.forEach(fn => fn());
+        p.forEach(fn => setTimeout(fn, be.latency));
+      },
+      async createTable(gid, meta, code) {
+        if (server.tables[gid]) throw new Error('PERMISSION_DENIED');
+        if (meta.host !== uid || meta.creator !== uid || meta.code !== code) throw new Error('PERMISSION_DENIED');
+        const old = server.rooms[code] && server.tables[server.rooms[code]];
+        if (old && server.now() - old.meta.hostSeen < IDLE_MS) throw new Error('code taken');
+        server.tables[gid] = { meta: Object.assign(clone(meta), { hostSeen: server.now() }), events: {} };
+        server.codes[gid] = code;
+        server.rooms[code] = gid;
+      },
+      async readRoom(code) { return server.rooms[code] || null; },
+      setHost(gid, newHost, wire) {
+        const key = '-' + (server.now() + o.skew).toString(36).padStart(9, '0') + (++server.seq).toString(36).padStart(5, '0');
+        const promise = new Promise((resolve, reject) => setTimeout(() => {
+          const t = server.tables[gid];
+          const claimed = !!(server.claims[gid] && server.claims[gid][uid]);
+          const ok = t && wire.by === uid && wire.uid === newHost && (uid === t.meta.host
+            || (newHost === uid && (uid === t.meta.creator || (claimed && server.now() - t.meta.hostSeen > AWAY_MS))));
+          if (!ok) return reject(new Error('PERMISSION_DENIED'));
+          server.writes++;
+          t.meta.host = newHost; t.meta.hostSeen = server.now();
+          t.events[key] = Object.assign(clone(wire), { t: server.now() });
+          server.sendMeta(gid);
+          server.subs.filter(s => s.gid === gid).forEach(s => server.deliver(s, () => s.h.onEvent(key, clone(t.events[key]))));
+          resolve();
+        }, be.latency));
+        promise.catch(() => {});
+        return { key, promise };
+      },
+      async heartbeat(gid) {
+        const t = server.tables[gid];
+        if (!t || t.meta.host !== uid) throw new Error('PERMISSION_DENIED');
+        t.meta.hostSeen = server.now();
+        server.sendMeta(gid);
+      },
+      async join(gid, code) {
+        if (!uid || server.codes[gid] !== code) throw new Error('PERMISSION_DENIED');
+        (server.claims[gid] = server.claims[gid] || {})[uid] = true;
+      },
+      subscribe(gid, h) {
+        const sub = { gid, h, be };
+        server.subs.push(sub);
+        server.deliver(sub, () => {
+          const t = server.tables[gid];
+          h.onMeta(t ? clone(t.meta) : null);
+          if (t) Object.keys(t.events).sort().forEach(k => h.onEvent(k, clone(t.events[k])));
+        });
+        return () => { server.subs = server.subs.filter(s => s !== sub); };
+      },
+      push(gid, wire) {
+        const key = '-' + (server.now() + o.skew).toString(36).padStart(9, '0') + (++server.seq).toString(36).padStart(5, '0');
+        const echo = Object.assign({}, clone(wire), { t: be.now() });
+        server.subs.filter(s => s.be === be && s.gid === gid).forEach(s => s.h.onEvent(key, clone(echo)));   // synchronous, like the real SDK's local events
+        const promise = new Promise((resolve, reject) => {
+          const write = () => setTimeout(() => {
+            const t = server.tables[gid];
+            const claimed = !!(server.claims[gid] && server.claims[gid][uid]);
+            const host = t && (uid === t.meta.host || uid === t.meta.coHost);
+            const ok = t && wire.by === uid && !t.events[key] && (host || (claimed && PLAYER_TYPES.includes(wire.type)));
+            if (!ok) {
+              server.subs.filter(s => s.be === be && s.gid === gid).forEach(s => s.h.onRemoved(key));   // rollback of the local echo
+              return reject(new Error('PERMISSION_DENIED'));
+            }
+            server.writes++;
+            t.events[key] = Object.assign(clone(wire), { t: server.now() });
+            server.subs.filter(s => s.gid === gid).forEach(s => server.deliver(s, () => s.h.onEvent(key, clone(t.events[key]))));
+            resolve();
+          }, be.latency);
+          if (be.online) write(); else be.queue.push(write);
+        });
+        promise.catch(() => {});      // the caller may ignore a refused write
+        return { key, promise };
+      },
+      async setPrivate(gid, to, str) {
+        const t = server.tables[gid];
+        if (!t || (t.meta.host !== uid && t.meta.coHost !== uid) || typeof str !== 'string' || str.length > 400) throw new Error('PERMISSION_DENIED');
+        (server.priv[gid] = server.priv[gid] || {})[to] = str;
+        server.privSubs.filter(s => s.gid === gid && s.uid === to).forEach(s => server.deliver(s, () => s.f(str)));
+      },
+      subscribePrivate(gid, me, f) {
+        if (me !== uid) throw new Error('PERMISSION_DENIED');             // the rules let a user read only their own record
+        const sub = { gid, uid: me, f, be };
+        server.privSubs.push(sub);
+        server.deliver(sub, () => f((server.priv[gid] || {})[me] || null));
+        return () => { server.privSubs = server.privSubs.filter(s => s !== sub); };
+      },
+      async setCoHost(gid, coHost) {
+        const t = server.tables[gid];
+        if (!t || t.meta.host !== uid) throw new Error('PERMISSION_DENIED');
+        t.meta.coHost = coHost;
+        server.subs.filter(s => s.gid === gid).forEach(s => server.deliver(s, () => s.h.onMeta(clone(t.meta))));
+      },
+      async deleteTable(gid, code) {
+        const t = server.tables[gid];
+        if (!t || (t.meta.host !== uid && server.now() - t.meta.hostSeen < IDLE_MS)) throw new Error('PERMISSION_DENIED');
+        const keys = Object.keys(t.events);
+        delete server.tables[gid]; delete server.codes[gid]; delete server.claims[gid]; delete server.priv[gid];
+        if (code && server.rooms[code] === gid) delete server.rooms[code];
+        server.subs.filter(s => s.gid === gid).forEach(s => server.deliver(s, () => { keys.forEach(k => s.h.onRemoved(k)); s.h.onMeta(null); }));
+      },
+    };
+    return be;
+  }
+
+  deliver(sub, fn) {
+    if (sub.be.online) setTimeout(fn, sub.be.latency);
+    else sub.be.pending.push(fn);
+  }
+}
+
+
+
+  return { FakeServer };
+});
+
 </script>
 <script>
 'use strict';
@@ -2501,6 +2653,8 @@ const FIREBASE_CONFIG = {
 };
 const FB_VERSION = '13.5.1';
 const DEALT_PAGE = /(^|&)mode=dealt(&|$)/.test(location.search.slice(1));   // opened from the menu's "Dealt cards"
+// Testing table (menu > Testing): dealt cards with you + 3 bots that play at random, all on this phone (no Firebase, nothing saved)
+const TEST_MODE = DEALT_PAGE && /(^|&)test=1(&|$)/.test(location.search.slice(1));
 const DECK_KEY = 'pokerV2Deck';                                              // the dealer's deck for the hand in progress (dealing phone only)
 const KEY = 'pokerV2Cash', SETUP_KEY = 'pokerV2CashSetup', BB_KEY = 'pokerV2BB', LAST_TABLE_KEY = 'pokerV2LastTable', NAME_KEY = 'pokerV2Name', HOSTED_KEY = 'pokerV2Hosting';
 const app = document.getElementById('app');
@@ -2672,6 +2826,8 @@ function numberRow(parent, label, id, value, onChange) {
 }
 
 function renderSetup() {
+  const wasMore = document.getElementById('moreOptions');            // keep "More options" open while changing its options
+  if (wasMore) ui.setupMore = wasMore.open;
   app.replaceChildren();
   banner('');
   setTitle(DEALT_PAGE);
@@ -2685,7 +2841,8 @@ function renderSetup() {
   app.append(seg);
 
   const lastLink = SY.parseLink(localStorage.getItem(LAST_TABLE_KEY) || '');
-  if (setup.where === 'multi' && lastLink) {
+  if (TEST_MODE) app.append(el('div', { className: 'banner', id: 'testBanner' }, 'Testing table: you and 3 bots that play at random, all on this phone. Nothing goes online and nothing is saved: reloading the page ends it.'));
+  if (setup.where === 'multi' && lastLink && !TEST_MODE) {
     const back = el('div', { className: 'card backcard', id: 'backCard' });
     back.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, 'You are at a table on this phone.'));
     const b = el('button', { id: 'btnRejoin', className: 'gold', style: 'width:100%;font-size:18px;padding:14px' }, lastLink.code ? 'Back to table ' + lastLink.code : 'Back to my table');
@@ -2711,14 +2868,14 @@ function renderSetup() {
     go.onclick = doJoin;
     code.onkeydown = e => { if (e.key === 'Enter') doJoin(); };
     join.append(code, go);
-    app.append(join);
+    if (!TEST_MODE) app.append(join);
 
     const you = el('div', { className: 'card' });
-    you.append(el('h2', {}, 'Host a table'));
+    you.append(el('h2', {}, TEST_MODE ? 'Your test table' : 'Host a table'));
     you.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, DEALT_PAGE
-      ? 'The app deals the cards. Your phone shuffles, so keep the app open.'
+      ? (TEST_MODE ? 'Play hands against the bots to try every feature before a real night.' : 'The app deals the cards. Your phone shuffles, so keep the app open.')
       : 'Create the table and tell everyone its code.'));
-    const name = el('input', { id: 'inHostName', placeholder: 'Your name (empty: you only host)', maxLength: 20, style: 'width:100%' });
+    const name = el('input', { id: 'inHostName', placeholder: TEST_MODE ? 'Your name (optional)' : 'Your name (empty: you only host)', maxLength: 20, style: 'width:100%' });
     name.value = setup.hostName || localStorage.getItem(NAME_KEY) || '';
     name.oninput = () => { setup.hostName = name.value; saveSetup(); };
     you.append(name);
@@ -2767,7 +2924,7 @@ function renderSetup() {
   }
   const more = el('details', { className: 'more', id: 'moreOptions' });
   more.open = !!ui.setupMore;
-  more.ontoggle = () => { ui.setupMore = more.open; };
+  more.ontoggle = () => { if (more.isConnected) ui.setupMore = more.open; };
   more.append(el('summary', {}, 'More options: ' + summary.join(' · ')));
   check(more, 'inTimerOn', setup.timerOn, 'Increase the blinds automatically', on => { setup.timerOn = on; saveSetup(); renderSetup(); });
   if (setup.timerOn) {
@@ -2793,7 +2950,7 @@ function renderSetup() {
   rules.append(more);
   app.append(rules);
 
-  const start = el('button', { id: 'btnStartGame', style: 'width:100%;font-size:18px;padding:14px' }, setup.where === 'one' ? 'Start game' : 'Create table');
+  const start = el('button', { id: 'btnStartGame', style: 'width:100%;font-size:18px;padding:14px' }, setup.where === 'one' ? 'Start game' : TEST_MODE ? 'Start with 3 bots' : 'Create table');
   start.onclick = setup.where === 'one' ? startGame : () => createTable(false);
   app.append(start);
 }
@@ -2877,6 +3034,7 @@ function startGame() {
 // ------------------------------------------------------------ multi-phone: connecting
 async function loadBackend() {
   if (window.__pokerTestBackend) return { be: window.__pokerTestBackend, signIn: async () => {} };   // automated tests only
+  if (TEST_MODE) { testServer = testServer || new PokerFakeServer.FakeServer(); return { be: testServer.connect('you', { latency: 20 }), signIn: async () => {} }; }
   const base = 'https://www.gstatic.com/firebasejs/' + FB_VERSION + '/';
   const [appM, dbM, authM] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-database.js'), import(base + 'firebase-auth.js')]);
   const fbApp = appM.initializeApp(FIREBASE_CONFIG);
@@ -2901,7 +3059,7 @@ async function createTable(force) {
     fb = fb || await loadBackend();
     await fb.signIn();
     let hosted = null;
-    try { hosted = JSON.parse(localStorage.getItem(HOSTED_KEY)); } catch (e) { hosted = null; }
+    try { hosted = TEST_MODE ? null : JSON.parse(localStorage.getItem(HOSTED_KEY)); } catch (e) { hosted = null; }
     if (!force && hosted && SY.cleanCode(hosted.code) && await SY.findTable(fb.be, hosted.code) === hosted.gid) {
       btn.disabled = false; btn.textContent = 'Create table';
       modal('You already have a table', box => {
@@ -2923,12 +3081,13 @@ async function createTable(force) {
     const config = { sb, startChips: chips, levelMinutes: setup.timerOn ? setup.minutes : 0, turnClock: setup.clockOn ? setup.clockSecs : 0, engineVersion: E.VERSION, money: setup.money || null, rebuyChoice: !!setup.rebuyChoice, autoCoHost: !!setup.autoCoHost };
     if (DEALT_PAGE) Object.assign(config, { dealt: true, chaos: setup.chaos || 0, showdown: setup.showdown || 'choose', hints: setup.hints !== false, voidMinutes: setup.clockOn ? (setup.voidMins || 2) : 0 });
     const t = await SY.createTable(fb.be, config);
-    const name = (setup.hostName || '').trim();
+    const name = (setup.hostName || '').trim() || (TEST_MODE ? 'You' : '');
     if (name) { autoClaim = name; localStorage.setItem(NAME_KEY, name); }
-    localStorage.setItem(HOSTED_KEY, JSON.stringify({ code: t.code, gid: t.gid }));
+    if (!TEST_MODE) localStorage.setItem(HOSTED_KEY, JSON.stringify({ code: t.code, gid: t.gid }));
     const hash = '#t=' + t.code;
     history.replaceState(null, '', location.pathname + location.search + hash);
     await startMulti(Object.assign(SY.parseLink(hash), { gid: t.gid }));
+    if (TEST_MODE) startBots(t);
   } catch (e) {
     toast('Could not create the table: ' + friendly(e));
     btn.disabled = false; btn.textContent = 'Create table';
@@ -2947,6 +3106,66 @@ function netState(online) {
   if (online) b.classList.add('hidden');
   else netTimer = setTimeout(() => b.classList.remove('hidden'), 3000);
 }
+// ------------------------------------------------------------ Testing table: three bots on this phone
+let testServer = null;
+const testBots = [];
+async function startBots(t) {
+  if (testBots.length) return;
+  const names = ['Ace 🤖', 'Duke 🤖', 'Mia 🤖'];
+  for (let i = 0; i < 3; i++) {
+    const uid = 'bot' + (i + 1), be = testServer.connect(uid, { latency: 25 });
+    await SY.joinTable(be, t.gid, t.code);
+    const c = SY.connect(be, t.gid);
+    await c.ready();
+    const st = c.snapshot().state, free = st.players.filter(p => p.status === 'empty').map(p => p.seat);
+    if (!free.length) break;
+    const r = c.send('claim', { seat: free[0], name: names[i] });
+    if (r.promise) await r.promise.catch(() => {});
+    const bot = { c, busyUntil: 0 };
+    testBots.push(bot);
+    setInterval(() => botStep(bot), 400);
+  }
+}
+// A bot's move: random but plausible (mostly check or call, sometimes fold, raise or go all-in), after a short "think".
+function botStep(bot) {
+  const c = bot.c, snap = c.snapshot(), st = snap.state;
+  if (!st || st.ended || Date.now() < bot.busyUntil) return;
+  const me = c.mySeat();
+  if (me === null) return;
+  const think = (min, max) => { bot.busyUntil = Date.now() + min + Math.random() * (max - min); };
+  const h = st.hand, send = (type, f) => { const r = c.send(type, f); if (r.promise) r.promise.catch(() => {}); };
+  if (!h) {
+    const p = st.players[me];
+    if (p.status === 'active' && p.chips === 0) { think(1500, 3000); send('rebuy', { seat: me, amount: st.startChips }); }
+    return;
+  }
+  if (h.phase === 'betting' && h.toAct === me) {
+    if (!bot.turn || bot.turn !== h.no + ':' + h.turnStart) { bot.turn = h.no + ':' + h.turnStart; think(900, 2600); return; }
+    const L = E.legalActions(st, me), r = Math.random();
+    let a;
+    if (L.canAllIn && r < 0.06) a = { kind: 'allin' };
+    else if ((L.canBet || L.canRaise) && L.minTo < L.maxTo && r < 0.24) {
+      const pre = L.presets || {}, pick = [pre.min, pre.half, pre.threeQuarter, pre.pot].filter(Number.isInteger);
+      a = { kind: L.canBet ? 'bet' : 'raise', amount: pick[Math.floor(Math.random() * pick.length)] || L.minTo };
+    } else if (!L.canCheck && r > 0.82) a = { kind: 'fold' };
+    else a = { kind: L.canCheck ? 'check' : 'call' };
+    send('action', Object.assign({ seat: me }, a));
+    think(300, 600);
+    return;
+  }
+  if (h.phase === 'show' && h.showTurn === me) {
+    if (!bot.turn || bot.turn !== 's' + h.no) { bot.turn = 's' + h.no; think(1200, 2800); return; }
+    const pr = DL.parsePrivate(c.myPrivate());
+    if (pr && pr.h === h.no) {
+      const mine = PokerOdds.evalHand(pr.c.concat(h.board));
+      const best = Object.keys(h.cards).reduce((m, k) => Math.max(m, PokerOdds.evalHand(h.cards[k].concat(h.board))), -1);
+      if (mine >= best || Math.random() < 0.35) send('show', { seat: me, json: JSON.stringify({ c: pr.c, s: pr.k }) });
+      else send('muck', { seat: me });
+    }
+    think(400, 800);
+  }
+}
+
 async function startMulti(lk) {
   mode = 'multi';
   link = lk;
@@ -2968,7 +3187,7 @@ async function startMulti(lk) {
     conn.onChange(scheduleRender);
     if (fb.be.onConnection) fb.be.onConnection(netState);
     await conn.ready();
-    if (conn.status() === 'live') localStorage.setItem(LAST_TABLE_KEY, lk.mode === 'join' ? '#t=' + lk.code : '#watch=' + lk.gid);
+    if (conn.status() === 'live' && !TEST_MODE) localStorage.setItem(LAST_TABLE_KEY, lk.mode === 'join' ? '#t=' + lk.code : '#watch=' + lk.gid);
     if (conn.status() === 'live' && conn.isHost()) conn.heartbeat().catch(() => {});
     if (autoClaim && conn.mySeat() === null) {
       const st = conn.snapshot().state;
@@ -3203,7 +3422,7 @@ function bestShown(d) {
 const holeJson = p => JSON.stringify({ c: p.c, s: p.k });
 const dealerName = d => { const p = game.players.find(q => q.uid === d.dealer && q.status !== 'empty'); return p ? p.name : 'the dealer'; };
 
-function setTitle(dealt) { const t = document.querySelector('#subtitle .title'); if (t) t.textContent = dealt ? '♠ Dealt cards' : '♠ Cash game'; }
+function setTitle(dealt) { const t = document.querySelector('#subtitle .title'); if (t) t.textContent = TEST_MODE ? '♠ Testing (3 bots)' : dealt ? '♠ Dealt cards' : '♠ Cash game'; }
 
 // Pots worth showing: during betting only once someone is all-in (otherwise unequal bets look like fake side pots);
 // a top slice nobody called is a refund, not a pot.
@@ -3457,7 +3676,7 @@ function allInPanel(d) {
 // A seat as a small tile for two or three columns: name and stack, then badges, status and the bet this round.
 function seatTile(p, d, dealerSeat, cols) {
   const me = mySeat();
-  const row = el('div', { className: 'seat tile' + (p.isToAct ? ' turn' : '') + (p.folded || p.status === 'left' ? ' folded' : '') + (me === p.seat ? ' me' : '') });
+  const row = el('div', { className: 'seat tile' + (p.isToAct ? ' turn' : '') + (p.inHand && p.allIn && !p.folded ? ' allin' : '') + (p.folded || p.status === 'left' ? ' folded' : '') + (me === p.seat ? ' me' : '') });
   row.dataset.seat = p.seat;
   const top = el('div', { className: 'ttop' });
   const nm = el('div', { className: 'nm' }, p.name);
@@ -3626,7 +3845,8 @@ function hostSuccessors() {
   const st = game, hostP = st.players.find(p => p.uid === st.host && p.status !== 'empty');
   const list = [];
   const add = uid => { if (uid && uid !== st.host && !list.includes(uid)) list.push(uid); };
-  if (hostP) (st.requests || []).filter(q => q.seat === hostP.seat).forEach(q => add(q.uid));
+  // someone asking for the host's own seat under the host's name (the host on a new phone) goes first
+  if (hostP) (st.requests || []).filter(q => q.seat === hostP.seat && q.name.trim().toLowerCase() === hostP.name.trim().toLowerCase()).forEach(q => add(q.uid));
   const co = st.players.find(p => p.uid === st.coHost && p.status === 'active');
   if (co) add(co.uid);
   const from = hostP ? hostP.seat : -1;
@@ -3649,7 +3869,7 @@ function autoHost() {
 let selfReassign = null;
 function approveOwnRequest() {
   if (!isMulti() || !conn || !conn.isHost() || !game) return;
-  const q = (game.requests || []).find(x => x.uid === myUid());
+  const q = (game.requests || []).find(x => x.uid === myUid() && game.players[x.seat] && x.name.trim().toLowerCase() === game.players[x.seat].name.trim().toLowerCase());
   if (!q || selfReassign === q.seat + ':' + game.handNo) return;
   selfReassign = q.seat + ':' + game.handNo;
   act('reassign', { seat: q.seat, uid: myUid() });
@@ -3793,7 +4013,8 @@ function renderBar(d) {
       if (c) right.append(c);
       renderButtons(d, L, bar);
     } else {
-      right.append(el('div', { className: 'state wait', id: 'turnBanner' }, 'Waiting for ' + pname(d.toAct) + '…'));
+      const tc = d.players[d.toAct] ? Math.max(0, d.currentBet - d.players[d.toAct].bet) : 0;
+      right.append(el('div', { className: 'state wait', id: 'turnBanner' }, 'Waiting for ' + pname(d.toAct) + (tc > 0 ? ' (' + chipsText(tc) + ' to call)' : ' (can check)') + '…'));
       const c = clockLine(d);
       if (c) right.append(c);
       potLine();
@@ -4029,7 +4250,8 @@ function renderButtons(d, L, bar) {
     grid.append(a);
   }
   bar.append(grid);
-  if (guard) setTimeout(() => { if (ui.btnKey === gkey) render(); }, guard + 20);
+  // unlock these same buttons (no redraw, so a finger already on a button is not lost)
+  if (guard) setTimeout(() => { if (ui.btnKey !== gkey) return; grid.classList.remove('guard'); grid.querySelectorAll('button').forEach(x => { x.disabled = false; }); }, guard + 20);
 }
 // How long new bet buttons ignore taps (ms). Off in the automated page tests unless they ask for it.
 const tapGuardMs = () => (typeof window.__pokerTapGuard === 'number' ? window.__pokerTapGuard : window.__pokerTestBackend ? 0 : 600);
@@ -4075,6 +4297,18 @@ function takeSeatCard(d) {
   }
   c.append(el('h2', {}, 'Take a seat'));
   const free = d.players.filter(p => p.status === 'empty');
+  // one tap: a name this phone already used, and someone at the table with that name = probably you on a new phone
+  const known = (localStorage.getItem(NAME_KEY) || '').trim();
+  const mine = known && d.players.find(p => (p.status === 'active' || p.status === 'left') && p.name.trim().toLowerCase() === known.toLowerCase());
+  if (mine) {
+    const b = el('button', { className: 'gold', id: 'btnThatsMe', style: 'width:100%;margin-bottom:8px' }, 'I\'m ' + mine.name + ': ask for my seat back');
+    b.onclick = () => act('claim', { seat: mine.seat, name: mine.name });
+    c.append(b);
+  } else if (known && free.length) {
+    const b = el('button', { className: 'gold', id: 'btnQuickSit', style: 'width:100%;margin-bottom:8px' }, 'Sit down as ' + known);
+    b.onclick = () => act('claim', { seat: free[0].seat, name: known });
+    c.append(b, el('div', { className: 'muted small', style: 'margin-bottom:6px' }, 'Or pick a seat:'));
+  }
   if (!free.length) c.append(el('div', { className: 'muted' }, 'The table is full.'));
   else {
     c.append(el('div', { className: 'muted', style: 'margin-bottom:4px' }, 'Tap a free seat. Play goes round the table clockwise. You join with ' + nfmt(game.startChips) + ' chips.'));
@@ -4762,14 +4996,8 @@ function renderOddsTab() {
 function loadDeck() {
   try { const d = JSON.parse(localStorage.getItem(DECK_KEY)); return d && link && d.gid === link.gid ? d : null; } catch (e) { return null; }
 }
-// Pause after a hand before the deal button works: 3 s, or 6 s when cards were shown (dealt cards). Off in page tests.
-const resultPauseMs = () => {
-  if (typeof window.__pokerResultPause === 'number') return window.__pokerResultPause;
-  if (window.__pokerTestBackend) return 0;
-  const r = game && game.lastResult;
-  const shown = r && r.cards && Object.keys(r.cards).length;
-  return shown ? 6000 + (chaosLevel() ? 5500 : 0) : 3000;
-};
+// No pause between hands (owner request 2026-12-23): the deal button works at once.
+const resultPauseMs = () => 0;
 // chaotic all-ins: more time between run-out cards, and the first card waits for the suspense of the turned-up hands
 const chaosRunExtra = h => (!chaosLevel() ? 0 : (ui.cxRun === h.no ? 1500 : (ui.cxRun = h.no, 4200)));
 function dealNext() {
@@ -4802,7 +5030,7 @@ function dealerStep() {
     return true;
   };
   const pace = h.runout ? runPace() : null;
-  if (h.phase === 'deal' && pace === 'tap') { if (ui.runTap === h.no + ':' + h.board.length) { ui.runTap = null; conn.send('board', { json: DL.boardJson(deck, h.board.length) }); } }
+  if (h.phase === 'deal' && pace === 'tap') { if (ui.runTap === h.no + ':' + h.board.length || (Number.isFinite(h.waitStart) && nowMs() - h.waitStart > 20000 && due('t' + h.no + ':' + h.board.length, 0))) { ui.runTap = null; conn.send('board', { json: DL.boardJson(deck, h.board.length) }); } }
   else if (h.phase === 'deal' && due('b' + h.no + ':' + h.board.length, h.runout ? pace * 1000 + chaosRunExtra(h) : 500)) conn.send('board', { json: DL.boardJson(deck, h.board.length) });
   if (h.phase === 'reveal') h.order.forEach(s => {
     if (!h.seats[s].folded && !h.cards[s] && due('r' + h.no + ':' + s, 500)) conn.send('show', { seat: s, json: DL.showJson(deck, s) });
@@ -4870,16 +5098,17 @@ function afterRenderMulti() {
 }
 
 // All-in reveal while the dealer's phone is away: after 5 s each player's own phone turns up its own cards.
-let ownRevealFor = null;
+let ownRevealFor = null, ownRevealAt = 0;
 function ownReveal(d, waited) {
   if (d.phase !== 'reveal' || waited < 5000 || !conn) return;
   const me = mySeat();
   if (me === null || d.dealer === myUid() || d.cards[me] || !d.players[me].inHand || d.players[me].folded) return;
   const hole = myHole(), key = d.handNo + ':' + me;
-  if (!hole || ownRevealFor === key) return;
-  ownRevealFor = key;
+  if (!hole || (ownRevealFor === key && Date.now() - ownRevealAt < 6000)) return;
+  ownRevealFor = key; ownRevealAt = Date.now();
   const r = conn.send('show', { seat: me, json: holeJson(hole) });
-  if (r.promise) r.promise.catch(() => { ownRevealFor = null; });
+  if (r.error) ownRevealFor = null;
+  else if (r.promise) r.promise.catch(() => { ownRevealFor = null; });
 }
 function tick() {
   autoHost(); approveOwnRequest();
@@ -4993,16 +5222,16 @@ function autoCoHostStep() {
   if (!game || !game.autoCoHost || game.coHost || !conn || !conn.isHost() || game.ended) return;
   const snap = conn.snapshot(), seatedUids = new Set(game.players.filter(p => p.status === 'active' && p.uid).map(p => p.uid));
   const first = (snap.effective || []).find(e => e.type === 'claim' && e.by !== game.host && seatedUids.has(e.by));
-  if (!first || autoCoTried === first.by) return;
-  autoCoTried = first.by;
+  if (!first || autoCoTried === first.by || Date.now() - (ui.autoCoAt || 0) < 10000) return;
+  autoCoTried = first.by; ui.autoCoAt = Date.now();
   const p = game.players.find(q => q.uid === first.by);
   conn.setCoHost(first.by).then(() => toast((p ? p.name : 'A player') + ' is co-host (automatic co-host is on)')).catch(() => { autoCoTried = null; });
 }
 // The main host leaving their seat: hosting goes to the next player unless they want to stay the host without a seat.
 function handOverOnLeave() {
   if (!isMainHost()) return;
-  const next = hostSuccessors().filter(u => u !== myUid())[0];
-  const p = next && game.players.find(q => q.uid === next && q.status === 'active');
+  const p = hostSuccessors().map(u => game.players.find(q => q.uid === u && q.status === 'active' && u !== myUid())).find(Boolean);
+  const next = p && p.uid;
   if (!p || !confirm('Hand hosting to ' + p.name + '?\n\nCancel = you stay the host without a seat.')) return;
   const r = conn.setHost(next);
   if (!r.error) r.promise.catch(e => toast('Not saved: ' + friendly(e)));
