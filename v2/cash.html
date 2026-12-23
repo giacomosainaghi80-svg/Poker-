@@ -3876,9 +3876,9 @@ const CHAOS_NAMES = ['Off', 'Mild', 'Spicy', 'Acid trip 🍄'];
 // hand-strength colours (spicy and acid): worst 5% rainy grey, then navy, blue, teal, green, lime, yellow, orange, red, magenta, top 5% gold
 const CHAOS_HELP = ['', 'Stamps, emoji, sounds, shakes, cartoon emotes and roasts.', 'Much more: words popping up, diagonal banners, colour flashes, emoji everywhere.', 'Everything at once, the whole screen tripping. The numbers stay readable, your sanity does not.'];
 function chaosLevel() {
-  if (!isMulti() || !game || !game.dealt || !(game.chaos > 0)) return 0;
-  const ph = localStorage.getItem(CHAOS_PHONE);
-  return ph === '0' ? 0 : ph === '1' ? Math.min(game.chaos, 1) : game.chaos;
+  if (!isMulti() || !game || !game.dealt || !game.v8) return 0;
+  const ph = localStorage.getItem(CHAOS_PHONE);                    // this phone's own choice, or the table's level
+  return /^[0-3]$/.test(ph || '') ? Number(ph) : (game.chaos || 0);
 }
 const chaosHolding = () => !!(ui.cx && (Object.values(ui.cx.hold).some(t => t > Date.now()) || ui.cx.riverUntil > Date.now()));
 function chaosMask(d) {
@@ -4005,7 +4005,7 @@ function chaosSelect(id, value) {
 function dialogChaosPhone() {
   modal('Chaos on this phone', box => {
     const cur = localStorage.getItem(CHAOS_PHONE) || 'table';
-    [['table', 'As the table (' + CHAOS_NAMES[game.chaos || 0] + ')'], ['1', 'Mild only'], ['0', 'Off on this phone']].forEach(([k, t]) => {
+    [['table', 'As the table (' + CHAOS_NAMES[game.chaos || 0] + ')'], ['0', 'Off'], ['1', 'Mild'], ['2', 'Spicy'], ['3', 'Acid trip 🍄']].forEach(([k, t]) => {
       const b = el('button', { className: k === cur ? '' : 'sec', id: 'chaos_' + k, style: 'width:100%;margin-bottom:8px' }, t);
       b.onclick = () => { if (k === 'table') localStorage.removeItem(CHAOS_PHONE); else localStorage.setItem(CHAOS_PHONE, k); closeModal(); render(); };
       box.append(b);
@@ -5738,7 +5738,7 @@ function openMenu() {
     settings('Show amounts as ' + (bbMode ? 'chips' : 'big blinds'), () => { closeModal(); toggleBB(); });
     const mine = group('Me');
     if (E.describe(game).dealt) mine('How my cards turn up…', () => dialogPeek(), 'sec', 'mnuPeek');
-    if (game.dealt && game.chaos > 0) mine('Chaos on this phone (' + CHAOS_NAMES[chaosLevel()] + (localStorage.getItem(CHAOS_MUTE) === '1' ? ', muted' : '') + ')…', () => dialogChaosPhone(), 'sec', 'mnuChaos');
+    if (game.dealt && game.v8) mine('Chaos on this phone (' + CHAOS_NAMES[chaosLevel()] + (localStorage.getItem(CHAOS_MUTE) === '1' ? ', muted' : '') + ')…', () => dialogChaosPhone(), 'sec', 'mnuChaos');
     if (isMulti() && me !== null) {
       const p = game.players[me];
       mine(p.sittingOut ? 'I\'m back (play the next hand)' : 'Sit out from the next hand', () => { closeModal(); act(p.sittingOut ? 'sitIn' : 'sitOut', { seat: me }); });
