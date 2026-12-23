@@ -2016,10 +2016,27 @@
     return Math.max(0, points[points.length - 1].chips - low);
   }
 
-  // Who pays whom, with few transfers. entries: [{name, net}] (net = chips now - bought in); amounts are whole chips.
-  function settlement(entries) {
-    const debtors = entries.filter(e => e.net < 0).map(e => ({ name: e.name, amt: -e.net })).sort((a, b) => b.amt - a.amt);
-    const creditors = entries.filter(e => e.net > 0).map(e => ({ name: e.name, amt: e.net })).sort((a, b) => b.amt - a.amt);
+  // Lines with the same name (a player left and came back, or a new player took the name) are one person when paying.
+  function mergeByName(entries, key) {
+    const by = new Map();
+    entries.forEach(e => { by.set(e.name, (by.get(e.name) || 0) + e[key]); });
+    return [...by.keys()].map(name => ({ name, [key]: by.get(name) }));
+  }
+  // Each line's result in whole cents. Rounding each line on its own can leave the total a cent off, so the cents are
+  // shared by largest remainder: everyone is within a cent of the exact value and the total is exact (0 when the chips add up).
+  // m = { chips, amount }: that many chips are worth that much money.
+  function moneyCents(entries, m) {
+    const exact = entries.map(e => Math.round(e.net * m.amount * 100 / m.chips * 1e6) / 1e6);
+    const base = exact.map(Math.floor);
+    let left = Math.round(exact.reduce((a, x) => a + x, 0)) - base.reduce((a, x) => a + x, 0);
+    const order = exact.map((x, i) => i).sort((i, j) => (exact[j] - base[j]) - (exact[i] - base[i]) || i - j);
+    for (let k = 0; left > 0 && k < order.length; k++, left--) base[order[k]]++;
+    return entries.map((e, i) => Object.assign({}, e, { cents: base[i] }));
+  }
+  // greedy: the biggest debt pays the biggest credit, which keeps the transfers few
+  function greedy(list, key) {
+    const debtors = list.filter(e => e[key] < 0).map(e => ({ name: e.name, amt: -e[key] })).sort((a, b) => b.amt - a.amt || (a.name < b.name ? -1 : 1));
+    const creditors = list.filter(e => e[key] > 0).map(e => ({ name: e.name, amt: e[key] })).sort((a, b) => b.amt - a.amt || (a.name < b.name ? -1 : 1));
     const out = [];
     let i = 0, j = 0;
     while (i < debtors.length && j < creditors.length) {
@@ -2031,8 +2048,17 @@
     }
     return out;
   }
+  // Who pays whom in money: whole cents, and every person ends at exactly their result in money.
+  function settlementCents(entries, m) {
+    const merged = mergeByName(moneyCents(entries, m), 'cents');
+    return greedy(merged, 'cents').map(t => ({ from: t.from, to: t.to, cents: t.amount }));
+  }
 
-  return { compute, awards, settlement };
+  // Who pays whom, with few transfers. entries: [{name, net}] (net = chips now - bought in); amounts are whole chips.
+  function settlement(entries) {
+    return greedy(mergeByName(entries, 'net'), 'net');
+  }
+  return { compute, awards, settlement, moneyCents, settlementCents };
 });
 
 // ---- sync.js
@@ -2766,7 +2792,7 @@
     }
   }
   function emote(kind, who, side) {
-    if (level < 1) return;
+    if (level < 1 || (level === 1 && !handEmoji)) return;      // Mild: only in the intros, the river show and the showdown
     node('cx-emote ' + (side || pick(['l', 'r'])), '', '', 2300, emoteSvg(kind, who || pick(WHO)));
   }
   let bubbleLow = false;                            // during an all-in the bubble sits at the bottom, so the pot stays visible
@@ -2869,7 +2895,7 @@
   // the page asks first how long this phone's river show lasts (it holds the card that long), then calls river()
   function riverMs(lvl, cat) {
     const L = lvl === undefined ? level : lvl;
-    if (L <= 1 && !(cat >= 6)) { nextRiver = { key: 'flip', text: 'The river…', burst: ['✨'] }; return 2000; }
+    if (L < 1) { nextRiver = { key: 'flip', text: 'The river…', burst: ['✨'] }; return 2000; }
     const pool = RIVERS.concat(ACID_RIVERS);
     let v; do { v = pool[Math.floor(Math.random() * pool.length)]; } while (v.key === lastRiver && pool.length > 1);
     lastRiver = v.key; nextRiver = v;
@@ -2946,7 +2972,7 @@
       if (after) after();
       if (v.stage) stage.textContent = v.stage[2];
       box.classList.add('open');
-      burst(v.burst, Math.round(14 * [0, 0.5, 1.8, 3][level]), 50, 42);
+      handEmoji = true; burst(v.burst, Math.round(14 * [0, 0.8, 1.8, 3][level]), 50, 42); handEmoji = false;
       if (level >= 2) flash('rgba(255,255,255,.5)');
       sound(level === 1 ? 'coin' : 'boom');
       if (level >= 3) { zoom(3); shake(2); pop('#facc15', 9); }
@@ -3152,8 +3178,7 @@
       const r = Math.random();
       if (level === 1) {
         if (r < 0.5) glow();
-        else if (r < 0.7) emote(pick(Object.keys(FACES)), pick(WHO));
-        else sound(pick(['tick', 'boing', 'coin', 'cackle']));
+        else if (r < 0.7) sound(pick(['tick', 'boing', 'coin', 'cackle']));
         return;
       }
       if (level === 2) {                                         // spicy: party, colour and emoji; the page itself stays still
