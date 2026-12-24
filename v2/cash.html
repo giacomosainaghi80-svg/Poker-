@@ -790,7 +790,7 @@
 })(typeof self !== 'undefined' ? self : this, function (OD) {
   'use strict';
 
-  const VERSION = 8;   // 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack. 7: rebuy choice, chip value. 8: showdown choice
+  const VERSION = 9;   // 9: a chip fix counts as a buy-in (chips added) or a cash-out (chips taken off). 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack. 7: rebuy choice, chip value. 8: showdown choice
   // Dealt cards, river showdown: 'choose' (each player shows or mucks in turn), 'all' (the dealer's phone turns up every hand),
   // 'auto' (as 'choose', but a hand that cannot win against the best hand shown is mucked for the player by their phone)
   const SHOWDOWNS = ['choose', 'all', 'auto'];
@@ -887,7 +887,7 @@
       autoDeal: !!cfg.autoDeal, ended: false, departed: [], requests: [], now: 0,
       keepStack: (cfg.engineVersion || 0) >= 6,   // a player who left and sits down again gets their old stack back
       v7: (cfg.engineVersion || 0) >= 7, rebuyChoice: (cfg.engineVersion || 0) >= 7 && !!cfg.rebuyChoice, money: moneyOf(cfg.money),
-      v8: (cfg.engineVersion || 0) >= 8, autoCoHost: (cfg.engineVersion || 0) >= 8 && !!cfg.autoCoHost,
+      v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, autoCoHost: (cfg.engineVersion || 0) >= 8 && !!cfg.autoCoHost,
       chaos: (cfg.engineVersion || 0) >= 8 && isInt(cfg.chaos) && cfg.chaos >= 0 && cfg.chaos <= 3 ? cfg.chaos : 0, showdown: (cfg.engineVersion || 0) >= 8 && SHOWDOWNS.includes(cfg.showdown) ? cfg.showdown : 'choose',
       dealt: !!cfg.dealt, hints: cfg.hints !== false,
       voidMinutes: isInt(cfg.voidMinutes) && cfg.voidMinutes > 0 && cfg.voidMinutes <= 60 ? cfg.voidMinutes : 0,
@@ -909,7 +909,7 @@
     });
     const levelMinutes = cfg.levelMinutes > 0 ? cfg.levelMinutes : 0;
     return {
-      v: VERSION, players, sb: cfg.sb, bb: cfg.sb * 2, money: moneyOf(cfg.money), v8: (cfg.engineVersion || 0) >= 8,
+      v: VERSION, players, sb: cfg.sb, bb: cfg.sb * 2, money: moneyOf(cfg.money), v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9,
       levelMinutes, ladder: levelMinutes ? (cfg.ladder || makeLadder(cfg.sb, 25)) : null,
       timer: { startT: null, pausedMs: 0, pausedAt: null },
       button: null, handNo: 0, hand: null, lastResult: null,
@@ -1479,6 +1479,7 @@
         if (st.hand) return fail('adjust is only allowed between hands');
         if (!isInt(ev.delta) || p.chips + ev.delta < 0) return fail('invalid adjustment');
         p.chips += ev.delta;
+        if (st.v9) { if (ev.delta > 0) p.buyIn += ev.delta; else p.cashOut = (p.cashOut || 0) - ev.delta; }   // the results keep adding up
         break;
       }
       case 'join': {                              // one phone only; during a hand the new player waits for the next one
@@ -1711,7 +1712,7 @@
       lastAction: h && h.lastAction ? h.lastAction : null, requests: st.requests || [],
       nextButton: h ? null : nextButtonOf(st),
       dealt: !!st.dealt, hints: st.hints !== false, voidMinutes: st.voidMinutes || 0,
-      resets: st.resets || [], v8: !!st.v8, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0,
+      resets: st.resets || [], v8: !!st.v8, v9: !!st.v9, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0,
       showdown: st.showdown || 'choose', handShowdown: h && h.showdown ? h.showdown : null,
       board: h && h.board ? h.board.slice() : [], cards: h && h.cards ? clone(h.cards) : {}, mucked: h && h.mucked ? clone(h.mucked) : {},
       showTurn: h && h.phase === 'show' ? h.showTurn : null, dealer: h && h.dealer ? h.dealer : null,
@@ -2034,7 +2035,7 @@
     let left = Math.round(exact.reduce((a, x) => a + x, 0)) - base.reduce((a, x) => a + x, 0);
     const order = exact.map((x, i) => i).sort((i, j) => (exact[j] - base[j]) - (exact[i] - base[i]) || i - j);
     for (let k = 0; left > 0 && k < order.length; k++, left--) base[order[k]]++;
-    return entries.map((e, i) => Object.assign({}, e, { cents: base[i] }));
+    return entries.map((e, i) => Object.assign({}, e, { cents: base[i] + 0 }));   // + 0 turns -0 into 0
   }
   // greedy: the biggest debt pays the biggest credit, which keeps the transfers few
   function greedy(list, key) {
@@ -2755,7 +2756,7 @@
 
   // ------------------------------------------------------------------ the overlay
   let layer = null, level = 0, live = 0, reduce = false;
-  const MAXES = [0, 110, 200, 300];                 // particles on screen at once, per level
+  const MAXES = [0, 90, 160, 220];                  // particles on screen at once, per level (kept low enough for older phones)
   const maxNow = () => Math.round((MAXES[level] || 110) * [1, 0.75, 0.55][calm]);
   function ensure() {
     if (typeof document === 'undefined') return null;
@@ -2768,6 +2769,8 @@
     return layer;
   }
   // text is always set with textContent (names come from the database); only the constant emote SVG uses innerHTML
+  // an effect leaves the screen once: removed early (replaced, skipped) or at its time, the count goes down only once
+  function drop(n) { if (!n || n._gone) return; n._gone = true; n.remove(); live = Math.max(0, live - 1); }
   function node(cls, text, style, ms, svg) {
     const L = ensure(); if (!L) return null;
     const n = document.createElement('div');
@@ -2776,7 +2779,7 @@
     if (style) n.setAttribute('style', style);
     L.append(n);
     live++;
-    setTimeout(() => { n.remove(); live--; }, ms || 2000);
+    setTimeout(() => drop(n), ms || 2000);
     return n;
   }
   const esc = t => String(t);
@@ -2837,7 +2840,7 @@
     return;                                          // owner 2026-12-23: no banners
     if (reduce || !ensure()) return;
     const now = layer.querySelectorAll('.cx-diag');                // never more than 1 (2 on acid) so the numbers stay readable
-    if (now.length >= (level >= 3 ? 2 : 1)) { now[0].remove(); live--; }
+    if (now.length >= (level >= 3 ? 2 : 1)) { drop(now[0]); }
     node('cx-diag', (' ' + (text || pick(WORDS)) + ' ✦').repeat(10), 'top:' + rand(15, 75).toFixed(0) + '%;--rot:' + (Math.random() < 0.5 ? -1 : 1) * rand(12, 24).toFixed(0) + 'deg;--c:hsl(' + hue() + ',95%,60%)', 3000);
   }
   function tint() { if (!reduce) node('cx-flash', '', 'background:hsla(' + hue() + ',95%,55%,.3)', 600); }
@@ -3098,7 +3101,7 @@
         case 'win': rain(['🍿', '🎉'], n(14)); sound('fanfare'); say(m.spectator ? 'win' : 'win', { name: m.name, pot: m.pot }); break;
         case 'suspense': {
           const prev = layer && layer.querySelector('.cx-suspense');
-          if (prev) { prev.remove(); live--; }
+          if (prev) drop(prev);
           const nd = node('cx-suspense', '', '', m.ms || 4800);
           if (nd) {
             const d1 = document.createElement('span'), d2 = document.createElement('b');
@@ -3263,7 +3266,7 @@
   // tap to skip on this phone: clear the full-screen intro and the suspense (and the river show when asked)
   function skip(withRiver) {
     if (!layer) return;
-    layer.querySelectorAll('.cx-intro, .cx-suspense, .cx-stamp' + (withRiver ? ', .cx-river' : '')).forEach(e => e.remove());
+    layer.querySelectorAll('.cx-intro, .cx-suspense, .cx-stamp' + (withRiver ? ', .cx-river' : '')).forEach(drop);
   }
   function setMuted(m) { muted = !!m; }
   function setBubbleLow(on) { bubbleLow = !!on; }
@@ -3279,7 +3282,12 @@
     if (f || (tierOf(cards) === 10 && level >= 3)) return INTRO_MS + 300;          // every full-screen hand intro: 4.5 s   // the full-screen intro, then a beat
     return level === 1 ? 1000 : 1400;
   }
-  return { riverMs, skip, get calm() { return calm; }, introMs, LEVELS, LINES, FAMOUS, FINAL, RANKING, famous, startPct, tierOf, river, setBubbleLow, scene, leaderOf, play, ambient, setLevel, setMuted, unlock, emoteSvg, fill,
+  function clearCover() {
+    if (!layer) return;
+    layer.querySelectorAll('.cx-intro, .cx-river, .cx-suspense, .cx-kaleido, .cx-flash, .cx-facts, .cx-stamp').forEach(drop);
+    if (typeof document !== 'undefined') ['cx-mirror', 'cx-melt', 'cx-breathe', 'cx-zoom', 'cx-chroma', 'cx-wash'].forEach(c => document.body.classList.remove(c));
+  }
+  return { clearCover, riverMs, skip, get calm() { return calm; }, introMs, LEVELS, LINES, FAMOUS, FINAL, RANKING, famous, startPct, tierOf, river, setBubbleLow, scene, leaderOf, play, ambient, setLevel, setMuted, unlock, emoteSvg, fill,
     get level() { return level; }, get muted() { return muted; } };
 });
 
@@ -4269,6 +4277,7 @@ function chaosMask(d) {
   const lvl = chaosLevel();
   CX.setLevel(lvl); CX.setMuted(localStorage.getItem(CHAOS_MUTE) === '1');
   if (!lvl || !d.dealt) { ui.cx = null; CX.ambient(false); return d; }
+  if (d.phase === 'betting' && d.toAct === mySeat()) { CX.clearCover(); CX.ambient(false); }
   const r = game.lastResult, idle = d.phase === 'idle';
   const hand = idle ? (r && r.hand) || d.handNo : d.handNo;
   const real = idle ? (r && r.hand === hand && r.cards ? r.cards : {}) : d.cards;
@@ -4312,7 +4321,7 @@ function chaosMask(d) {
     const seats = r0.info.seats;
     m = Object.assign(m, { phase: 'deal', runout: true, handNo: r0.hand, board: r0.board.slice(0, 4), cards: Object.assign({}, r0.cards || {}), mucked: {},
       pot: Object.values(seats).reduce((a, x) => a + x.total, 0), toAct: null, showTurn: null, waitStart: null, lastAction: null, chaosRiver: true,
-      players: d.players.map(p => (seats[p.seat] ? Object.assign({}, p, { inHand: true, folded: !!seats[p.seat].folded, allIn: !seats[p.seat].folded, chips: seats[p.seat].start - seats[p.seat].total, bet: 0, total: seats[p.seat].total }) : Object.assign({}, p, { inHand: false }))) });
+      players: d.players.map(p => (seats[p.seat] ? Object.assign({}, p, { inHand: true, folded: !!seats[p.seat].folded, allIn: !seats[p.seat].folded && (seats[p.seat].allIn || seats[p.seat].start - seats[p.seat].total === 0), chips: seats[p.seat].start - seats[p.seat].total, bet: 0, total: seats[p.seat].total }) : Object.assign({}, p, { inHand: false }))) });
   }
   held.forEach(s => { delete m.cards[s]; });
   if (idle && !riverHeld) m.resultHeld = true;
@@ -4405,7 +4414,7 @@ function chaosScene(d) {
   // hands turned up by a tap to skip come up quietly: no intro, no suspense
   const shown = ui.cx.skipUntil && Date.now() < ui.cx.skipUntil ? moments.filter(m => !/^(famous|premium|suspense)$/.test(m.type)) : moments;
   CX.play(shown, { cardName: c => PokerOdds.cardName(c) });
-  CX.ambient(snap.allin || snap.showdown || chaosHolding());
+  CX.ambient((snap.allin || snap.showdown || chaosHolding()) && !(d.phase === 'betting' && d.toAct === mySeat()));
 }
 function chaosSelect(id, value) {
   const sel = el('select', { id, style: 'width:100%' });
@@ -5102,6 +5111,15 @@ function preselectRow(d) {
   return row;
 }
 
+// A call that needs a second tap: it puts you all-in, or the bet you are calling is someone's all-in.
+function allInCall(seat, L) {
+  const h = game && game.hand;
+  if (!h || !h.seats || !h.seats[seat] || L.canCheck) return null;
+  const me = h.seats[seat], top = Math.max(...Object.values(h.seats).map(x => x.bet || 0));
+  if (L.callAmount >= me.chips) return 'Call ' + chipsText(L.callAmount) + '? This puts you all-in.';
+  const shover = Object.values(h.seats).find(x => x.seat !== seat && x.allIn && !x.folded && (x.bet || 0) === top && top > 0);
+  return shover ? (pname(shover.seat) + ' is all-in. Call ' + chipsText(L.callAmount) + '?') : null;
+}
 const actForKey = d => d.handNo + ':' + d.toAct + ':' + (game.hand ? game.hand.turnStart : '');
 
 function renderButtons(d, L, bar) {
@@ -5124,7 +5142,7 @@ function renderButtons(d, L, bar) {
     act('action', { seat, kind: 'fold' });
   }));
   grid.append(L.canCheck ? btn('sec main', 'btnCheck', 'Check', () => act('action', { seat, kind: 'check' }))
-    : btn('main', 'btnCall', 'Call ' + chipsText(L.callAmount), () => act('action', { seat, kind: 'call' })));
+    : btn('main', 'btnCall', 'Call ' + chipsText(L.callAmount), () => { const q = allInCall(seat, L); if (q && !confirm(q)) return; act('action', { seat, kind: 'call' }); }));
   const canRaise = (L.canBet || L.canRaise) && L.minTo < L.maxTo;
   if (canRaise) grid.append(btn('gold', 'btnRaise', (L.canBet ? 'Bet' : 'Raise') + '…', () => { ui.raise = { amount: L.minTo }; render(); }));
   if (L.canAllIn) {
@@ -5366,7 +5384,7 @@ function saveResults() {
 function leaderboardTable(ledger) {
   const rows = ledger.slice().sort((a, b) => b.net - a.net);
   const t = el('table', { id: 'leaderTable' });
-  const head = el('tr'), m = chipMoney();
+  const head = el('tr'), m = chipMoney(), cents = m ? centsOf(ledger, m) : null;
   ['#', 'Player', 'In', 'Chips', 'Net'].concat(m ? ['Cash'] : []).forEach(h => head.append(el('th', {}, h)));
   t.append(head);
   rows.forEach((p, i) => {
@@ -5374,7 +5392,7 @@ function leaderboardTable(ledger) {
     const nameTd = el('td', { style: 'text-align:left' }, p.name + (p.left ? ' (left)' : ''));
     tr.append(el('td', {}, String(i + 1)), nameTd, el('td', {}, chipsText(p.buyIn)), el('td', {}, chipsText(p.chips)),
       el('td', { className: p.net > 0 ? 'pos' : p.net < 0 ? 'neg' : '' }, (p.net > 0 ? '+' : '') + chipsText(p.net)));
-    if (m) tr.append(el('td', { className: p.net > 0 ? 'pos' : p.net < 0 ? 'neg' : '' }, signedMoney(p.net, m)));
+    if (m) tr.append(el('td', { className: p.net > 0 ? 'pos' : p.net < 0 ? 'neg' : '' }, centsFmt(cents.get(p), m)));
     t.append(tr);
   });
   return t;
@@ -5571,7 +5589,7 @@ function summaryCanvas() {
   const c = document.createElement('canvas');
   const g = c.getContext && c.getContext('2d');
   if (!g) return null;
-  const rows = s.ledger.slice().sort((a, b) => b.net - a.net), plan = ST.settlement(s.ledger), hl = highlights(s).slice(0, 1), aw = nightAwards(s).slice(0, 4);
+  const mm = chipMoney(), rowCents = mm ? centsOf(s.ledger, mm) : null, rows = s.ledger.slice().sort((a, b) => b.net - a.net), plan = mm ? ST.settlementCents(s.ledger, mm) : ST.settlement(s.ledger), hl = highlights(s).slice(0, 1), aw = nightAwards(s).slice(0, 4);
   const W = 1080, H = 300 + rows.length * 80 + (plan.length ? 110 + plan.length * 58 : 0) + (hl.length ? 120 : 0) + (aw.length ? 110 + aw.length * 58 : 0) + 80;
   c.width = W; c.height = H;
   g.fillStyle = '#111827'; g.fillRect(0, 0, W, H);
@@ -5585,13 +5603,13 @@ function summaryCanvas() {
     g.fillText((i + 1) + '. ' + r.name + (r.left ? ' (left)' : ''), 80, y);
     g.fillStyle = r.net > 0 ? '#34d399' : r.net < 0 ? '#f87171' : '#9ca3af';
     g.font = 'bold 42px sans-serif'; g.textAlign = 'right';
-    g.fillText((r.net > 0 ? '+' : '') + nfmt(r.net) + (chipMoney() ? '  ' + signedMoney(r.net, chipMoney()) : ''), W - 80, y); g.textAlign = 'left';
+    g.fillText((r.net > 0 ? '+' : '') + nfmt(r.net) + (mm ? '  ' + centsFmt(rowCents.get(r), mm) : ''), W - 80, y); g.textAlign = 'left';
     y += 80;
   });
   if (plan.length) {
     y += 50; g.fillStyle = '#9ca3af'; g.font = '34px sans-serif'; g.fillText('Who pays whom', 70, y); y += 60;
     g.fillStyle = '#f9fafb'; g.font = '38px sans-serif';
-    plan.forEach(t => { g.fillText(t.from + ' pays ' + t.to + ' ' + (chipMoney() ? moneyOf(t.amount, chipMoney()) : nfmt(t.amount)), 70, y); y += 58; });
+    plan.forEach(t => { g.fillText(t.from + ' pays ' + t.to + ' ' + (mm ? centsFmt(t.cents, mm).replace(/^\+/, '') : nfmt(t.amount)), 70, y); y += 58; });
   }
   if (hl.length) { y += 50; g.fillStyle = '#fbbf24'; g.font = '34px sans-serif'; g.fillText(hl[0], 70, y); y += 20; }
   if (aw.length) {
@@ -6029,9 +6047,13 @@ function afterRenderMulti() {
       preFired = key;
       const L = E.legalActions(game, me), k = ui.pre.kind;
       ui.pre = null;
+      // "Call any" never calls an all-in by itself: that call always asks first
+      if (k === 'ca' && !L.canCheck && allInCall(me, L)) { toast('Someone is all-in: your pre-selected Call was cancelled. Decide now.'); render(); }
+      else {
       const kind = k === 'cf' ? (L.canCheck ? 'check' : 'fold') : k === 'ca' ? (L.canCheck ? 'check' : 'call') : (L.canCheck ? 'check' : null);
       if (kind) setTimeout(() => act('action', { seat: me, kind }), 0);
       else { toast('Someone bet: your pre-selected Check was cancelled.'); render(); }
+      }
     }
   }
   if (game.autoDeal && canControl() && d.phase === 'idle' && game.lastResult && autoDealFor !== game.handNo) {
@@ -6523,14 +6545,14 @@ function currentStats() {
 
 function resultsTable(ledger) {
   const t = el('table', { id: 'resultsTable' });
-  const head = el('tr'), m = chipMoney();
+  const head = el('tr'), m = chipMoney(), cents = m ? centsOf(ledger, m) : null;
   ['Player', 'Bought in', 'Chips', 'Net'].concat(m ? ['Cash'] : []).forEach(h => head.append(el('th', {}, h)));
   t.append(head);
   ledger.forEach(p => {
     const tr = el('tr');
     tr.append(el('td', {}, p.name + (p.left ? ' (left)' : '')), el('td', {}, nfmt(p.buyIn)), el('td', {}, nfmt(p.chips)),
       el('td', { className: p.net > 0 ? 'pos' : p.net < 0 ? 'neg' : '' }, (p.net > 0 ? '+' : '') + nfmt(p.net)));
-    if (m) tr.append(el('td', { className: p.net > 0 ? 'pos' : p.net < 0 ? 'neg' : '' }, signedMoney(p.net, m)));
+    if (m) tr.append(el('td', { className: p.net > 0 ? 'pos' : p.net < 0 ? 'neg' : '' }, centsFmt(cents.get(p), m)));
     t.append(tr);
   });
   return t;
@@ -6540,14 +6562,19 @@ const resetNote = () => (game && game.resets && game.resets.length ? ' Chips inc
 const chipMoney = () => (game && game.money) || ui.localMoney || null;
 const moneyOf = (chips, m) => moneyFmt(chips / m.chips * m.amount, m);
 const signedMoney = (chips, m) => (chips > 0 ? '+' : chips < 0 ? '-' : '') + moneyOf(Math.abs(chips), m);
+// money shown from whole cents: every line is within a cent of the exact value and the lines always add up (ST.moneyCents)
+const centsFmt = (c, m) => (c < 0 ? '-' : c > 0 ? '+' : '') + (m.cur || '') + (Math.abs(c) / 100).toFixed(2).replace(/\.00$/, '');
+const centsOf = (ledger, m) => { const c = ST.moneyCents(ledger, m), map = new Map(); ledger.forEach((e, i) => map.set(e, c[i].cents)); return map; };
 const moneyFmt = (v, m) => (m.cur || '') + (Math.round(v * 100) / 100).toFixed(2).replace(/\.00$/, '');
 function settlementList(ledger) {
-  const plan = ST.settlement(ledger);
-  const box = el('div', { id: 'settlement', style: 'margin-top:10px' });
   const m = chipMoney();
+  const plan = m ? ST.settlementCents(ledger, m) : ST.settlement(ledger);
+  const box = el('div', { id: 'settlement', style: 'margin-top:10px' });
   box.append(el('div', { className: 'muted' }, 'Who pays whom' + (m ? ' (' + nfmt(m.chips) + ' chips = ' + moneyFmt(m.amount, m) + '):' : ' (in chips):')));
   if (!plan.length) box.append(el('div', {}, 'Nobody owes anything.'));
-  plan.forEach(x => box.append(el('div', {}, x.from + ' pays ' + x.to + ' ' + (m ? moneyFmt(x.amount / m.chips * m.amount, m) + ' (' + nfmt(x.amount) + ' chips)' : nfmt(x.amount)))));
+  // in money, the chips are added when the payment is a whole number of chips (otherwise they would be a rounded guess)
+  const chipsOfCents = c => { const x = Math.round(c * m.chips / (m.amount * 100) * 1e6) / 1e6; return Number.isInteger(x) ? ' (' + nfmt(x) + ' chips)' : ''; };
+  plan.forEach(x => box.append(el('div', {}, x.from + ' pays ' + x.to + ' ' + (m ? centsFmt(x.cents, m).replace(/^\+/, '') + chipsOfCents(x.cents) : nfmt(x.amount)))));
   return box;
 }
 
