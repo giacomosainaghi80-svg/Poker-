@@ -408,6 +408,12 @@
   @keyframes cxClaw { 0% { transform:translateY(-55vh); } 30% { transform:translateY(0); } 40% { transform:translateY(0); } 55% { transform:translateY(-12vh) rotate(-12deg); } 62% { transform:translateY(-10vh) rotate(14deg); } 70% { transform:translateY(-14vh) rotate(-6deg); } 80% { transform:translateY(-14vh); } 100% { transform:translateY(-14vh); } }
   @keyframes cxGrab { 0%, 34% { opacity:0; } 36%, 100% { opacity:1; } 60% { transform:translateY(16px) rotate(18deg); } 66% { transform:translateY(4px); } }
   /* scratch card: played with a finger; the chaos layer ignores taps, this canvas takes them */
+  .cx-snow { top:-30px; color:#fff; opacity:.85; text-shadow:0 0 6px rgba(255,255,255,.8); animation:cxSnow linear forwards; }
+  @keyframes cxSnow { to { transform:translate(var(--sway), 105vh) rotate(200deg); } }
+  .cx-river.v-present .rstage.hit { animation:cxEggHit .25s ease-out; }
+  /* the river of a normal hand: a lighter, quicker show, the table stays readable around it */
+  .cx-river.quick { background:rgba(0,0,0,.18); }
+  .cx-river.quick .rstage { font-size:90px; }
   .cx-river .regg { font-size:120px; pointer-events:auto; cursor:pointer; filter:drop-shadow(0 0 24px #fde68a); transform:rotate(calc(var(--crack, 0) * 6deg)); }
   .cx-river .regg.hit { animation:cxEggHit .25s ease-out; }
   @keyframes cxEggHit { 0% { transform:scale(1.15) rotate(-12deg); } 100% { transform:rotate(calc(var(--crack, 0) * 6deg)); } }
@@ -894,7 +900,7 @@
       keepStack: (cfg.engineVersion || 0) >= 6,   // a player who left and sits down again gets their old stack back
       v7: (cfg.engineVersion || 0) >= 7, rebuyChoice: (cfg.engineVersion || 0) >= 7 && !!cfg.rebuyChoice, money: moneyOf(cfg.money),
       v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, autoCoHost: (cfg.engineVersion || 0) >= 8 && !!cfg.autoCoHost,
-      chaos: (cfg.engineVersion || 0) >= 8 && isInt(cfg.chaos) && cfg.chaos >= 0 && cfg.chaos <= 3 ? cfg.chaos : 0, showdown: (cfg.engineVersion || 0) >= 8 && SHOWDOWNS.includes(cfg.showdown) ? cfg.showdown : 'choose',
+      chaos: (cfg.engineVersion || 0) >= 8 && isInt(cfg.chaos) && cfg.chaos >= 0 && cfg.chaos <= ((cfg.engineVersion || 0) >= 9 ? 4 : 3) ? cfg.chaos : 0, showdown: (cfg.engineVersion || 0) >= 8 && SHOWDOWNS.includes(cfg.showdown) ? cfg.showdown : 'choose',
       dealt: !!cfg.dealt, hints: cfg.hints !== false,
       voidMinutes: isInt(cfg.voidMinutes) && cfg.voidMinutes > 0 && cfg.voidMinutes <= 60 ? cfg.voidMinutes : 0,
       players: Array.from({ length: MAX_PLAYERS }, (_, i) => ({ seat: i, name: '', chips: 0, buyIn: 0, status: 'empty', uid: null, sittingOut: false })),
@@ -1622,7 +1628,7 @@
         if (o.turnClock !== undefined) { if (!isInt(o.turnClock) || o.turnClock < 0 || o.turnClock > 600) return fail('turn clock must be 0 to 600 seconds'); st.turnClock = o.turnClock; }
         if (o.autoDeal !== undefined) st.autoDeal = !!o.autoDeal;
         if (o.hints !== undefined) st.hints = !!o.hints;
-        if (o.chaos !== undefined) { if (!st.v8) return fail('this table was created with an older version'); if (!isInt(o.chaos) || o.chaos < 0 || o.chaos > 3) return fail('chaos is 0 to 3'); st.chaos = o.chaos; }
+        if (o.chaos !== undefined) { if (!st.v8) return fail('this table was created with an older version'); if (!isInt(o.chaos) || o.chaos < 0 || o.chaos > (st.v9 ? 4 : 3)) return fail('chaos is 0 to ' + (st.v9 ? 4 : 3)); st.chaos = o.chaos; }   // 4 = Christmas (engine 9)
         if (o.autoCoHost !== undefined) { if (!st.v8) return fail('this table was created with an older version'); st.autoCoHost = !!o.autoCoHost; }
         if (o.money !== undefined) st.money = moneyOf(o.money);
         if (o.rebuyChoice !== undefined) { if (!st.v7) return fail('this table was created with an older version'); st.rebuyChoice = !!o.rebuyChoice; }
@@ -2762,7 +2768,7 @@
 
   // ------------------------------------------------------------------ the overlay
   let layer = null, level = 0, live = 0, reduce = false;
-  const MAXES = [0, 90, 110, 150];                  // particles on screen at once, per level (kept low enough for older phones)
+  const MAXES = [0, 90, 80, 150];                  // particles on screen at once, per level (kept low enough for older phones)
   const maxNow = () => Math.round((MAXES[level] || 110) * [1, 0.75, 0.55][calm]);
   function ensure() {
     if (typeof document === 'undefined') return null;
@@ -2792,7 +2798,31 @@
   const rand = (a, b) => a + Math.random() * (b - a);
   // stamps come one after another (never on top of each other); a queue longer than about 2.5 s drops the extra ones
   let nextStamp = 0;
+  // ---- Christmas: the Mild effects in Christmas clothes (snow, presents, Santa, coal)
+  let theme = null, busyEnd = 0;                     // busyEnd: when the full-screen moments on this phone are over
+  const XMAS_EMOJI = ['🎄', '🎅', '🎁', '⛄', '❄️', '🦌', '🔔', '⭐', '🍪', '🧦'];
+  const XMAS_COLORS = ['#dc2626', '#16a34a', '#facc15'];
+  const XMAS_STAMP = {
+    'ALL IN!!!': 'ALL IN, HO HO HO!', 'RIVERED!': 'SANTA DELIVERS', 'BAD BEAT': 'LUMP OF COAL', 'COOLER': 'FROZEN SOLID ❄', 'COMEBACK!': 'CHRISTMAS MIRACLE',
+    'SUCK OUT!!': 'STOLEN FROM SANTA', 'FROM THE DEAD': 'BACK FROM THE NORTH POLE', 'ON FIRE': 'ROASTING CHESTNUTS', 'HIGH CARD?!': 'ONE SAD STOCKING', 'WORST TO FIRST': 'NAUGHTY TO NICE',
+  };
+  const XMAS_LINES = [
+    'Ho ho ho! {name} unwraps the pot.', 'Santa checked the list twice. {name} was nice.', '{name} gets the presents. Everyone else gets socks.',
+    'All I want for Christmas is that pot. Ask {name}.', 'Somebody is getting coal this year. Not {name}.', 'The elves counted the chips: {name} wins.',
+    'Jingle all the way to the bank, {name}.', 'A Christmas miracle for {name}. The rest of you, eggnog.',
+  ];
+  function setTheme(t) { const was = theme; theme = t || null; if (theme && !was) snow(true); if (!theme && was) snow(false); }
+  // gentle snow at the table the whole time Christmas is on
+  let snowT = null;
+  function snow(on) {
+    if (snowT) { clearInterval(snowT); snowT = null; }
+    if (!on || reduce || typeof setInterval !== 'function') return;
+    snowT = setInterval(() => { if (!theme || !level || live > maxNow() * 0.6 || !ensure()) return;
+      node('cx-snow', '❄\uFE0E', 'left:' + rand(0, 98).toFixed(1) + '%;font-size:' + rand(10, 22).toFixed(0) + 'px;animation-duration:' + rand(5, 9).toFixed(1) + 's;--sway:' + rand(-40, 40).toFixed(0) + 'px', 9500); }, 450);
+  }
+  const xmasList = list => (theme === 'xmas' ? XMAS_EMOJI : list);
   function stamp(text, color, big) {
+    if (theme === 'xmas') { text = XMAS_STAMP[text] || text; color = pick(XMAS_COLORS); }
     const now = Date.now(), wait = Math.max(0, nextStamp - now);
     if (wait > 2500) return;
     nextStamp = now + wait + (level >= 3 ? 450 : 1050);
@@ -2802,13 +2832,15 @@
   let handEmoji = false;                            // on Mild only the hand's own emoji fall (famous hands, the winning hand)
   function rain(emojis, n, dur) {
     if (level === 1 && !handEmoji) return;
-    if (level >= 2) n = Math.round(n * 0.65);   // Spicy and Acid: about a third fewer emoji
+    emojis = xmasList(emojis);
+    if (level >= 2) n = Math.round(n * (level === 2 ? 0.45 : 0.65));   // Spicy about half, Acid about a third fewer
     n = Math.min(n, maxNow() - live); if (n <= 0) return;
     for (let i = 0; i < n; i++) node('cx-drop', esc(pick(emojis)), 'left:' + rand(0, 96).toFixed(1) + '%;font-size:' + rand(22, 46).toFixed(0) + 'px;animation-duration:' + rand(1.6, 3.2).toFixed(2) + 's;animation-delay:' + rand(0, (dur || 1.2)).toFixed(2) + 's;--sway:' + rand(-60, 60).toFixed(0) + 'px', 4600);
   }
   function burst(emojis, n, x, y) {
     if (level === 1 && !handEmoji) return;
-    if (level >= 2) n = Math.round(n * 0.65);   // Spicy and Acid: about a third fewer emoji
+    emojis = xmasList(emojis);
+    if (level >= 2) n = Math.round(n * (level === 2 ? 0.45 : 0.65));   // Spicy about half, Acid about a third fewer
     n = Math.min(n, maxNow() - live); if (n <= 0) return;
     for (let i = 0; i < n; i++) {
       const a = rand(0, Math.PI * 2), r = rand(80, 220);
@@ -2924,15 +2956,22 @@
     '<rect x="14" y="44" width="92" height="48" rx="4" fill="#9a6430" stroke="#3b2210" stroke-width="3"/>' +
     '<path d="M14 60 H106 M14 76 H106" stroke="#6b4220" stroke-width="2"/><rect x="26" y="44" width="8" height="48" fill="#c9a227"/><rect x="86" y="44" width="8" height="48" fill="#c9a227"/>' +
     '<rect x="51" y="50" width="18" height="20" rx="3" fill="#facc15" stroke="#92400e" stroke-width="2"/><circle cx="60" cy="58" r="3" fill="#3b2210"/></svg>';
+  const PRESENT = open => '<svg viewBox="0 0 120 110" width="150" height="138" aria-hidden="true">' +
+    '<rect x="16" y="46" width="88" height="58" rx="4" fill="#dc2626" stroke="#7f1d1d" stroke-width="3"/><rect x="54" y="46" width="12" height="58" fill="#facc15"/>' +
+    (open ? '<g transform="translate(-14 -30) rotate(-25 60 40)">' : '<g>') +
+    '<rect x="10" y="30" width="100" height="18" rx="4" fill="#ef4444" stroke="#7f1d1d" stroke-width="3"/><rect x="54" y="30" width="12" height="18" fill="#facc15"/>' +
+    '<path d="M60 30 C40 6 26 22 60 30 C94 22 80 6 60 30 Z" fill="#facc15" stroke="#a16207" stroke-width="2"/></g></svg>';
+  const PRESENT_SHOW = { key: 'present', text: 'Tap to unwrap the present! (or wait)', burst: ['🎁', '✨', '⭐'], ms: 4600 };
   let lastRiver = '', nextRiver = null;
   // the page asks first how long this phone's river show lasts (it holds the card that long), then calls river()
   function riverMs(lvl, cat, notAllIn) {
     const L = lvl === undefined ? level : lvl;
-    if (L < 1) { nextRiver = { key: 'flip', text: 'The river…', burst: ['✨'] }; return 2000; }
+    if (theme === 'xmas' && L >= 1) { /* Christmas: always a show */ }
+    else if (L < 1) { nextRiver = { key: 'flip', text: 'The river…', burst: ['✨'] }; return 2000; }
     const pool = RIVERS.concat(ACID_RIVERS);
-    let v; do { v = pool[Math.floor(Math.random() * pool.length)]; } while (v.key === lastRiver && pool.length > 1);
+    let v; do { v = theme === 'xmas' && Math.random() < 0.5 ? PRESENT_SHOW : pool[Math.floor(Math.random() * pool.length)]; } while (v.key === lastRiver && pool.length > 1);
     lastRiver = v.key; nextRiver = v;
-    if (notAllIn) return v.ms ? v.ms - (L >= 3 ? 0 : 600) : (L >= 3 ? 4200 : 2000);   // hands-on shows keep their time
+    if (notAllIn) return v.ms ? v.ms - (L >= 3 ? 800 : 1400) : (L >= 3 ? 3000 : 1600);   // normal hands: quicker, so the betting flows
     return v.ms ? v.ms - (L >= 3 ? 0 : 600) : (L >= 3 ? 4200 : 3400);   // Mild shows run as long as Spicy ones
   }
   const el = (cls, text, parent) => { const d = document.createElement('div'); d.className = cls; if (text) d.textContent = text; if (parent) parent.append(d); return d; };
@@ -2941,7 +2980,7 @@
   function river(card, ms) {
     if (!level || !ensure()) return;
     const v = nextRiver || (riverMs(), nextRiver); nextRiver = null;
-    const box = node('cx-river l' + level + ' v-' + v.key + (level >= 3 ? ' big' : ''), '', '--ms:' + ms + 'ms', ms + 450);
+    const box = node('cx-river l' + level + ' v-' + v.key + (level >= 3 && !card.quick ? ' big' : '') + (card.quick ? ' quick' : ''), '', '--ms:' + ms + 'ms', ms + 450);
     if (!box) return;
     const stage = el('rstage', v.stage ? v.stage[0] : ''), cap = el('rcap', v.text), card0 = el('rcard' + (card.red ? ' red' : ''), card.text);
     box.append(stage, cap);
@@ -3014,6 +3053,12 @@
         after = () => { L0.style.transform = 'translateX(-100%)'; R0.style.transform = 'translateX(100%)'; };
         break;
       }
+      case 'present': {
+        stage.innerHTML = PRESENT(false); stage.style.pointerEvents = 'auto'; let taps = 0;
+        stage.addEventListener('pointerdown', () => { sound('tick'); stage.classList.remove('hit'); void stage.offsetWidth; stage.classList.add('hit'); if (++taps >= 2) openNow(); });
+        after = () => { stage.innerHTML = PRESENT(true); };
+        break;
+      }
       case 'chest': { stage.innerHTML = CHEST(false); after = () => { stage.innerHTML = CHEST(true); }; break; }
       case 'gacha': { stage.textContent = '🎰'; el('rcapsule', '', box); break; }
       case 'penalty': { stage.textContent = '🥅'; el('rball', '⚽', box); el('rkeeper', '🧤', box); break; }
@@ -3033,7 +3078,7 @@
       handEmoji = true; burst(v.burst, Math.round(14 * [0, 0.8, 1.8, 3][level]), 50, 42); handEmoji = false;
       if (level >= 2) flash('rgba(255,255,255,.5)');
       sound(level === 1 ? 'coin' : 'boom');
-      if (level >= 3) { zoom(3); shake(2); pop('#facc15', 9); }
+      if (level >= 3 && !card.quick) { zoom(3); shake(2); pop('#facc15', 9); } else if (level >= 3) glow('#facc15');
     };
     setTimeout(openNow, ms * 0.8);
   }
@@ -3042,6 +3087,7 @@
   function intro(who, cards, title, color, emojis, power, long) {
     if (!ensure()) return;
     const ms = level === 3 || long ? INTRO_MS : SPICY_MS;   // top 5% starting hands: always the long one
+    busyEnd = Math.max(busyEnd, Date.now() + ms);
     const box = node('cx-intro l' + level, '', '--c:' + color + ';--ms:' + ms + 'ms', ms);
     if (!box) return;
     const mk = (cls, txt) => { const d = document.createElement('div'); d.className = cls; if (txt) d.textContent = txt; return d; };
@@ -3059,7 +3105,7 @@
 
   // ---- more visual effects
   // every level: a soft colour glow over the screen
-  function glow(color) { if (!reduce) node('cx-glow', '', '--c:' + (color || 'hsl(' + hue() + ',95%,60%)'), 1400); }
+  function glow(color) { if (!reduce) node('cx-glow', '', '--c:' + (theme === 'xmas' ? pick(XMAS_COLORS) : (color || 'hsl(' + hue() + ',95%,60%)')), 1400); }
   // spicy: confetti cannons from the bottom corners, a pulsing rainbow frame round the screen, the background changes colour
   function cannons(emojis) {
     const k = Math.min(16, maxNow() - live); if (k <= 0) return;
@@ -3113,7 +3159,7 @@
     let spoke = false;
     // jokes only once the hand is over (owner: less text during the hand)
     const END = ['final', 'made', 'youwin', 'youlose', 'win', 'badbeat', 'chop', 'famouswin', 'cracked', 'kingsaces', 'rivered', 'fromdead', 'cooler', 'onfire', 'revenge', 'hero'];
-    const say = (k, v) => { if (!spoke && END.includes(k)) { lines(k, v); spoke = true; } };
+    const say = (k, v) => { if (!spoke && END.includes(k)) { if (theme === 'xmas' && v && v.name && Math.random() < 0.6) bubble(fill(pick(XMAS_LINES), v)); else lines(k, v); spoke = true; } };
     // Mild: emoji only when something crazy happens (plus the intros, the river show and the showdown)
     const CRAZY = ['comeback', 'suckout', 'rise', 'worstup', 'badbeat', 'rivered', 'fromdead', 'cooler', 'cracked', 'kingsaces', 'famouswin', 'hero', 'revenge', 'onfire'];
     setTimeout(() => { handEmoji = false; }, 0);
@@ -3327,11 +3373,13 @@
     return level === 1 ? 1000 : 1400;
   }
   function clearCover() {
+    busyEnd = 0;
     if (!layer) return;
     layer.querySelectorAll('.cx-intro, .cx-river, .cx-suspense, .cx-kaleido, .cx-flash, .cx-facts, .cx-stamp').forEach(drop);
     if (typeof document !== 'undefined') ['cx-mirror', 'cx-melt', 'cx-breathe', 'cx-zoom', 'cx-chroma', 'cx-wash'].forEach(c => document.body.classList.remove(c));
   }
-  return { clearCover, riverMs, skip, get calm() { return calm; }, introMs, LEVELS, LINES, FAMOUS, FINAL, RANKING, famous, startPct, tierOf, river, setBubbleLow, scene, leaderOf, play, ambient, setLevel, setMuted, unlock, emoteSvg, fill,
+  const busyMs = () => Math.max(0, busyEnd - Date.now());
+  return { busyMs, setTheme, get theme() { return theme; }, clearCover, riverMs, skip, get calm() { return calm; }, introMs, LEVELS, LINES, FAMOUS, FINAL, RANKING, famous, startPct, tierOf, river, setBubbleLow, scene, leaderOf, play, ambient, setLevel, setMuted, unlock, emoteSvg, fill,
     get level() { return level; }, get muted() { return muted; } };
 });
 
@@ -4308,18 +4356,27 @@ function tabLocked(k, d) {
 // down for a few seconds of suspense on this phone (5 s at a river showdown, 3.5 s when all-in hands are turned up),
 // then the effects react to what the cards mean. Display only: the game itself never waits.
 const CHAOS_PHONE = 'pokerV2ChaosPhone', CHAOS_MUTE = 'pokerV2ChaosMute';
-const CHAOS_NAMES = ['Off', 'Mild', 'Spicy', 'Acid trip 🍄'];
+const CHAOS_NAMES = ['Off', 'Mild', 'Spicy', 'Acid trip 🍄', 'Christmas 🎄'];
 // hand-strength colours (spicy and acid): worst 5% rainy grey, then navy, blue, teal, green, lime, yellow, orange, red, magenta, top 5% gold
-const CHAOS_HELP = ['', 'Stamps, emoji, sounds, shakes, cartoon emotes and roasts.', 'Much more: words popping up, diagonal banners, colour flashes, emoji everywhere.', 'Everything at once, the whole screen tripping. The numbers stay readable, your sanity does not.'];
-function chaosLevel() {
+const CHAOS_HELP = ['', 'Stamps, emoji, sounds, shakes, cartoon emotes and roasts.', 'Much more: words popping up, diagonal banners, colour flashes, emoji everywhere.', 'Everything at once, the whole screen tripping. The numbers stay readable, your sanity does not.', 'Mild, dressed for Christmas: snow, presents, Santa, lumps of coal.'];
+// this phone's choice or the table's: 0 off, 1 mild, 2 spicy, 3 acid trip, 4 Christmas
+function chaosPick() {
   if (!isMulti() || !game || !game.dealt || !game.v8) return 0;
-  const ph = localStorage.getItem(CHAOS_PHONE);                    // this phone's own choice, or the table's level
-  return /^[0-3]$/.test(ph || '') ? Number(ph) : (game.chaos || 0);
+  const ph = localStorage.getItem(CHAOS_PHONE);
+  return /^[0-4]$/.test(ph || '') ? Number(ph) : (game.chaos || 0);
+}
+// how strong the effects are (Christmas plays at the Mild level with its own theme)
+function chaosLevel() { const k = chaosPick(); return k === 4 ? 1 : k; }
+// how long this phone's show still runs (turn-ups, river show, showdown takeover): the next hand waits for it
+function chaosBusyMs() {
+  if (!ui.cx || !chaosLevel()) return 0;
+  const now = Date.now(), cx = ui.cx;
+  return Math.max(0, CX.busyMs(), (cx.riverUntil || 0) - now, ...Object.values(cx.hold).map(t => t - now));
 }
 const chaosHolding = () => !!(ui.cx && (Object.values(ui.cx.hold).some(t => t > Date.now()) || ui.cx.riverUntil > Date.now()));
 function chaosMask(d) {
   const lvl = chaosLevel();
-  CX.setLevel(lvl); CX.setMuted(localStorage.getItem(CHAOS_MUTE) === '1');
+  CX.setLevel(lvl); CX.setTheme(chaosPick() === 4 ? 'xmas' : null); CX.setMuted(localStorage.getItem(CHAOS_MUTE) === '1');
   if (!lvl || !d.dealt) { ui.cx = null; CX.ambient(false); return d; }
   if (d.phase === 'betting' && d.toAct === mySeat() && !(ui.cx && ui.cx.riverLive && ui.cx.riverUntil > Date.now())) { CX.clearCover(); CX.ambient(false); }
   const r = game.lastResult, idle = d.phase === 'idle';
@@ -4353,7 +4410,7 @@ function chaosMask(d) {
   if (bigRiver && !idle && !d.runout && d.board.length === 5 && seenBefore === 4 && !cx.riverUntil) {
     const ms = CX.riverMs(lvl, -1, true), start = Math.max(now, cx.queueEnd || 0), c = d.board[4];
     cx.riverUntil = start + ms; cx.riverLive = true;
-    const go = () => CX.river({ text: PokerOdds.cardName(c), red: PokerOdds.isRed(c), c, outs: [] }, ms);
+    const go = () => CX.river({ text: PokerOdds.cardName(c), red: PokerOdds.isRed(c), c, outs: [], quick: true }, ms);
     if (start > now) setTimeout(go, start - now); else go();
     setTimeout(render, cx.riverUntil - now + 30);
   }
@@ -4371,17 +4428,29 @@ function chaosMask(d) {
   const held = Object.keys(cx.hold).map(Number).filter(s => cx.hold[s] > now);
   const riverHeld = idle && cx.riverUntil > now;
   const liveRiverHeld = !idle && cx.riverLive && cx.riverUntil > now;
-  if (!held.length && !riverHeld && !liveRiverHeld) return d;
+  // a hand that ended in a showdown still looks in progress on this phone (pot in the middle, stacks before the payout)
+  // until its turn-ups and the showdown animation are over, so the hand does not seem finished before the show
+  const showRes = idle && r0 && r0.hand === hand && r0.kind === 'showdown' && r0.info && r0.board && r0.board.length === 5;
+  if (showRes && !cx.showSince) cx.showSince = now;
+  const showHeld = showRes && !riverHeld && now - cx.showSince < 20000 && (held.length > 0 || CX.busyMs() > 0 || cx.finalFor !== hand);
+  if (!held.length && !riverHeld && !liveRiverHeld && !showHeld) return d;
   let m = Object.assign({}, d, { cards: Object.assign({}, d.cards), chaosHold: held });
-  if (liveRiverHeld) m = Object.assign(m, { board: d.board.slice(0, 4), toAct: null, chaosRiver: true });   // the river is still face down here
+  if (liveRiverHeld) m = Object.assign(m, { board: d.board.slice(0, 4), chaosRiverWait: cx.riverUntil });   // the river is still face down here; the buttons wait
   if (riverHeld) {                                                  // the table as it was just before the river
     const seats = r0.info.seats;
     m = Object.assign(m, { phase: 'deal', runout: true, handNo: r0.hand, board: r0.board.slice(0, 4), cards: Object.assign({}, r0.cards || {}), mucked: {},
       pot: Object.values(seats).reduce((a, x) => a + x.total, 0), toAct: null, showTurn: null, waitStart: null, lastAction: null, chaosRiver: true,
       players: d.players.map(p => (seats[p.seat] ? Object.assign({}, p, { inHand: true, folded: !!seats[p.seat].folded, allIn: !seats[p.seat].folded && (seats[p.seat].allIn || seats[p.seat].start - seats[p.seat].total === 0), chips: seats[p.seat].start - seats[p.seat].total, bet: 0, total: seats[p.seat].total }) : Object.assign({}, p, { inHand: false }))) });
   }
+  if (showHeld) {
+    const seats = r0.info.seats;
+    m = Object.assign(m, { phase: 'reveal', runout: false, handNo: r0.hand, board: r0.board.slice(), cards: Object.assign({}, r0.cards || {}), mucked: {},
+      pot: Object.values(seats).reduce((a, x) => a + x.total, 0), toAct: null, showTurn: null, waitStart: null, lastAction: null, chaosShowHold: true,
+      players: d.players.map(p => (seats[p.seat] ? Object.assign({}, p, { inHand: true, folded: !!seats[p.seat].folded, allIn: !seats[p.seat].folded && seats[p.seat].start - seats[p.seat].total === 0, chips: seats[p.seat].start - seats[p.seat].total, bet: 0, total: seats[p.seat].total }) : Object.assign({}, p, { inHand: false }))) });
+    setTimeout(render, Math.max(300, CX.busyMs() + 60));
+  }
   held.forEach(s => { delete m.cards[s]; });
-  if (idle && !riverHeld) m.resultHeld = true;
+  if (idle && !riverHeld && (held.length || !showHeld)) m.resultHeld = true;
   return m;
 }
 // Tap to skip on this phone, on Mild only: it skips the turn-ups and the river show.
@@ -4447,7 +4516,7 @@ function chaosExtras(r, winners) {
 // What this phone shows right now, for the effects to compare with the last look.
 function chaosScene(d) {
   if (!ui.cx || !chaosLevel()) return;
-  const r = game.lastResult, idle = d.phase === 'idle';
+  const r = game.lastResult, idle = d.phase === 'idle' || !!d.chaosShowHold;
   const info = idle ? null : runoutInfo(d);
   if (info) { if (!ui.cx.eqStart) ui.cx.eqStart = Object.assign({}, info.eq); if (d.board.length === 4) { ui.cx.eqTurn = Object.assign({}, info.eq); if (info.outs) ui.cx.outsTurn = [].concat(...Object.values(info.outs)); } }
   const names = {}; game.players.forEach(p => { if (p.status !== 'empty') names[p.seat] = p.name; });
@@ -4461,6 +4530,7 @@ function chaosScene(d) {
     const main = real[0], winners = main ? Object.keys(main.shares).map(Number) : [];
     result = Object.assign({ hand: r.hand, winners, split: winners.length > 1, pot: chipsText(real.reduce((a, p) => a + p.amount, 0)), bigPot: real.reduce((a, p) => a + p.amount, 0) >= (game.startChips || 20 * ((r.info && r.info.bb) || game.bb || 1)),   // Spicy: a pot of a starting stack or more
       inHand: r.info ? r.info.order.filter(s => !(r.info.seats[s] || {}).folded) : [], cards: r.cards || {} }, chaosExtras(r, winners));
+    if (ui.cx.finalFor !== r.hand) { ui.cx.finalFor = r.hand; setTimeout(render, 80); }
   }
   const snap = { hand: ui.cx.hand, phase: d.phase, allin: showdownView(d) && !!d.runout, board: idle ? (r && r.board) || [] : d.board.slice(),
     eq: info ? info.eq : null, outs: info ? info.outs : null, shown: Object.keys(cards).map(Number), hands, names, me: mySeat(),
@@ -4475,13 +4545,13 @@ function chaosScene(d) {
 }
 function chaosSelect(id, value) {
   const sel = el('select', { id, style: 'width:100%' });
-  CHAOS_NAMES.forEach((n, i) => { const o = el('option', { value: String(i) }, n); if (i === value) o.selected = true; sel.append(o); });
+  CHAOS_NAMES.forEach((n, i) => { if (i === 4 && game && !game.v9 && id !== 'inChaos') return; const o = el('option', { value: String(i) }, n); if (i === value) o.selected = true; sel.append(o); });
   return sel;
 }
 function dialogChaosPhone() {
   modal('Chaos on this phone', box => {
     const cur = localStorage.getItem(CHAOS_PHONE) || 'table';
-    [['table', 'As the table (' + CHAOS_NAMES[game.chaos || 0] + ')'], ['0', 'Off'], ['1', 'Mild'], ['2', 'Spicy'], ['3', 'Acid trip 🍄']].forEach(([k, t]) => {
+    [['table', 'As the table (' + CHAOS_NAMES[game.chaos || 0] + ')'], ['0', 'Off'], ['1', 'Mild'], ['2', 'Spicy'], ['3', 'Acid trip 🍄'], ['4', 'Christmas 🎄']].forEach(([k, t]) => {
       const b = el('button', { className: k === cur ? '' : 'sec', id: 'chaos_' + k, style: 'width:100%;margin-bottom:8px' }, t);
       b.onclick = () => { if (k === 'table') localStorage.removeItem(CHAOS_PHONE); else localStorage.setItem(CHAOS_PHONE, k); closeModal(); render(); };
       box.append(b);
@@ -5010,15 +5080,16 @@ function renderBar(d) {
       }
     }
     if (canControl()) {
-      right.append(el('div', { className: 'state wait', id: 'idleMsg' }, 'Between hands'));
+      const busy = game.lastResult ? chaosBusyMs() : 0;
+      right.append(el('div', { className: 'state wait', id: 'idleMsg' }, busy ? 'Showdown…' : 'Between hands'));
       if (ready >= 2) {
         const b = el('button', { id: 'btnStartHand', className: 'wide' }, game.handNo ? 'Deal next hand' : 'Deal first hand');
         b.onclick = dealNext;
-        // a short pause after a hand, so everyone can see how it ended (longer when cards were shown)
-        const wait = game.lastResult ? Math.max(0, resultPauseMs() - (Date.now() - (ui.idleSince || 0))) : 0;
+        // a short pause after a hand, so everyone can see how it ended (longer when cards were shown), and never during the show
+        const wait = game.lastResult ? Math.max(0, resultPauseMs() - (Date.now() - (ui.idleSince || 0)), busy) : 0;
         if (wait > 0) {
           b.disabled = true;
-          b.textContent = 'Deal next hand (' + Math.ceil(wait / 1000) + ')';
+          b.textContent = busy ? 'Showdown… (' + Math.ceil(wait / 1000) + ')' : 'Deal next hand (' + Math.ceil(wait / 1000) + ')';
           setTimeout(() => { if (document.getElementById('btnStartHand')) render(); }, Math.min(wait, 1000) + 20);
         }
         bar.append(b);
@@ -5191,7 +5262,7 @@ function renderButtons(d, L, bar) {
   // call changes) the buttons wait a moment before they take taps, so a tap meant for something else does not count.
   const gkey = actForKey(d) + ':' + L.toCall;
   if (ui.btnKey !== gkey) { ui.btnKey = gkey; ui.btnAt = Date.now(); }
-  const guard = Math.max(0, tapGuardMs() - (Date.now() - ui.btnAt));
+  const guard = Math.max(0, tapGuardMs() - (Date.now() - ui.btnAt), d.chaosRiverWait ? d.chaosRiverWait - Date.now() : 0);
   const grid = el('div', { className: 'actgrid' + (guard ? ' guard' : ''), id: 'actGrid' });
   const btn = (cls, id, label, fn) => { const x = el('button', { className: cls, id }, label); x.onclick = fn; if (guard) x.disabled = true; return x; };
   grid.append(btn('danger', 'btnFold', 'Fold', () => {
@@ -6116,7 +6187,8 @@ function afterRenderMulti() {
   if (game.autoDeal && canControl() && d.phase === 'idle' && game.lastResult && autoDealFor !== game.handNo) {
     autoDealFor = game.handNo;
     const at = game.handNo;
-    setTimeout(() => { if (game && !game.hand && game.handNo === at && !game.ended) dealNext(); }, Math.max(5000, resultPauseMs() + 3000));
+    const go = () => { if (!(game && !game.hand && game.handNo === at && !game.ended)) return; const busy = chaosBusyMs(); if (busy) setTimeout(go, busy + 1500); else dealNext(); };
+    setTimeout(go, Math.max(5000, resultPauseMs() + 3000));
   }
 }
 
@@ -6289,7 +6361,7 @@ function openMenu() {
     settings('Show amounts as ' + (bbMode ? 'chips' : 'big blinds'), () => { closeModal(); toggleBB(); });
     const mine = group('Me');
     if (E.describe(game).dealt) mine('How my cards turn up…', () => dialogPeek(), 'sec', 'mnuPeek');
-    if (game.dealt && game.v8) mine('Chaos on this phone (' + CHAOS_NAMES[chaosLevel()] + (localStorage.getItem(CHAOS_MUTE) === '1' ? ', muted' : '') + ')…', () => dialogChaosPhone(), 'sec', 'mnuChaos');
+    if (game.dealt && game.v8) mine('Chaos on this phone (' + CHAOS_NAMES[chaosPick()] + (localStorage.getItem(CHAOS_MUTE) === '1' ? ', muted' : '') + ')…', () => dialogChaosPhone(), 'sec', 'mnuChaos');
     if (isMulti() && me !== null) {
       const p = game.players[me];
       mine(p.sittingOut ? 'I\'m back (play the next hand)' : 'Sit out from the next hand', () => { closeModal(); act(p.sittingOut ? 'sitIn' : 'sitOut', { seat: me }); });
