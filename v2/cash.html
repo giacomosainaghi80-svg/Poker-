@@ -408,6 +408,15 @@
   @keyframes cxClaw { 0% { transform:translateY(-55vh); } 30% { transform:translateY(0); } 40% { transform:translateY(0); } 55% { transform:translateY(-12vh) rotate(-12deg); } 62% { transform:translateY(-10vh) rotate(14deg); } 70% { transform:translateY(-14vh) rotate(-6deg); } 80% { transform:translateY(-14vh); } 100% { transform:translateY(-14vh); } }
   @keyframes cxGrab { 0%, 34% { opacity:0; } 36%, 100% { opacity:1; } 60% { transform:translateY(16px) rotate(18deg); } 66% { transform:translateY(4px); } }
   /* scratch card: played with a finger; the chaos layer ignores taps, this canvas takes them */
+  /* Christmas: a string of fairy lights along the top and a warm red-green glow behind the table */
+  body.cx-xmas::before { content:''; position:fixed; inset:0; z-index:-1; pointer-events:none;
+    background:radial-gradient(circle at 15% 10%, rgba(220,38,38,.28), transparent 45%), radial-gradient(circle at 85% 90%, rgba(22,163,74,.28), transparent 45%); }
+  body.cx-xmas::after { content:''; position:fixed; left:0; right:0; top:0; height:14px; z-index:199; pointer-events:none;
+    background:radial-gradient(circle, #ef4444 0 4px, transparent 5px) 0 0/48px 14px repeat-x, radial-gradient(circle, #22c55e 0 4px, transparent 5px) 12px 0/48px 14px repeat-x,
+      radial-gradient(circle, #facc15 0 4px, transparent 5px) 24px 0/48px 14px repeat-x, radial-gradient(circle, #3b82f6 0 4px, transparent 5px) 36px 0/48px 14px repeat-x;
+    animation:cxLights 1.2s steps(2) infinite; filter:drop-shadow(0 0 4px rgba(255,255,255,.6)); }
+  @keyframes cxLights { 50% { filter:brightness(.45); } }
+  .cx-walk.xmas-sleigh { filter:drop-shadow(0 0 8px #facc15); }
   .cx-snow { top:-30px; color:#fff; opacity:.85; text-shadow:0 0 6px rgba(255,255,255,.8); animation:cxSnow linear forwards; }
   @keyframes cxSnow { to { transform:translate(var(--sway), 105vh) rotate(200deg); } }
   .cx-river.v-present .rstage.hit { animation:cxEggHit .25s ease-out; }
@@ -2513,6 +2522,7 @@
       'Chips are never created here. Only stolen.',
     ]));
     if (r.eqTurn && players >= 2 && players <= 9) extra.push('On the turn the app checked all ' + (48 - 2 * players) + ' possible rivers. This one still surprised it.');
+    if (theme === 'xmas') extra.push(tmpl(['Santa saw that river coming. He always does.', 'The elves shuffled this deck. Complaints go to the North Pole.', 'Rudolph had ' + (N && N.hands ? N.hands : 'a few') + ' hands tonight and still no red nose like this river.', 'Merry Christmas from the pot. It is going to ' + who + '.']));
     const add = tmpl(extra);
     if (add) out.splice(Math.min(1, out.length), 0, add);
     return out.slice(0, 3);
@@ -2763,8 +2773,12 @@
     tick() { tone('square', 1500, 0, 0, 0.03, 0.15); },
     trip() { for (let i = 0; i < 6; i++) { const f = 200 + Math.random() * 700; tone('sine', f, f * (Math.random() < 0.5 ? 2 : 0.5), i * 0.35, 0.6, 0.18); } },
     ooh() { noise(0, 1.1, 0.35, 500, 900); tone('sine', 220, 300, 0, 1, 0.12); },
+    jingle() { const E = 659, G = 784, C = 523, D = 587, seq = [E, E, E, 0, E, E, E, 0, E, G, C, D, E]; seq.forEach((f, i) => { if (f) { tone('triangle', f, 0, i * 0.16, 0.22, 0.22); tone('sine', f * 2, 0, i * 0.16, 0.12, 0.08); } }); for (let i = 0; i < 10; i++) noise(i * 0.2, 0.05, 0.08, 6000); },
   };
-  function sound(name, arg) { if (!muted && SOUNDS[name]) try { SOUNDS[name](arg); } catch (e) { /* no audio */ } }
+  function sound(name, arg) {
+    if (theme === 'xmas' && (name === 'fanfare' || name === 'airhorn')) name = 'jingle';   // Christmas: bells instead of horns
+    if (!muted && SOUNDS[name]) try { SOUNDS[name](arg); } catch (e) { /* no audio */ }
+  }
 
   // ------------------------------------------------------------------ the overlay
   let layer = null, level = 0, live = 0, reduce = false;
@@ -2806,12 +2820,19 @@
     'ALL IN!!!': 'ALL IN, HO HO HO!', 'RIVERED!': 'SANTA DELIVERS', 'BAD BEAT': 'LUMP OF COAL', 'COOLER': 'FROZEN SOLID ❄', 'COMEBACK!': 'CHRISTMAS MIRACLE',
     'SUCK OUT!!': 'STOLEN FROM SANTA', 'FROM THE DEAD': 'BACK FROM THE NORTH POLE', 'ON FIRE': 'ROASTING CHESTNUTS', 'HIGH CARD?!': 'ONE SAD STOCKING', 'WORST TO FIRST': 'NAUGHTY TO NICE',
   };
+  const XMAS_HANDS = {
+    AA: 'TWO SANTAS', KK: 'WE THREE KINGS (MINUS ONE)', QQ: 'MRS CLAUS, TWICE', JJ: 'THE ELVES', TT: 'TEN LORDS A-LEAPING', '99': 'NINE LADIES DANCING',
+    '88': 'EIGHT MAIDS A-MILKING', '77': 'SEVEN SWANS A-SWIMMING', '66': 'SIX GEESE A-LAYING', '55': 'FIVE GOLDEN RINGS', '44': 'FOUR CALLING BIRDS',
+    '33': 'THREE FRENCH HENS', '22': 'TWO TURTLE DOVES', '72': 'LUMP OF COAL', AK: 'THE SLEIGH', AKs: 'THE GOLDEN SLEIGH', K8: 'IL CAPPOTTO DI BABBO NATALE',
+    J5h: 'THE CREATOR (CHRISTMAS EDITION)', JTs: 'THE GABRI: MULLED GIN', '69': 'UNDER THE MISTLETOE',
+  };
   const XMAS_LINES = [
     'Ho ho ho! {name} unwraps the pot.', 'Santa checked the list twice. {name} was nice.', '{name} gets the presents. Everyone else gets socks.',
     'All I want for Christmas is that pot. Ask {name}.', 'Somebody is getting coal this year. Not {name}.', 'The elves counted the chips: {name} wins.',
     'Jingle all the way to the bank, {name}.', 'A Christmas miracle for {name}. The rest of you, eggnog.',
   ];
-  function setTheme(t) { const was = theme; theme = t || null; if (theme && !was) snow(true); if (!theme && was) snow(false); }
+  function sleigh() { if (reduce) return; node('cx-walk xmas-sleigh', '🛷🦌🦌🦌', 'top:' + rand(8, 30).toFixed(0) + '%;font-size:44px;animation-duration:3.6s', 4200); sound('jingle'); }
+  function setTheme(t) { const was = theme; theme = t || null; if (theme && !was) snow(true); if (!theme && was) snow(false); if (typeof document !== 'undefined') document.body.classList.toggle('cx-xmas', theme === 'xmas'); }
   // gentle snow at the table the whole time Christmas is on
   let snowT = null;
   function snow(on) {
@@ -3165,6 +3186,7 @@
     setTimeout(() => { handEmoji = false; }, 0);
     for (const m of moments) {
       if (level === 1) handEmoji = CRAZY.includes(m.type);
+      if (theme === 'xmas' && (m.type === 'rivered' || m.type === 'comeback' || m.type === 'suckout' || (m.type === 'final' && m.cat >= 4))) sleigh();
       switch (m.type) {
         case 'rise': stamp('BACK FROM ' + pctOf(m.from), '#22c55e', true); burst(['📈', '🚀', '😤', '⚡'], n(18)); sound('airhorn'); shake(1); emote('shock', 'king'); if (m.me) mood('win'); break;
         case 'worstup': if (m.quiet) { burst(['🐢', '🏁', '🤯'], n(10)); break; }
@@ -3207,11 +3229,12 @@
           handEmoji = true; setTimeout(() => { handEmoji = false; }, 0);
           const f = m.fam, pw = f.power || 4, k = pw / 5;          // power 1..10 scales everything
           if (shortIntro(f, level)) {                            // lower pairs, and every hand on Mild: a stamp, a little themed rain, the joke
-            stamp(f.name, f.color); rain(f.emoji, n(6)); sound('coin');
+            stamp(theme === 'xmas' ? (XMAS_HANDS[f.key] || f.name) : f.name, f.color); rain(f.emoji, n(6)); sound('coin');
             spoke = false; say('famous', { name: m.name, line: fill(pick(f.lines), { name: m.name }) });
             break;
           }
-          intro(m.name, m.cards, f.name, f.color, f.emoji, pw, true);
+          intro(m.name, m.cards, theme === 'xmas' ? (XMAS_HANDS[f.key] || f.name) : f.name, theme === 'xmas' ? pick(XMAS_COLORS) : f.color, theme === 'xmas' ? XMAS_EMOJI : f.emoji, pw, true);
+          if (theme === 'xmas') sleigh();
           if (f.key === 'AA' && m.preflop && level >= 2) setTimeout(rocket, 1200);
           pop(f.color, pw);
           if (level >= 2) { walk(f.walk, Math.round(pw * (level >= 3 ? 1.6 : 0.8))); tint(); }
