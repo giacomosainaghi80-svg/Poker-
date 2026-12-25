@@ -385,7 +385,6 @@
   .cx-river .rreels { display:flex; gap:8px; } .cx-river .rreels > * { width:56px; height:56px; border-radius:10px; background:#111827; border:3px solid #facc15; font-size:34px; line-height:56px; text-align:center; color:#fff; }
   .cx-river.v-ufo .rstage { animation:cxHover 1.4s ease-in-out infinite alternate; } .cx-river.v-ufo.open .rcard { animation:cxBeam .8s ease-out forwards; box-shadow:0 -60px 60px rgba(134,239,172,.6); }
   .cx-river.v-pinata .rstage { transform-origin:50% 0; animation:cxSwing .5s ease-in-out infinite alternate; }
-  .cx-river.v-vault .rstage { animation:cxSpinSlow 2s linear infinite; }
   .cx-river.v-magic.open .rcard { animation:cxRise .8s ease-out forwards; }
   /* Mild: a face-down card that flips */
   .cx-river.v-flip { background:rgba(0,0,0,.25); }
@@ -409,6 +408,13 @@
   @keyframes cxClaw { 0% { transform:translateY(-55vh); } 30% { transform:translateY(0); } 40% { transform:translateY(0); } 55% { transform:translateY(-12vh) rotate(-12deg); } 62% { transform:translateY(-10vh) rotate(14deg); } 70% { transform:translateY(-14vh) rotate(-6deg); } 80% { transform:translateY(-14vh); } 100% { transform:translateY(-14vh); } }
   @keyframes cxGrab { 0%, 34% { opacity:0; } 36%, 100% { opacity:1; } 60% { transform:translateY(16px) rotate(18deg); } 66% { transform:translateY(4px); } }
   /* scratch card: played with a finger; the chaos layer ignores taps, this canvas takes them */
+  .cx-river .regg { font-size:120px; pointer-events:auto; cursor:pointer; filter:drop-shadow(0 0 24px #fde68a); transform:rotate(calc(var(--crack, 0) * 6deg)); }
+  .cx-river .regg.hit { animation:cxEggHit .25s ease-out; }
+  @keyframes cxEggHit { 0% { transform:scale(1.15) rotate(-12deg); } 100% { transform:rotate(calc(var(--crack, 0) * 6deg)); } }
+  .cx-river .rcurtain { position:relative; width:150px; height:190px; display:flex; align-items:center; justify-content:center; overflow:hidden; border-radius:10px; pointer-events:auto; touch-action:none; }
+  .cx-river .rcurtain .rcard { position:static; }
+  .cx-river .rcl, .cx-river .rcr { position:absolute; top:0; bottom:0; width:50%; transition:transform .25s; background:repeating-linear-gradient(90deg,#7f1d1d 0 10px,#b91c1c 10px 20px); box-shadow:inset 0 -20px 30px rgba(0,0,0,.4); }
+  .cx-river .rcl { left:0; } .cx-river .rcr { right:0; }
   .cx-river .rscratch { position:relative; width:92px; height:128px; transform:scale(1.6); margin:40px; }
   .cx-river .rscratch .rcard { position:absolute; inset:0; }
   .cx-river .rscratch canvas { position:absolute; inset:0; width:100%; height:100%; border-radius:12px; pointer-events:auto; touch-action:none; transition:opacity .4s; }
@@ -2655,7 +2661,7 @@
         if (loser !== undefined && last[loser] >= 0.8) out.push({ type: 'badbeat', seat: loser, loser: name(loser), pct: last[loser], me: loser === now.me, winner: w });
       }
       // what the winner won with, and how unlikely it was
-      if (Number.isInteger(r.cat)) out.push({ type: 'final', seat: w, name: w === now.me ? 'You' : name(w), tier: FINAL[Math.min(9, r.cat)], cat: r.cat, me: w === now.me, cards: r.cards ? r.cards[w] : null });
+      if (Number.isInteger(r.cat)) out.push({ type: 'final', seat: w, name: w === now.me ? 'You' : name(w), tier: FINAL[Math.min(9, r.cat)], cat: r.cat, me: w === now.me, cards: r.cards ? r.cards[w] : null, bigPot: !!r.bigPot });
       if (r.eqTurn && r.eqTurn[w] !== undefined && r.eqTurn[w] < 0.5 && !r.split) out.push({ type: 'rivered', seat: w, name: name(w), pct: r.eqTurn[w] });
       if (r.eqStart && r.eqStart[w] !== undefined && r.eqStart[w] < 0.25 && !r.split) out.push({ type: 'fromdead', seat: w, name: name(w), pct: r.eqStart[w] });
       if (!r.split) { const lines = facts(r, w, name, now.me); if (lines.length) out.push({ type: 'facts', lines }); }
@@ -2756,7 +2762,7 @@
 
   // ------------------------------------------------------------------ the overlay
   let layer = null, level = 0, live = 0, reduce = false;
-  const MAXES = [0, 90, 160, 220];                  // particles on screen at once, per level (kept low enough for older phones)
+  const MAXES = [0, 90, 110, 150];                  // particles on screen at once, per level (kept low enough for older phones)
   const maxNow = () => Math.round((MAXES[level] || 110) * [1, 0.75, 0.55][calm]);
   function ensure() {
     if (typeof document === 'undefined') return null;
@@ -2796,11 +2802,13 @@
   let handEmoji = false;                            // on Mild only the hand's own emoji fall (famous hands, the winning hand)
   function rain(emojis, n, dur) {
     if (level === 1 && !handEmoji) return;
+    if (level >= 2) n = Math.round(n * 0.65);   // Spicy and Acid: about a third fewer emoji
     n = Math.min(n, maxNow() - live); if (n <= 0) return;
     for (let i = 0; i < n; i++) node('cx-drop', esc(pick(emojis)), 'left:' + rand(0, 96).toFixed(1) + '%;font-size:' + rand(22, 46).toFixed(0) + 'px;animation-duration:' + rand(1.6, 3.2).toFixed(2) + 's;animation-delay:' + rand(0, (dur || 1.2)).toFixed(2) + 's;--sway:' + rand(-60, 60).toFixed(0) + 'px', 4600);
   }
   function burst(emojis, n, x, y) {
     if (level === 1 && !handEmoji) return;
+    if (level >= 2) n = Math.round(n * 0.65);   // Spicy and Acid: about a third fewer emoji
     n = Math.min(n, maxNow() - live); if (n <= 0) return;
     for (let i = 0; i < n; i++) {
       const a = rand(0, Math.PI * 2), r = rand(80, 220);
@@ -2889,8 +2897,7 @@
 
   // ------------------------------------------------------------------ the river card, revealed by one of 7 rotating shows
   const RIVERS = [
-    { key: 'chest', stage: ['🧰', '🧰', '✨'], text: 'Opening the river chest…', burst: ['🪙', '💎', '✨'] },
-    { key: 'vault', stage: ['🏦', '🔐', '🔓'], text: 'Cracking the vault…', burst: ['💵', '💰', '🪙'] },
+    { key: 'chest', text: 'Opening the treasure chest…', burst: ['🪙', '💎', '✨'] },
     { key: 'slot', stage: ['🎰', '🎰', '🎰'], text: 'Spinning for the river…', burst: ['🍒', '🔔', '7️⃣'] },
     { key: 'letter', stage: ['✉️', '✉️', '💌'], text: 'Special delivery…', burst: ['💌', '📮', '✨'] },
     { key: 'pinata', stage: ['🪅', '🪅', '💥'], text: 'Smash the piñata!', burst: ['🍬', '🍭', '🎉'] },
@@ -2903,18 +2910,29 @@
     { key: 'wheel', text: 'Spin the wheel…', burst: ['🎡', '✨', '🪙'] },
     { key: 'claw', text: 'The claw is going in…', burst: ['🧸', '🎁', '✨'] },
     { key: 'scratch', text: 'Scratch it! (or wait)', burst: ['🪙', '💰', '✨'], ms: 5200 },
+    { key: 'egg', text: 'Tap to crack the egg! (or wait)', burst: ['🐣', '✨', '🪙'], ms: 5200 },
+    { key: 'curtain', text: 'Pull the curtain! (or wait)', burst: ['🎭', '✨', '🌹'], ms: 5200 },
     { key: 'gacha', text: 'Gacha time…', burst: ['🎊', '💊', '✨'] },
     { key: 'penalty', text: 'Penalty for the river…', burst: ['⚽', '🥅', '🎉'] },
     { key: 'crystal', text: 'The crystal ball sees…', burst: ['🔮', '✨', '🌫️'] },
   ];
+  const CHEST = open => '<svg viewBox="0 0 120 100" width="150" height="125" aria-hidden="true">' +
+    (open
+      ? '<path d="M14 40 L24 6 L96 6 L106 40 Z" fill="#7c4a1e" stroke="#3b2210" stroke-width="3"/><path d="M28 14 L92 14" stroke="#c9a227" stroke-width="5"/>' +
+        '<ellipse cx="60" cy="44" rx="40" ry="9" fill="#fde047"/><circle cx="44" cy="40" r="6" fill="#facc15" stroke="#b45309"/><circle cx="62" cy="37" r="6" fill="#facc15" stroke="#b45309"/><circle cx="78" cy="41" r="6" fill="#facc15" stroke="#b45309"/>'
+      : '<path d="M14 44 Q14 16 60 16 Q106 16 106 44 Z" fill="#8b5a2b" stroke="#3b2210" stroke-width="3"/><path d="M14 36 Q60 26 106 36" stroke="#c9a227" stroke-width="5" fill="none"/>') +
+    '<rect x="14" y="44" width="92" height="48" rx="4" fill="#9a6430" stroke="#3b2210" stroke-width="3"/>' +
+    '<path d="M14 60 H106 M14 76 H106" stroke="#6b4220" stroke-width="2"/><rect x="26" y="44" width="8" height="48" fill="#c9a227"/><rect x="86" y="44" width="8" height="48" fill="#c9a227"/>' +
+    '<rect x="51" y="50" width="18" height="20" rx="3" fill="#facc15" stroke="#92400e" stroke-width="2"/><circle cx="60" cy="58" r="3" fill="#3b2210"/></svg>';
   let lastRiver = '', nextRiver = null;
   // the page asks first how long this phone's river show lasts (it holds the card that long), then calls river()
-  function riverMs(lvl, cat) {
+  function riverMs(lvl, cat, notAllIn) {
     const L = lvl === undefined ? level : lvl;
     if (L < 1) { nextRiver = { key: 'flip', text: 'The river…', burst: ['✨'] }; return 2000; }
     const pool = RIVERS.concat(ACID_RIVERS);
     let v; do { v = pool[Math.floor(Math.random() * pool.length)]; } while (v.key === lastRiver && pool.length > 1);
     lastRiver = v.key; nextRiver = v;
+    if (notAllIn) return v.ms ? v.ms - (L >= 3 ? 0 : 600) : (L >= 3 ? 4200 : 2000);   // hands-on shows keep their time
     return v.ms ? v.ms - (L >= 3 ? 0 : 600) : (L >= 3 ? 4200 : 3400);   // Mild shows run as long as Spicy ones
   }
   const el = (cls, text, parent) => { const d = document.createElement('div'); d.className = cls; if (text) d.textContent = text; if (parent) parent.append(d); return d; };
@@ -2970,20 +2988,44 @@
           g.globalCompositeOperation = 'destination-out';
           const rub = e => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * 92 / r.width, y = (e.clientY - r.top) * 128 / r.height; g.beginPath(); g.arc(x, y, 14, 0, 7); g.fill(); };
           cv.addEventListener('pointerdown', e => { cv.setPointerCapture && cv.setPointerCapture(e.pointerId); rub(e); sound('tick'); });
-          cv.addEventListener('pointermove', e => { if (e.buttons || e.pressure) rub(e); });
+          let rubs = 0;
+          cv.addEventListener('pointermove', e => { if (e.buttons || e.pressure) { rub(e); if (++rubs > 45) openNow(); } });
         }
         after = () => { cv.style.opacity = '0'; };
         break;
       }
+      case 'egg': {
+        stage.remove();
+        const egg = el('regg', '🥚', box); let taps = 0;
+        egg.addEventListener('pointerdown', () => { taps++; sound('tick'); egg.classList.remove('hit'); void egg.offsetWidth; egg.classList.add('hit');
+          egg.textContent = taps >= 2 ? '🐣' : '🥚'; egg.style.setProperty('--crack', String(taps)); if (taps >= 3) openNow(); });
+        after = () => egg.remove();
+        break;
+      }
+      case 'curtain': {
+        stage.remove();
+        const wrap = el('rcurtain', '', box), L0 = el('rcl', '', wrap), R0 = el('rcr', '', wrap);
+        wrap.prepend(card0); card0.style.display = 'block';
+        let startX = null, open = 0;
+        wrap.addEventListener('pointerdown', e => { startX = e.clientX; wrap.setPointerCapture && wrap.setPointerCapture(e.pointerId); });
+        wrap.addEventListener('pointermove', e => { if (startX === null) return; open = Math.min(1, Math.max(open, Math.abs(e.clientX - startX) / 120));
+          L0.style.transform = 'translateX(' + (-open * 100) + '%)'; R0.style.transform = 'translateX(' + (open * 100) + '%)'; if (open >= 1) openNow(); });
+        wrap.addEventListener('pointerup', () => { startX = null; });
+        after = () => { L0.style.transform = 'translateX(-100%)'; R0.style.transform = 'translateX(100%)'; };
+        break;
+      }
+      case 'chest': { stage.innerHTML = CHEST(false); after = () => { stage.innerHTML = CHEST(true); }; break; }
       case 'gacha': { stage.textContent = '🎰'; el('rcapsule', '', box); break; }
       case 'penalty': { stage.textContent = '🥅'; el('rball', '⚽', box); el('rkeeper', '🧤', box); break; }
       case 'crystal': { stage.textContent = '🔮'; el('rfog', '', box); break; }
       default: break;
     }
-    if (v.key !== 'scratch') box.append(card0);
+    if (v.key !== 'scratch' && v.key !== 'curtain') box.append(card0);
     sound('drumroll', ms / 1000 - 0.4);
     setTimeout(() => { if (v.stage) stage.textContent = v.stage[1]; box.classList.add('shake'); if (level >= 3) shake(1); }, ms * 0.35);
-    setTimeout(() => {
+    let opened = false;
+    const openNow = () => {                                           // at its time, or earlier when the player finished the job
+      if (opened) return; opened = true;
       if (spin) clearInterval(spin);
       if (after) after();
       if (v.stage) stage.textContent = v.stage[2];
@@ -2992,7 +3034,8 @@
       if (level >= 2) flash('rgba(255,255,255,.5)');
       sound(level === 1 ? 'coin' : 'boom');
       if (level >= 3) { zoom(3); shake(2); pop('#facc15', 9); }
-    }, ms * 0.8);
+    };
+    setTimeout(openNow, ms * 0.8);
   }
 
   // ---- the full-screen intro of a famous (or top 5%) hand: the player's name on top, the two cards, the nickname, themed emoji
@@ -3062,6 +3105,7 @@
 
   // ------------------------------------------------------------------ the show: one reaction per moment, scaled by level
   const pctOf = x => Math.round(x * 100) + '%';
+  const takeover = m => (level === 3 ? true : level === 2 ? !!m.bigPot : m.cat >= 6);   // Acid every showdown, Spicy big pots, Mild full house+
   function play(moments, ctx) {
     if (!level || !moments.length) return;
     const lines = (k, v) => bubble(fill(pick(LINES[k]), v || {}));
@@ -3149,9 +3193,9 @@
           handEmoji = true; setTimeout(() => { handEmoji = false; }, 0);
           const t = m.tier, pw = t.power, k = pw / 4;               // high card 1 ... royal flush 11
           // a straight or better takes over the whole screen, like a hand intro: the winner's name, their cards, the hand
-          if (m.cat >= (level === 3 ? 4 : 6)) intro((m.name === 'You' ? 'YOU WIN' : m.name + ' WINS'), m.cards, t.name, t.color, t.emoji, Math.min(10, pw));
+          if (takeover(m)) intro((m.name === 'You' ? 'YOU WIN' : m.name + ' WINS'), m.cards, t.name, t.color, t.emoji, Math.min(10, pw));
           if (m.cat >= 8) legend(m.cat >= 9);
-          if (m.cat < (level === 3 ? 4 : 6)) stamp(t.name, t.color, pw >= 3);
+          if (!takeover(m)) stamp(t.name, t.color, pw >= 3);
           rain(t.emoji, n(6 * k));
           if (pw >= 3) burst(t.emoji, n(6 * k), 50, 40);
           pop(t.color, pw);
@@ -4277,7 +4321,7 @@ function chaosMask(d) {
   const lvl = chaosLevel();
   CX.setLevel(lvl); CX.setMuted(localStorage.getItem(CHAOS_MUTE) === '1');
   if (!lvl || !d.dealt) { ui.cx = null; CX.ambient(false); return d; }
-  if (d.phase === 'betting' && d.toAct === mySeat()) { CX.clearCover(); CX.ambient(false); }
+  if (d.phase === 'betting' && d.toAct === mySeat() && !(ui.cx && ui.cx.riverLive && ui.cx.riverUntil > Date.now())) { CX.clearCover(); CX.ambient(false); }
   const r = game.lastResult, idle = d.phase === 'idle';
   const hand = idle ? (r && r.hand) || d.handNo : d.handNo;
   const real = idle ? (r && r.hand === hand && r.cards ? r.cards : {}) : d.cards;
@@ -4301,7 +4345,18 @@ function chaosMask(d) {
     cx.queueEnd = t;
     CX.play([{ type: 'suspense', name: order.map(pname).join(' & '), ms: first - now }]);
   }
+  const seenBefore = cx.boardSeen;
   if (d.phase !== 'idle') { cx.lastPhase = d.phase; cx.lastRunout = !!d.runout; cx.boardSeen = Math.max(cx.boardSeen, d.board.length); }
+  // Spicy and Acid trip: the river of every hand gets a show too (Spicy 2 s, Acid the normal length); the table waits for it
+  // Acid trip on every river; Spicy when the pot is at least one starting stack (the same rule as its showdown takeover)
+  const bigRiver = lvl === 3 || (lvl === 2 && (d.pot || 0) >= (game.startChips || 20 * (game.bb || 1)));
+  if (bigRiver && !idle && !d.runout && d.board.length === 5 && seenBefore === 4 && !cx.riverUntil) {
+    const ms = CX.riverMs(lvl, -1, true), start = Math.max(now, cx.queueEnd || 0), c = d.board[4];
+    cx.riverUntil = start + ms; cx.riverLive = true;
+    const go = () => CX.river({ text: PokerOdds.cardName(c), red: PokerOdds.isRed(c), c, outs: [] }, ms);
+    if (start > now) setTimeout(go, start - now); else go();
+    setTimeout(render, cx.riverUntil - now + 30);
+  }
   // the river of an all-in run-out: this phone keeps it face down for a short show (one of 7, rotating), then turns it up
   const r0 = game.lastResult;
   if (idle && r0 && r0.hand === hand && r0.info && r0.info.runout && r0.board && r0.board.length === 5 && cx.boardSeen === 4 && !cx.riverUntil) {
@@ -4315,8 +4370,10 @@ function chaosMask(d) {
   }
   const held = Object.keys(cx.hold).map(Number).filter(s => cx.hold[s] > now);
   const riverHeld = idle && cx.riverUntil > now;
-  if (!held.length && !riverHeld) return d;
+  const liveRiverHeld = !idle && cx.riverLive && cx.riverUntil > now;
+  if (!held.length && !riverHeld && !liveRiverHeld) return d;
   let m = Object.assign({}, d, { cards: Object.assign({}, d.cards), chaosHold: held });
+  if (liveRiverHeld) m = Object.assign(m, { board: d.board.slice(0, 4), toAct: null, chaosRiver: true });   // the river is still face down here
   if (riverHeld) {                                                  // the table as it was just before the river
     const seats = r0.info.seats;
     m = Object.assign(m, { phase: 'deal', runout: true, handNo: r0.hand, board: r0.board.slice(0, 4), cards: Object.assign({}, r0.cards || {}), mucked: {},
@@ -4402,10 +4459,10 @@ function chaosScene(d) {
   if (idle && r && !d.resultHeld && r.kind === 'showdown' && r.hand === ui.cx.hand) {
     const real = (r.pots || []).filter(p => !p.uncalled);
     const main = real[0], winners = main ? Object.keys(main.shares).map(Number) : [];
-    result = Object.assign({ hand: r.hand, winners, split: winners.length > 1, pot: chipsText(real.reduce((a, p) => a + p.amount, 0)),
+    result = Object.assign({ hand: r.hand, winners, split: winners.length > 1, pot: chipsText(real.reduce((a, p) => a + p.amount, 0)), bigPot: real.reduce((a, p) => a + p.amount, 0) >= (game.startChips || 20 * ((r.info && r.info.bb) || game.bb || 1)),   // Spicy: a pot of a starting stack or more
       inHand: r.info ? r.info.order.filter(s => !(r.info.seats[s] || {}).folded) : [], cards: r.cards || {} }, chaosExtras(r, winners));
   }
-  const snap = { hand: ui.cx.hand, phase: d.phase, allin: showdownView(d), board: idle ? (r && r.board) || [] : d.board.slice(),
+  const snap = { hand: ui.cx.hand, phase: d.phase, allin: showdownView(d) && !!d.runout, board: idle ? (r && r.board) || [] : d.board.slice(),
     eq: info ? info.eq : null, outs: info ? info.outs : null, shown: Object.keys(cards).map(Number), hands, names, me: mySeat(),
     showdown: d.phase === 'show' || (d.phase === 'reveal' && !d.runout), bestSeat, mucked: Object.keys(idle ? {} : d.mucked).map(Number), result, cards };
   CX.setBubbleLow(snap.allin);
