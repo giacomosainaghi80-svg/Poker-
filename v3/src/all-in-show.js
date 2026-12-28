@@ -23,6 +23,11 @@ export function showAllIn(root, data, onClose) {
     </article>
   `).join('');
 
+  const boards = data.boards || (data.board ? [data.board] : []);
+  const boardMarkup = boards.length > 1
+    ? `<div class="show-boards">${boards.map((board, index) => `<div class="show-run"><span>BOARD ${index + 1}</span><div class="show-board" aria-label="Board ${index + 1}">${board.map((card) => cardHtml(card)).join('')}</div></div>`).join('')}</div>`
+    : `<div class="show-board" aria-label="Final board">${(boards[0] || []).map((card) => cardHtml(card)).join('')}</div>`;
+
   root.innerHTML = `
     <section class="show-overlay" role="dialog" aria-modal="true" aria-label="All-in Show">
       ${Array.from({ length: 20 }, (_, index) => sparkHtml(index)).join('')}
@@ -33,7 +38,7 @@ export function showAllIn(root, data, onClose) {
       <div class="show-stage">
         <div class="show-pot"><span>TOTAL POT</span><strong>${formatChips(data.pot)}</strong></div>
         <div class="show-players">${players}</div>
-        <div class="show-board" aria-label="Final board">${data.board.map((card) => cardHtml(card)).join('')}</div>
+        ${boardMarkup}
         <div class="show-result">
           <div class="moment">${escapeHtml(data.moment)}</div>
           <p>${escapeHtml(data.description)}</p>

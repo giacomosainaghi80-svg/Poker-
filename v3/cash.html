@@ -1793,6 +1793,7 @@
         if (o.autoCoHost !== undefined) { if (!st.v8) return fail('this table was created with an older version'); st.autoCoHost = !!o.autoCoHost; }
         if (o.money !== undefined) st.money = moneyOf(o.money);
         if (o.rebuyChoice !== undefined) { if (!st.v7) return fail('this table was created with an older version'); st.rebuyChoice = !!o.rebuyChoice; }
+        if (o.runTwiceAllowed !== undefined) { if (!st.v12) return fail('this table was created with an older version'); st.runTwiceAllowed = !!o.runTwiceAllowed; }
         if (o.showdown !== undefined) { if (!st.v8) return fail('this table was created with an older version'); if (!SHOWDOWNS.includes(o.showdown)) return fail('unknown showdown rule'); st.showdown = o.showdown; }   // from the next hand
         if (o.voidMinutes !== undefined) { if (!isInt(o.voidMinutes) || o.voidMinutes < 0 || o.voidMinutes > 60) return fail('cancel time must be 0 to 60 minutes'); st.voidMinutes = o.voidMinutes; }
         break;
@@ -3953,11 +3954,12 @@ let setup = (() => {
       if (!(s.voidMins >= 1)) s.voidMins = 3;
       if (!E.SHOWDOWNS.includes(s.showdown)) s.showdown = 'choose';
       if (!(Number.isInteger(s.chaos) && s.chaos >= 0 && s.chaos <= 3)) s.chaos = 1;
+      if (s.runTwiceAllowed === undefined) s.runTwiceAllowed = true;
       return s;
     }
   } catch (e) { /* use defaults */ }
   return { where: 'multi', chips: 1000, sb: 10, timerOn: false, minutes: 15, clockOn: false, clockSecs: 45, hostName: '', hints: true, voidOn: false, voidMins: 3, rebuyChoice: false, money: null, showdown: 'choose',
-    players: [1, 2, 3].map(() => ({ uid: ++uid, name: '', chips: 1000 })), chaos: 1 };
+    players: [1, 2, 3].map(() => ({ uid: ++uid, name: '', chips: 1000 })), chaos: 1, runTwiceAllowed: true };
 })();
 const saveSetup = () => localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
 
@@ -4091,7 +4093,7 @@ function renderSetup() {
   if (setup.where === 'multi' && setup.autoCoHost) summary.push('auto co-host');
   if (DEALT_PAGE) {
     const pace = runPace();
-    summary.push('all-in ' + (pace === 'tap' ? 'tap per card' : pace + ' s per card'), SHOWDOWN_SHORT[setup.showdown] || SHOWDOWN_SHORT.choose, setup.hints !== false ? 'hints on' : 'hints off');
+    summary.push('all-in ' + (pace === 'tap' ? 'tap per card' : pace + ' s per card'), setup.runTwiceAllowed !== false ? 'run twice allowed' : 'run once only', SHOWDOWN_SHORT[setup.showdown] || SHOWDOWN_SHORT.choose, setup.hints !== false ? 'hints on' : 'hints off');
     if (setup.chaos) summary.push('chaos: ' + CHAOS_NAMES[setup.chaos].toLowerCase());
   }
   const more = el('details', { className: 'more', id: 'moreOptions' });
@@ -4107,6 +4109,7 @@ function renderSetup() {
     runPaceRow(more);
     more.querySelector('#inRunout').addEventListener('change', () => renderSetup());
     showdownRow(more, 'inShowdown', setup.showdown, v => { setup.showdown = v; saveSetup(); renderSetup(); });
+    check(more, 'inRunTwice', setup.runTwiceAllowed !== false, 'Allow players to request Run it twice after an all-in', on => { setup.runTwiceAllowed = on; saveSetup(); renderSetup(); });
     const cr = el('div', { style: 'margin:8px 0' });
     cr.append(el('label', { className: 'muted', htmlFor: 'inChaos', style: 'display:block;margin-bottom:4px' }, 'Chaotic all-ins 🤪'));
     const cs = chaosSelect('inChaos', setup.chaos || 0);
@@ -4249,8 +4252,8 @@ async function createTable(force) {
       return;
     }
     if (DEALT_PAGE && setup.clockOn && !(Number.isInteger(setup.voidMins) && setup.voidMins >= 1 && setup.voidMins <= 60)) throw new Error('The cancel time must be 1 to 60 minutes.');
-    const config = { sb, startChips: chips, levelMinutes: setup.timerOn ? setup.minutes : 0, turnClock: setup.clockOn ? setup.clockSecs : 0, engineVersion: E.VERSION, money: setup.money || null, sbSteps: setup.sbSteps !== false, rebuyChoice: !!setup.rebuyChoice, autoCoHost: !!setup.autoCoHost };
-    if (DEALT_PAGE) Object.assign(config, { dealt: true, chaos: setup.chaos || 0, showdown: setup.showdown || 'choose', hints: setup.hints !== false, voidMinutes: setup.clockOn ? (setup.voidMins || 2) : 0 });
+    const config = { sb, startChips: chips, levelMinutes: setup.timerOn ? setup.minutes : 0, turnClock: setup.clockOn ? setup.clockSecs : 0, engineVersion: E.VERSION, runTwiceAllowed: DEALT_PAGE && setup.runTwiceAllowed !== false, money: setup.money || null, sbSteps: setup.sbSteps !== false, rebuyChoice: !!setup.rebuyChoice, autoCoHost: !!setup.autoCoHost };
+    if (DEALT_PAGE) Object.assign(config, { dealt: true, runTwiceAllowed: setup.runTwiceAllowed !== false, chaos: setup.chaos || 0, showdown: setup.showdown || 'choose', hints: setup.hints !== false, voidMinutes: setup.clockOn ? (setup.voidMins || 2) : 0 });
     const t = await SY.createTable(fb.be, config);
     const name = (setup.hostName || '').trim() || (TEST_MODE ? 'You' : '');
     if (name) { autoClaim = name; localStorage.setItem(NAME_KEY, name); }
@@ -4543,30 +4546,33 @@ function maybeV3AllInShow(d) {
   if (ui.v3WatchedHand !== r.hand || ui.v3ShowHand === r.hand || r.kind !== 'showdown' || !r.info) return;
   const allIn = Object.values(r.info.seats || {}).some(seat => seat.allIn);
   const shownSeats = Object.keys(r.cards || {}).map(Number).filter(seat => r.cards[seat] && r.cards[seat].length === 2);
-  if (!allIn || shownSeats.length < 2 || !r.board || r.board.length !== 5) return;
+  const boards = r.boards && r.boards.length === 2 ? r.boards : [r.board];
+  if (!allIn || shownSeats.length < 2 || boards.some(board => !board || board.length !== 5)) return;
   ui.v3ShowHand = r.hand;
-  const turn = r.board.slice(0, 4);
-  const equity = PokerOdds.runout(shownSeats.map(seat => r.cards[seat]), turn).eq;
-  const winners = new Set();
-  (r.pots || []).filter(pot => !pot.uncalled).forEach(pot => Object.keys(pot.shares || {}).forEach(seat => winners.add(Number(seat))));
+  const totalPot = Object.values(r.info.seats).reduce((sum, seat) => sum + seat.total, 0);
+  const winners = new Set(), paid = {};
+  (r.pots || []).filter(pot => !pot.uncalled).forEach(pot => Object.keys(pot.shares || {}).forEach(seat => { winners.add(Number(seat)); paid[seat] = (paid[seat] || 0) + pot.shares[seat]; }));
+  let equity;
+  if (r.runTwice) equity = shownSeats.map(seat => totalPot ? (paid[seat] || 0) / totalPot : 0);
+  else equity = PokerOdds.runout(shownSeats.map(seat => r.cards[seat]), r.board.slice(0, 4)).eq;
   const winnerNames = [...winners].map(pname);
   const winnerEquity = Math.min(...shownSeats.filter(seat => winners.has(seat)).map(seat => equity[shownSeats.indexOf(seat)]));
-  const moment = winners.size > 1 ? 'Chopped pot' : winnerEquity < .25 ? 'Rivered' : 'All-in result';
+  const moment = r.runTwice ? (winners.size === 1 ? 'Scoop' : 'Split boards') : winners.size > 1 ? 'Chopped pot' : winnerEquity < .25 ? 'Rivered' : 'All-in result';
   const winner = [...winners][0];
   const handName = winner !== undefined && r.names && r.names[winner] ? lowerFirst(r.names[winner]) : 'the best hand';
-  const totalPot = Object.values(r.info.seats).reduce((sum, seat) => sum + seat.total, 0);
   const labels = ['Off', 'Mild', 'Spicy', 'Acid trip', 'Christmas'];
   const data = {
     pot: totalPot,
-    board: r.board.map(v3CardCode),
+    boards: boards.map(board => board.map(v3CardCode)),
+    board: boards[0].map(v3CardCode),
     moment,
     levelLabel: labels[showLevel] || 'All-in',
-    description: winnerNames.join(' & ') + (winners.size > 1 ? ' split the pot.' : ' won with ' + handName + '.'),
+    description: r.runTwice ? (winners.size === 1 ? winnerNames[0] + ' won both boards.' : winnerNames.join(' & ') + ' shared the two boards.') : winnerNames.join(' & ') + (winners.size > 1 ? ' split the pot.' : ' won with ' + handName + '.'),
     players: shownSeats.map((seat, index) => ({
       name: pname(seat),
       cards: r.cards[seat].map(v3CardCode),
       equity: Math.round(equity[index] * 100),
-      hand: r.names && r.names[seat] ? r.names[seat] : PokerOdds.handName(r.cards[seat].concat(r.board)),
+      hand: r.runTwice && r.boardNames ? 'B1 ' + r.boardNames[0][seat] + ' · B2 ' + r.boardNames[1][seat] : (r.names && r.names[seat] ? r.names[seat] : PokerOdds.handName(r.cards[seat].concat(r.board))),
       winner: winners.has(seat),
     })),
   };
@@ -7231,13 +7237,19 @@ function dialogSettings() {
       vMin.value = game.voidMinutes > 0 ? game.voidMinutes : 3;
       box.append(l3, l4, vMin, el('div', { className: 'muted small', style: 'margin:-6px 0 12px' }, 'minutes (for online nights; off = the hand waits)'));
     }
-    let sd = null, cz = null;
+    let sd = null, cz = null, rt = null;
     if (game.dealt && game.v8) {
       box.append(el('div', { className: 'muted', style: 'margin-bottom:4px' }, 'Chaotic all-ins 🤪'));
       cz = chaosSelect('dlgChaos', game.chaos || 0);
       cz.style.marginBottom = '8px';
       box.append(cz);
       sd = showdownRow(box, 'dlgShowdown', game.showdown || 'choose');
+      if (game.v12) {
+        const lrt = el('label', { className: 'muted', style: 'display:block;margin-bottom:12px' });
+        rt = el('input', { type: 'checkbox', id: 'dlgRunTwice' }); rt.checked = game.runTwiceAllowed !== false;
+        lrt.append(rt, document.createTextNode('Allow players to request Run it twice after an all-in'));
+        box.append(lrt);
+      }
       box.append(el('div', { className: 'muted small', style: 'margin:-2px 0 12px' }, 'Changes apply from the next hand.'));
     }
     let ac = null;
@@ -7262,6 +7274,7 @@ function dialogSettings() {
       if (on.checked && !(Number.isInteger(s) && s >= 5 && s <= 600)) { toast('The turn clock must be 5 to 600 seconds.'); return; }
       const o = { turnClock: on.checked ? s : 0, autoDeal: ad.checked };
       if (rc) o.rebuyChoice = rc.checked;
+      if (rt && rt.checked !== !!game.runTwiceAllowed) o.runTwiceAllowed = rt.checked;
       if (ac && ac.checked !== !!game.autoCoHost) o.autoCoHost = ac.checked;
       if (sd && sd.value !== (game.showdown || 'choose')) o.showdown = sd.value;
       if (cz && Number(cz.value) !== (game.chaos || 0)) o.chaos = Number(cz.value);

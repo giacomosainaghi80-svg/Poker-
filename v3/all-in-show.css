@@ -63,3 +63,10 @@
   .show-overlay::before,.spark { display:none; }
   .show-overlay * { animation-duration:.01ms !important; animation-iteration-count:1 !important; }
 }
+
+.show-boards { display:grid; gap:5px; }
+.show-run { display:grid; grid-template-columns:44px minmax(0,1fr); align-items:center; gap:4px; }
+.show-run > span { color:#aab5af; font-size:9px; font-weight:900; letter-spacing:.08em; }
+.show-run .show-board { justify-content:flex-start; }
+.show-boards .playing-card { width:min(42px,11vw); font-size:18px; }
+@media (max-height:700px) { .show-boards { gap:2px; } .show-boards .playing-card { width:min(36px,10vw); font-size:16px; } }

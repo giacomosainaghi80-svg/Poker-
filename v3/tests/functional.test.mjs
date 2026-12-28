@@ -155,3 +155,22 @@ test('Run it twice results and history show both boards and board-specific hands
   assert.match(cash, /h\.boards && h\.boards\.length === 2/);
   assert.match(cash, /B1 ' \+ h\.boardNames\[0\]\[k\]/);
 });
+
+test('Run it twice is enabled by default only for app-dealt tables and remains host-configurable', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /runTwiceAllowed: true/);
+  assert.match(cash, /check\(more, 'inRunTwice'/);
+  assert.match(cash, /id: 'dlgRunTwice'/);
+  assert.match(cash, /runTwiceAllowed: DEALT_PAGE && setup\.runTwiceAllowed !== false/);
+  assert.match(cash, /o\.runTwiceAllowed = rt\.checked/);
+});
+
+test('All-in Show presents both Run-it-twice boards and payout shares', async () => {
+  const cash = await text('cash.html');
+  const show = await text('src/all-in-show.js');
+  assert.match(cash, /r\.boards && r\.boards\.length === 2/);
+  assert.match(cash, /paid\[seat\].*pot\.shares/);
+  assert.match(cash, /B1 ' \+ r\.boardNames\[0\]\[seat\]/);
+  assert.match(show, /data\.boards/);
+  assert.match(show, /BOARD \$\{index \+ 1\}/);
+});

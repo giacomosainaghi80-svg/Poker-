@@ -76,3 +76,15 @@ test('if nobody initiates during the offer window the hand runs once', () => {
   assert.equal(r.state.hand.runTwice.resolved,false);
   assert.equal(r.state.hand.phase,'reveal');
 });
+
+test('host can disable or re-enable future Run-it-twice offers', () => {
+  const disabled=E.replay([
+    {type:'init',config:{...config(12),runTwiceAllowed:false}},
+    {type:'claim',by:'A',seat:0,name:'Ann',t:1},{type:'claim',by:'B',seat:1,name:'Ben',t:2},
+  ]);
+  assert.equal(disabled.state.runTwiceAllowed,false);
+  let changed=E.apply(disabled.state,{type:'settings',by:'H',t:3,json:'{"runTwiceAllowed":true}'});
+  assert.equal(changed.error,undefined); assert.equal(changed.state.runTwiceAllowed,true);
+  changed=E.apply(changed.state,{type:'settings',by:'H',t:4,json:'{"runTwiceAllowed":false}'});
+  assert.equal(changed.error,undefined); assert.equal(changed.state.runTwiceAllowed,false);
+});
