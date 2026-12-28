@@ -330,7 +330,7 @@
       order: active, seats, currentBet: st.bb, lastRaise: st.bb, toAct: null, cursor: bbSeat, runout: false,
       pots: null, refunds: null,
     };
-    if (st.dealt) Object.assign(st.hand, { dealer: ev.by, commit, board: [], cards: {}, mucked: {}, aggr: null, showOrder: null, showTurn: null, waitStart: null, showdown: st.showdown || 'choose', runTwice: { offered: false, eligible: [], votes: {}, resolved: null } });
+    if (st.dealt) Object.assign(st.hand, { dealer: ev.by, dealerLocked: false, fallback: null, commit, board: [], cards: {}, mucked: {}, aggr: null, showOrder: null, showTurn: null, waitStart: null, showdown: st.showdown || 'choose', runTwice: { offered: false, eligible: [], votes: {}, resolved: null } });
     st.lastResult = null;
     return settle(st);
   }
@@ -356,6 +356,7 @@
       for (const s of Object.keys(h.mucked || {})) if (seats[s]) seats[s].mucked = true;
       result.board = h.board.slice();
       if (h.fresh) result.fresh = Object.assign({}, h.fresh);
+      if (h.fallback) result.fallback = clone(h.fallback);
       result.cards = clone(h.cards);
       result.names = {};
       Object.assign(result.names, OD.namesFor(h.cards, h.board));
@@ -445,7 +446,11 @@
     if (ev.kind !== 'yes' && ev.kind !== 'no') return fail('vote yes or no');
     rt.votes[ev.seat] = ev.kind === 'yes';
     if (ev.kind === 'no') rt.resolved = false;
-    else if (rt.eligible.every(seat => rt.votes[seat] === true)) rt.resolved = true;
+    else if (rt.eligible.every(seat => rt.votes[seat] === true)) {
+      rt.resolved = true;
+      h.boards = [h.board, h.board.slice()];
+      h.dealRun = 0;
+    }
     if (rt.resolved !== null) return roundOverDealt(st);
     return null;
   }
@@ -460,6 +465,13 @@
     if (offerRunTwice(st, live)) return null;
     // all-in: every hand is turned up, then the board runs out; 'everyone shows' tables turn every hand up at the river too
     if (h.runout || live.some(s => h.seats[s].allIn) || h.showdown === 'all') {
+    if (h.runTwice && h.runTwice.resolved === true) {
+      if (live.some(s => !h.cards[s])) return waitDealer(st, 'reveal');
+      if (h.boards[0].length < 5) { h.dealRun = 0; return waitDealer(st, 'deal'); }
+      if (h.boards[1].length < 5) { h.dealRun = 1; return waitDealer(st, 'deal'); }
+      h.phase = 'runTwiceReady'; h.toAct = null; h.waitStart = null;
+      return null;
+    }
       if (live.some(s => !h.cards[s])) return waitDealer(st, 'reveal');
       if (h.board.length < 5) return waitDealer(st, 'deal');
       return awardDealt(st);
@@ -503,30 +515,41 @@
     return award(st, picks);
   }
 
-  // All-in, every hand still in is shown and the dealer's phone is gone: may this author deal the rest of the board now?
+  // All-in, every hand still in is shown and the dealer's phone is gone: may this author deal every unfinished runout now?
   function canFresh(st, by, t) {
     const h = st.hand;
     if (!st.v8 || !st.dealt || !h || h.phase !== 'deal' || by === h.dealer) return false;
     const live = liveOf(h);
     if (!(h.runout || live.filter(s => !h.seats[s].allIn).length <= 1) || !live.every(s => h.cards[s])) return false;
     if (!(isHostBy(st, by) || st.players.some(p => p.uid === by && p.status === 'active'))) return false;
+    const targets = h.runTwice && h.runTwice.resolved === true ? h.boards : [h.board];
+    if (!targets || !targets.some(board => board.length < 5)) return false;
     return Number.isFinite(h.waitStart) && Number.isFinite(t) && t - h.waitStart >= FRESH_MS;
   }
   function freshBoard(st, ev) {
     const h = st.hand;
     if (!canFresh(st, ev.by, ev.t)) return fail('the dealer\'s cards are still needed');
-    const known = new Set(h.board.concat(...Object.values(h.cards)));
+    const targets = h.runTwice && h.runTwice.resolved === true ? h.boards : [h.board];
+    const known = new Set([].concat(...targets, ...Object.values(h.cards)));
     const rest = [];
     for (let c = 0; c < 52; c++) if (!known.has(c)) rest.push(c);
-    let hex = sha256hex(JSON.stringify(h.commit.b) + ':' + ev.t + ':' + ev.by + ':' + h.board.length), k = 0;
+    const seed = JSON.stringify({ b: h.commit.b, r: h.commit.r || [], boards: targets, t: ev.t, by: ev.by });
+    let hex = sha256hex(seed), k = 0;
     const next = () => { if (k + 8 > hex.length) { hex = sha256hex(hex); k = 0; } const v = parseInt(hex.slice(k, k + 8), 16); k += 8; return v; };
-    const from = h.board.length;
-    while (h.board.length < 5) {
-      const i = next() % rest.length;
-      h.board.push(rest.splice(i, 1)[0]);
-    }
+    const runs = {};
+    targets.forEach((board, run) => {
+      const from = board.length, cards = [];
+      while (board.length < 5) {
+        const i = next() % rest.length, card = rest.splice(i, 1)[0];
+        board.push(card); cards.push(card); known.add(card);
+      }
+      if (cards.length) runs[run] = { from, cards };
+    });
+    h.board = targets[0];
     h.street = 3;
-    h.fresh = { by: ev.by, from };
+    h.dealerLocked = true;
+    h.fallback = { by: ev.by, t: ev.t, originalDealer: h.dealer, dealerLocked: true, runs };
+    h.fresh = { by: ev.by, from: Math.min(...Object.values(runs).map(run => run.from)), runs: clone(runs) };
     return roundOverDealt(st);
   }
 
@@ -534,22 +557,28 @@
     const h = st.hand;
     if (!st.dealt || !h) return fail('no hand in progress');
     if (typeof ev.json === 'string' && /"fresh"/.test(ev.json)) return freshBoard(st, ev);
+    if (h.dealerLocked && ev.by === h.dealer) return fail('the original dealer is locked out after fallback dealing');
     if (ev.by !== h.dealer) return fail('only the dealer of this hand deals the board');
     if (h.phase !== 'deal') return fail('no cards are needed now');
     const o = typeof ev.json === 'string' ? parseJson(ev.json) : null;
-    const n = h.board.length === 0 ? 3 : 1;
+    const twice = h.runTwice && h.runTwice.resolved === true;
+    const run = twice ? (o && o.run) : 0;
+    if (run !== (twice ? h.dealRun : 0)) return fail('the wrong runout was dealt');
+    const target = twice ? h.boards[run] : h.board;
+    const commits = run === 1 ? h.commit.r : h.commit.b;
+    const n = target.length === 0 ? 3 : 1;
     if (!o || !Array.isArray(o.c) || !Array.isArray(o.s) || o.c.length !== n || o.s.length !== n) return fail('wrong number of board cards');
-    const known = new Set(h.board.concat(...Object.values(h.cards)));
+    const known = new Set([].concat(h.board, ...(h.boards || []), ...Object.values(h.cards)));
     for (let i = 0; i < n; i++) {
-      const at = h.board.length + i;
-      if (!cardOk(h.commit.b[at], o.c[i], o.s[i])) return fail('a board card does not match its fingerprint');
+      const at = target.length + i;
+      if (!cardOk(commits[at], o.c[i], o.s[i])) return fail('a board card does not match its fingerprint');
       if (known.has(o.c[i])) return fail('that card is already on the table');
       known.add(o.c[i]);
     }
-    h.board.push(...o.c);
-    h.street += 1;
+    target.push(...o.c);
+    if (run === 0) { h.board = target; h.street = Math.max(h.street, target.length === 3 ? 1 : target.length === 4 ? 2 : 3); }
     const live = liveOf(h), can = live.filter(s => !h.seats[s].allIn);
-    if (h.runout || can.length <= 1) return roundOverDealt(st);
+    if (twice || h.runout || can.length <= 1) return roundOverDealt(st);
     openStreet(st, can);
   }
 
@@ -1042,7 +1071,7 @@
       resets: st.resets || [], payouts: st.payouts || [], v8: !!st.v8, v9: !!st.v9, v10: !!st.v10, v11: !!st.v11, v12: !!st.v12, runTwiceAllowed: !!st.runTwiceAllowed, runTwice: h && h.runTwice ? clone(h.runTwice) : null, sbSteps: !!st.sbSteps, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0,
       showdown: st.showdown || 'choose', handShowdown: h && h.showdown ? h.showdown : null,
       board: h && h.board ? h.board.slice() : [], cards: h && h.cards ? clone(h.cards) : {}, mucked: h && h.mucked ? clone(h.mucked) : {},
-      showTurn: h && h.phase === 'show' ? h.showTurn : null, dealer: h && h.dealer ? h.dealer : null,
+      showTurn: h && h.phase === 'show' ? h.showTurn : null, dealer: h && h.dealer ? h.dealer : null, dealerLocked: !!(h && h.dealerLocked), fallback: h && h.fallback ? clone(h.fallback) : null,
       waitStart: h && (h.phase === 'deal' || h.phase === 'reveal') ? h.waitStart : null,
     };
   }
