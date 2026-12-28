@@ -49,16 +49,23 @@
     seats.forEach(s => { hole[s] = [deck[k++]]; });                  // one card each, twice round, like a real dealer
     seats.forEach(s => { hole[s].push(deck[k++]); holeSalts[s] = [hex(16), hex(16)]; });
     const board = deck.slice(k, k + 5), boardSalts = board.map(() => hex(16));
+    k += 5;
+    const run2 = st.runTwiceAllowed ? deck.slice(k, k + 5) : null;
+    const run2Salts = run2 ? run2.map(() => hex(16)) : null;
     const commit = { h: {}, b: board.map((c, i) => E.cardFp(c, boardSalts[i])) };
+    if (run2) commit.r = run2.map((c, i) => E.cardFp(c, run2Salts[i]));
     seats.forEach(s => { commit.h[s] = hole[s].map((c, i) => E.cardFp(c, holeSalts[s][i])); });
-    return { json: JSON.stringify(commit), deck: { hand: st.handNo + 1, hole, holeSalts, board, boardSalts, commit } };
+    return { json: JSON.stringify(commit), deck: { hand: st.handNo + 1, hole, holeSalts, board, boardSalts, run2, run2Salts, commit } };
   }
 
   const matches = (deck, h) => !!(deck && h && h.commit && deck.hand === h.no && JSON.stringify(deck.commit) === JSON.stringify(h.commit));
   const privateFor = (deck, seat) => JSON.stringify({ h: deck.hand, s: seat, c: deck.hole[seat], k: deck.holeSalts[seat] });
-  function boardJson(deck, have) {
+  function boardJson(deck, have, run) {
     const n = have === 0 ? 3 : 1;
-    return JSON.stringify({ c: deck.board.slice(have, have + n), s: deck.boardSalts.slice(have, have + n) });
+    const cards = run === 1 ? deck.run2 : deck.board;
+    const salts = run === 1 ? deck.run2Salts : deck.boardSalts;
+    if (!cards || !salts) return null;
+    return JSON.stringify({ run: run || 0, c: cards.slice(have, have + n), s: salts.slice(have, have + n) });
   }
   const showJson = (deck, seat) => JSON.stringify({ c: deck.hole[seat], s: deck.holeSalts[seat] });
   function parsePrivate(str) {

@@ -8,7 +8,7 @@ const start = version => [
   { type:'init', config:config(version) },
   { type:'claim', by:'A', seat:0, name:'Ann', t:1 },
   { type:'claim', by:'B', seat:1, name:'Ben', t:2 },
-  { type:'startHand', by:'H', t:3, json:JSON.stringify({ h:{ 0:[fp(1),fp(2)], 1:[fp(3),fp(4)] }, b:[fp(5),fp(6),fp(7),fp(8),fp(9)] }) },
+  { type:'startHand', by:'H', t:3, json:JSON.stringify({ h:{ 0:[fp(1),fp(2)], 1:[fp(3),fp(4)] }, b:[fp(5),fp(6),fp(7),fp(8),fp(9)], ...(version >= 12 ? { r:[fp(10),fp(11),fp(12),fp(13),fp(14)] } : {}) }) },
   { type:'action', by:'A', seat:0, kind:'allin', t:4 },
   { type:'action', by:'B', seat:1, kind:'call', t:5 },
 ];

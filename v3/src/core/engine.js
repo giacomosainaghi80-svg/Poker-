@@ -307,11 +307,16 @@
     if (st.dealt) {
       const o = typeof ev.json === 'string' ? parseJson(ev.json) : null;
       if (!o || !o.h || typeof o.h !== 'object' || !Array.isArray(o.b) || o.b.length !== 5 || !o.b.every(f => FP_RE.test(f))) return fail('the dealer must send the card fingerprints');
+      const needsRun2 = !!st.runTwiceAllowed;
+      if (needsRun2 && (!Array.isArray(o.r) || o.r.length !== 5 || !o.r.every(f => FP_RE.test(f)))) return fail('the dealer must commit the second runout');
+      if (!needsRun2 && o.r !== undefined) return fail('this table does not support a second runout');
       const keys = Object.keys(o.h);
       if (keys.length !== active.length || !active.every(s => Array.isArray(o.h[s]) && o.h[s].length === 2 && o.h[s].every(f => FP_RE.test(f)))) return fail('the card fingerprints do not match the players in the hand');
       commit = { h: {}, b: o.b.slice() };
+      if (needsRun2) commit.r = o.r.slice();
       active.forEach(s => { commit.h[s] = o.h[s].slice(); });
-      if (new Set([].concat(...Object.values(commit.h), commit.b)).size !== active.length * 2 + 5) return fail('two cards have the same fingerprint');
+      const allCommitments = [].concat(...Object.values(commit.h), commit.b, commit.r || []);
+      if (new Set(allCommitments).size !== active.length * 2 + 5 + (needsRun2 ? 5 : 0)) return fail('two cards have the same fingerprint');
     }
     const seats = {};
     for (const s of active) {
