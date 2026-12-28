@@ -1,0 +1,47 @@
+name: V3 tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check inline and module JavaScript
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          out=Path('/tmp/v3-inline')
+          out.mkdir()
+          for page in ('cash.html','point.html'):
+              source=Path('v3',page).read_text()
+              for i,block in enumerate(re.findall(r'<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)</script>',source,re.I)):
+                  (out/f'{page}.{i}.js').write_text(block)
+          PY
+          for file in /tmp/v3-inline/*.js v3/src/*.js v3/src/core/*.js v3/sw.js; do node --check "$file"; done
+      - name: Run V3 tests
+        run: node --test v3/tests/*.cjs v3/tests/*.mjs
+      - name: Validate Firebase JSON and V2 preservation
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('firebase/database.rules.v3.json','utf8')); JSON.parse(require('fs').readFileSync('firebase/database.rules.merged.json','utf8')); JSON.parse(require('fs').readFileSync('firebase.v3.json','utf8'));"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          current=json.loads(Path('firebase/database.rules.current.json').read_text())
+          merged=json.loads(Path('firebase/database.rules.merged.json').read_text())
+          assert merged['rules'].pop('v3')
+          assert merged == current
+          PY
