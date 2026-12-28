@@ -1,0 +1,146 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "games": {
+      "$gid": {
+        ".read": true,
+        ".write": "auth != null && $gid.matches(/^[a-z0-9]{20}$/) && (data.exists() ? data.child('owner').val() === auth.uid : newData.child('owner').val() === auth.uid)",
+        ".validate": "newData.hasChildren(['owner', 'json', 'updatedAt'])",
+        "owner": {
+          ".validate": "newData.isString() && newData.val() === auth.uid"
+        },
+        "json": {
+          ".validate": "newData.isString() && newData.val().length < 200000"
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "joinCodes": {
+      "$gid": {
+        ".read": false,
+        ".write": "auth != null && (newData.exists() ? (!data.exists() && root.child('tables').child($gid).child('meta').child('host').val() === auth.uid) : (root.child('tables').child($gid).child('meta').child('host').val() === auth.uid || root.child('tables').child($gid).child('meta').child('hostSeen').val() < now - 43200000))",
+        ".validate": "newData.isString() && newData.val().matches(/^[ABCDEFGHJKMNPQRSTUVWXYZ]{5}$/) && newData.val() === root.child('tables').child($gid).child('meta').child('code').val()"
+      }
+    },
+    "claims": {
+      "$gid": {
+        ".read": false,
+        ".write": "auth != null && !newData.exists() && (root.child('tables').child($gid).child('meta').child('host').val() === auth.uid || root.child('tables').child($gid).child('meta').child('hostSeen').val() < now - 43200000)",
+        "$uid": {
+          ".read": false,
+          ".write": "auth != null && auth.uid === $uid && newData.val() === root.child('joinCodes').child($gid).val()",
+          ".validate": "newData.isString() && newData.val().length <= 64"
+        }
+      }
+    },
+    "tables": {
+      "$gid": {
+        ".read": true,
+        ".write": "auth != null && !newData.exists() && (data.child('meta').child('host').val() === auth.uid || data.child('meta').child('hostSeen').val() < now - 43200000)",
+        "meta": {
+          ".write": "auth != null && $gid.matches(/^[a-z0-9]{20}$/) && !data.exists() && newData.child('host').val() === auth.uid && newData.child('creator').val() === auth.uid",
+          ".validate": "newData.hasChildren(['host', 'creator', 'createdAt', 'code', 'hostSeen'])",
+          "host": {
+            ".write": "auth != null && data.exists() && (data.val() === auth.uid || (newData.val() === auth.uid && (data.parent().child('creator').val() === auth.uid || (root.child('claims').child($gid).child(auth.uid).exists() && data.parent().child('hostSeen').val() < now - 300000))))",
+            ".validate": "newData.isString() && newData.val().length <= 64"
+          },
+          "creator": {
+            ".validate": "newData.isString() && (!data.exists() || newData.val() === data.val())"
+          },
+          "createdAt": {
+            ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val())"
+          },
+          "code": {
+            ".validate": "newData.isString() && newData.val().matches(/^[ABCDEFGHJKMNPQRSTUVWXYZ]{5}$/) && (!data.exists() || newData.val() === data.val())"
+          },
+          "v": {
+            ".validate": "newData.isNumber() && (!data.exists() || newData.val() === data.val())"
+          },
+          "hostSeen": {
+            ".write": "auth != null && (data.parent().child('host').val() === auth.uid || newData.parent().child('host').val() === auth.uid)",
+            ".validate": "newData.val() === now"
+          },
+          "coHost": {
+            ".write": "auth != null && data.parent().child('host').val() === auth.uid",
+            ".validate": "newData.isString() && newData.val().length <= 64"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "events": {
+          "$k": {
+            ".write": "auth != null && $k.matches(/^[-A-Za-z0-9_]{10,30}$/) && !data.exists() && newData.child('by').val() === auth.uid && ((root.child('tables').child($gid).child('meta').child('host').val() === auth.uid && (newData.child('type').val() !== 'setHost' || (newData.child('uid').val() === newData.parent().parent().child('meta').child('host').val() && newData.parent().parent().child('meta').child('host').val() !== root.child('tables').child($gid).child('meta').child('host').val()))) || (newData.child('type').val() === 'setHost' && newData.child('uid').val() === auth.uid && newData.parent().parent().child('meta').child('host').val() === auth.uid && (root.child('tables').child($gid).child('meta').child('creator').val() === auth.uid || (root.child('claims').child($gid).child(auth.uid).exists() && root.child('tables').child($gid).child('meta').child('hostSeen').val() < now - 300000))) || (root.child('tables').child($gid).child('meta').child('coHost').val() === auth.uid && newData.child('type').val() !== 'setHost') || (root.child('claims').child($gid).child(auth.uid).exists() && (newData.child('type').val() === 'action' || newData.child('type').val() === 'timeout' || newData.child('type').val() === 'claim' || newData.child('type').val() === 'sitOut' || newData.child('type').val() === 'sitIn' || newData.child('type').val() === 'leave' || newData.child('type').val() === 'rebuy' || newData.child('type').val() === 'show' || newData.child('type').val() === 'muck' || newData.child('type').val() === 'board' || newData.child('type').val() === 'voidHand')))",
+            ".validate": "newData.hasChildren(['by', 't', 'type'])",
+            "by": {
+              ".validate": "newData.isString() && newData.val() === auth.uid"
+            },
+            "t": {
+              ".validate": "newData.val() === now"
+            },
+            "type": {
+              ".validate": "newData.isString() && newData.val().length <= 20"
+            },
+            "seat": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 8"
+            },
+            "kind": {
+              ".validate": "newData.isString() && newData.val().length <= 8"
+            },
+            "amount": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000000"
+            },
+            "delta": {
+              ".validate": "newData.isNumber() && newData.val() >= -1000000000 && newData.val() <= 1000000000"
+            },
+            "sb": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100000000"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 20"
+            },
+            "uid": {
+              ".validate": "newData.isString() && newData.val().length <= 64"
+            },
+            "json": {
+              ".validate": "newData.isString() && newData.val().length <= 4000"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      }
+    },
+    "rooms": {
+      "$code": {
+        ".read": true,
+        ".write": "auth != null && $code.matches(/^[ABCDEFGHJKMNPQRSTUVWXYZ]{5}$/) && (!data.exists() || !root.child('tables').child(data.child('gid').val()).child('meta').exists() || root.child('tables').child(data.child('gid').val()).child('meta').child('hostSeen').val() < now - 43200000 || (!newData.exists() && root.child('tables').child(data.child('gid').val()).child('meta').child('host').val() === auth.uid))",
+        ".validate": "newData.hasChildren(['gid']) && root.child('tables').child(newData.child('gid').val()).child('meta').child('creator').val() === auth.uid && root.child('tables').child(newData.child('gid').val()).child('meta').child('code').val() === $code",
+        "gid": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{20}$/)"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "private": {
+      "$gid": {
+        ".read": false,
+        ".write": "auth != null && !newData.exists() && (!root.child('tables').child($gid).child('meta').exists() || root.child('tables').child($gid).child('meta').child('host').val() === auth.uid || root.child('tables').child($gid).child('meta').child('hostSeen').val() < now - 43200000)",
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && (root.child('tables').child($gid).child('meta').child('host').val() === auth.uid || root.child('tables').child($gid).child('meta').child('coHost').val() === auth.uid)",
+          ".validate": "newData.isString() && newData.val().length <= 400"
+        }
+      }
+    }
+  }
+}

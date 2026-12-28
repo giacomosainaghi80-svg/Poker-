@@ -45,6 +45,9 @@
   .tip summary { cursor:pointer; font-weight:700; color:var(--fg); }
   .tip b { color:var(--fg); }
   .tip p { margin:6px 0 0; }
+  .version-switch { margin:14px 0 2px; text-align:center; color:var(--muted); font-size:12px; }
+  .version-switch a { color:#93c5fd; text-decoration:none; }
+  .version-switch a:focus-visible { outline:2px solid var(--gold); outline-offset:3px; border-radius:3px; }
 </style>
 </head>
 <body>
@@ -109,6 +112,8 @@
 </details>
 <a class="testlink" href="cash.html?mode=dealt&amp;test=1" id="goTest" title="Testing: dealt cards with 3 bots">🧪 Test</a>
 </div>
+
+<div class="version-switch"><strong>Version 2</strong><span aria-hidden="true"> · </span><a href="../v3/">Try V3 beta</a></div>
 
 <script>
   // Hide the tip when the page is already opened from the home screen.

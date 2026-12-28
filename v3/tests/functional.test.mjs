@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+
+const ROOT = new URL('../', import.meta.url);
+const text = async (path) => readFile(new URL(path, ROOT), 'utf8');
+
+test('functional V3 modes link to real local pages', async () => {
+  const home = await text('src/home.js');
+  assert.match(home, /href: 'point\.html'/);
+  assert.match(home, /href: 'cash\.html'/);
+  assert.match(home, /href: 'cash\.html\?mode=dealt'/);
+});
+
+test('cash and point browser storage are isolated from V2', async () => {
+  const cash = await text('cash.html');
+  const point = await text('point.html');
+  for (const key of ['pokerV3Cash', 'pokerV3CashSetup', 'pokerV3LastTable', 'pokerV3PastGames']) assert.match(cash, new RegExp(key));
+  assert.match(point, /pokerScoreV3P/);
+  assert.match(point, /pokerShareV3P/);
+  assert.doesNotMatch(cash, /const (?:DECK_KEY|RUN_KEY|PEEK_KEY|PAST_KEY)[^\n]*pokerV2/);
+  assert.doesNotMatch(point, /const (?:KEY|SHARE_KEY)[^\n]*(?:V2|v2)/);
+});
+
+test('every functional Firebase data path is namespaced under V3', async () => {
+  const cash = await text('cash.html');
+  const point = await text('point.html');
+  const pathLiterals = [...cash.matchAll(/['"]((?:tables|rooms|claims|joinCodes|private)\/)/g)].map((match) => match[1]);
+  assert.deepEqual(pathLiterals, []);
+  for (const path of ['v3/tables/', 'v3/rooms/', 'v3/claims/', 'v3/joinCodes/', 'v3/private/']) assert.match(cash, new RegExp(path.replace('/', '\\/')));
+  assert.match(point, /v3\/pointGames\//);
+  assert.doesNotMatch(point, /['"]games\//);
+});
+
+test('functional V3 removes Call-any and enforces a capped call', async () => {
+  const cash = await text('cash.html');
+  assert.doesNotMatch(cash, /Call any/);
+  assert.match(cash, /Call ' \+ chipsText\(callNow\) \+ ' or less/);
+  assert.match(cash, /L\.callAmount > selected\.maxCall/);
+  assert.match(cash, /your capped Call was cancelled/i);
+});
+
+test('functional V3 moves ordinary All-in behind the raise panel', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /Review all-in/);
+  assert.match(cash, /This commits your complete stack/);
+  assert.match(cash, /if \(L\.canAllIn && !canRaise\)/);
+  assert.match(cash, /gold span2/);
+});
+
+test('active-hand functional layout uses the dynamic viewport and hides page scrolling', async () => {
+  const css = await text('cash-v3.css');
+  const cash = await text('cash.html');
+  assert.match(cash, /v3-active-hand/);
+  assert.match(css, /body\.v3-active-hand[\s\S]*height:\s*100dvh/);
+  assert.match(css, /body\.v3-active-hand[\s\S]*overflow:\s*hidden/);
+  assert.match(css, /#board \.pc[\s\S]*width:\s*min\(52px/);
+  assert.match(css, /\.pc\.big[\s\S]*width:\s*clamp\(58px,\s*16vw,\s*68px\)/);
+});
+
+test('functional Rail Mode is explicit, one-to-one, verified, and revocable', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /requestRail\(gid, playerUid\)/);
+  assert.match(cash, /approveRail\(gid, spectatorUid\)/);
+  assert.match(cash, /subscribeRailPrivate/);
+  assert.match(cash, /E\.holeMatches\(game, target\.seat/);
+  assert.match(cash, /Allow until revoked/);
+  assert.match(cash, /if \(game\.hand\) return null/);
+  assert.match(cash, /Stop sharing/);
+  assert.match(cash, /p\.uid !== myUid\(\)/);
+});
+
+test('functional V3 exposes advanced statistics and bookmarked hand review', async () => {
+  const cash = await text('cash.html');
+  for (const metric of ['VPIP · entered voluntarily', 'PFR · raised before flop', 'Three-bet', 'Aggression factor', 'BB / 100 hands', 'Avg decision', 'Went to showdown', 'Won at showdown', 'Per hour']) {
+    assert.match(cash, new RegExp(metric.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  }
+  assert.match(cash, /pokerV3MarkedHands/);
+  assert.match(cash, /Showing bookmarked hands/);
+  assert.match(cash, /Mark hand/);
+});
+
+test('functional All-in Show is driven by verified result cards and exact equity', async () => {
+  const cash = await text('cash.html');
+  const show = await text('src/all-in-show.js');
+  assert.match(cash, /PokerOdds\.runout\(shownSeats\.map/);
+  assert.match(cash, /r\.pots/);
+  assert.match(cash, /window\.PokerAllInShow\.showAllIn/);
+  assert.match(cash, /ui\.v3WatchedHand !== r\.hand/);
+  assert.match(cash, /showRoot\.replaceChildren\(\)/);
+  assert.match(show, /data\.levelLabel/);
+  assert.doesNotMatch(show, /equity:\s*(?:5|18|82|95)/);
+});
+
+test('V3 table codes use six unambiguous letters throughout client and rules', async () => {
+  const cash = await text('cash.html');
+  const sync = await text('src/core/sync.js');
+  const rules = await readFile(new URL('../../firebase/database.rules.v3.json', import.meta.url), 'utf8');
+  for (const source of [cash, sync, rules]) assert.match(source, /ABCDEFGHJKMNPQRSTUVWXYZ[^\n]*\{6\}/);
+  assert.match(cash, /maxLength: 6/);
+  assert.doesNotMatch(cash, /5-letter code/);
+});
