@@ -1,0 +1,51 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const E = require('../src/core/engine');
+
+const fp = n => n.toString(16).padStart(24, '0');
+const config = version => ({ multi:true, host:'H', startChips:100, sb:5, dealt:true, engineVersion:version });
+const start = version => [
+  { type:'init', config:config(version) },
+  { type:'claim', by:'A', seat:0, name:'Ann', t:1 },
+  { type:'claim', by:'B', seat:1, name:'Ben', t:2 },
+  { type:'startHand', by:'H', t:3, json:JSON.stringify({ h:{ 0:[fp(1),fp(2)], 1:[fp(3),fp(4)] }, b:[fp(5),fp(6),fp(7),fp(8),fp(9)] }) },
+  { type:'action', by:'A', seat:0, kind:'allin', t:4 },
+  { type:'action', by:'B', seat:1, kind:'call', t:5 },
+];
+
+test('new tables offer Run it twice by default; old tables remain run once', () => {
+  const modern=E.replay(start(12));
+  assert.deepEqual(modern.ignored, []);
+  assert.equal(modern.state.hand.phase,'runTwiceVote');
+  assert.deepEqual(modern.state.hand.runTwice.eligible,[0,1]);
+  const old=E.replay(start(11));
+  assert.deepEqual(old.ignored, []);
+  assert.equal(old.state.runTwiceAllowed,false);
+  assert.equal(old.state.hand.phase,'reveal');
+});
+
+test('unanimous eligible votes resolve true and dealing resumes', () => {
+  const r=E.replay(start(12).concat([
+    { type:'runTwiceVote', by:'A', seat:0, kind:'yes', t:6 },
+    { type:'runTwiceVote', by:'B', seat:1, kind:'yes', t:7 },
+  ]));
+  assert.deepEqual(r.ignored, []);
+  assert.equal(r.state.hand.runTwice.resolved,true);
+  assert.equal(r.state.hand.phase,'reveal');
+});
+
+test('one no resolves run once; duplicate, stale and ineligible votes are ignored', () => {
+  let r=E.replay(start(12).concat([
+    { type:'runTwiceVote', by:'A', seat:0, kind:'yes', t:6 },
+    { type:'runTwiceVote', by:'A', seat:0, kind:'yes', t:7 },
+    { type:'runTwiceVote', by:'H', seat:8, kind:'yes', t:8 },
+    { type:'runTwiceVote', by:'B', seat:1, kind:'no', t:9 },
+    { type:'runTwiceVote', by:'B', seat:1, kind:'yes', t:10 },
+  ]));
+  assert.equal(r.state.hand.runTwice.resolved,false);
+  assert.equal(r.state.hand.phase,'reveal');
+  assert.equal(r.ignored.length,3);
+  assert.match(r.ignored[0].error,/already voted/);
+  assert.match(r.ignored[1].error,/not eligible/);
+  assert.match(r.ignored[2].error,/not awaiting votes/);
+});

@@ -823,7 +823,7 @@
 })(typeof self !== 'undefined' ? self : this, function (OD) {
   'use strict';
 
-  const VERSION = 11;   // 11: bets and raises in whole small blinds (all-in any amount). 10: cash out chips during the game (paidOut, payouts), chip reset that pays out. 9: a chip fix counts as a buy-in (chips added) or a cash-out (chips taken off). 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack. 7: rebuy choice, chip value. 8: showdown choice
+  const VERSION = 12;   // 12: unanimous Run it twice consent state. 11: bets and raises in whole small blinds (all-in any amount). 10: cash out chips during the game (paidOut, payouts), chip reset that pays out. 9: a chip fix counts as a buy-in (chips added) or a cash-out (chips taken off). 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack. 7: rebuy choice, chip value. 8: showdown choice
   // Dealt cards, river showdown: 'choose' (each player shows or mucks in turn), 'all' (the dealer's phone turns up every hand),
   // 'auto' (as 'choose', but a hand that cannot win against the best hand shown is mucked for the player by their phone)
   const SHOWDOWNS = ['choose', 'all', 'auto'];
@@ -920,7 +920,7 @@
       autoDeal: !!cfg.autoDeal, ended: false, departed: [], requests: [], now: 0,
       keepStack: (cfg.engineVersion || 0) >= 6,   // a player who left and sits down again gets their old stack back
       v7: (cfg.engineVersion || 0) >= 7, rebuyChoice: (cfg.engineVersion || 0) >= 7 && !!cfg.rebuyChoice, money: moneyOf(cfg.money),
-      v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false, autoCoHost: (cfg.engineVersion || 0) >= 8 && !!cfg.autoCoHost,
+      v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, runTwiceAllowed: (cfg.engineVersion || 0) >= 12 && cfg.runTwiceAllowed !== false, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false, autoCoHost: (cfg.engineVersion || 0) >= 8 && !!cfg.autoCoHost,
       chaos: (cfg.engineVersion || 0) >= 8 && isInt(cfg.chaos) && cfg.chaos >= 0 && cfg.chaos <= ((cfg.engineVersion || 0) >= 9 ? 4 : 3) ? cfg.chaos : 0, showdown: (cfg.engineVersion || 0) >= 8 && SHOWDOWNS.includes(cfg.showdown) ? cfg.showdown : 'choose',
       dealt: !!cfg.dealt, hints: cfg.hints !== false,
       voidMinutes: isInt(cfg.voidMinutes) && cfg.voidMinutes > 0 && cfg.voidMinutes <= 60 ? cfg.voidMinutes : 0,
@@ -1081,7 +1081,7 @@
       order: active, seats, currentBet: st.bb, lastRaise: st.bb, toAct: null, cursor: bbSeat, runout: false,
       pots: null, refunds: null,
     };
-    if (st.dealt) Object.assign(st.hand, { dealer: ev.by, commit, board: [], cards: {}, mucked: {}, aggr: null, showOrder: null, showTurn: null, waitStart: null, showdown: st.showdown || 'choose' });
+    if (st.dealt) Object.assign(st.hand, { dealer: ev.by, commit, board: [], cards: {}, mucked: {}, aggr: null, showOrder: null, showTurn: null, waitStart: null, showdown: st.showdown || 'choose', runTwice: { offered: false, eligible: [], votes: {}, resolved: null } });
     st.lastResult = null;
     return settle(st);
   }
@@ -1174,6 +1174,33 @@
   const liveOf = h => h.order.filter(s => !h.seats[s].folded);
   function waitDealer(st, phase) { const h = st.hand; h.phase = phase; h.toAct = null; h.waitStart = st.now; }
 
+  function offerRunTwice(st, live) {
+    const h = st.hand, rt = h.runTwice;
+    if (!st.runTwiceAllowed || !rt || rt.resolved !== null || h.street >= 3 || !h.runout) return false;
+    if (!rt.offered) {
+      rt.offered = true;
+      rt.eligible = live.slice().sort((a, b) => a - b);
+      rt.votes = {};
+      h.phase = 'runTwiceVote';
+      h.toAct = null;
+      h.waitStart = st.now;
+    }
+    return rt.resolved === null;
+  }
+
+  function runTwiceVote(st, ev) {
+    const h = st.hand, rt = h && h.runTwice;
+    if (!st.dealt || !h || h.phase !== 'runTwiceVote' || !rt || !rt.offered || rt.resolved !== null) return fail('Run it twice is not awaiting votes');
+    if (!isInt(ev.seat) || !rt.eligible.includes(ev.seat)) return fail('that player is not eligible to vote');
+    if (Object.prototype.hasOwnProperty.call(rt.votes, ev.seat)) return fail('that player already voted');
+    if (ev.kind !== 'yes' && ev.kind !== 'no') return fail('vote yes or no');
+    rt.votes[ev.seat] = ev.kind === 'yes';
+    if (ev.kind === 'no') rt.resolved = false;
+    else if (rt.eligible.every(seat => rt.votes[seat] === true)) rt.resolved = true;
+    if (rt.resolved !== null) return roundOverDealt(st);
+    return null;
+  }
+
   function roundOverDealt(st) {
     const h = st.hand;
     const live = liveOf(h);
@@ -1181,6 +1208,7 @@
     const can = live.filter(s => !h.seats[s].allIn);
     if (h.street < 3 && can.length > 1 && !h.runout) return waitDealer(st, 'deal');
     if (h.street < 3) h.runout = true;
+    if (offerRunTwice(st, live)) return null;
     // all-in: every hand is turned up, then the board runs out; 'everyone shows' tables turn every hand up at the river too
     if (h.runout || live.some(s => h.seats[s].allIn) || h.showdown === 'all') {
       if (live.some(s => !h.cards[s])) return waitDealer(st, 'reveal');
@@ -1454,7 +1482,7 @@
         return host ? null : fail('host only');
       case 'setCoHost': return by === st.host ? null : fail('host only');
       case 'setHost': return (by === st.host || ev.uid === by) ? null : fail('host only');
-      case 'rebuy': case 'action': case 'sitOut': case 'sitIn': case 'leave':
+      case 'rebuy': case 'action': case 'runTwiceVote': case 'sitOut': case 'sitIn': case 'leave':
         return (owner || host) ? null : fail('not your seat');
       case 'show': case 'muck':
         return (owner || host || (!!st.hand && st.hand.dealer === by)) ? null : fail('not your seat');
@@ -1480,6 +1508,7 @@
     switch (ev.type) {
       case 'startHand': r = startHand(st, ev); break;
       case 'action': r = applyAction(st, ev); break;
+      case 'runTwiceVote': r = runTwiceVote(st, ev); break;
       case 'pickWinners': r = pickWinners(st, ev); break;
       case 'board': r = applyBoard(st, ev); break;
       case 'show': r = applyShow(st, ev); break;
@@ -1761,7 +1790,7 @@
       lastAction: h && h.lastAction ? h.lastAction : null, requests: st.requests || [],
       nextButton: h ? null : nextButtonOf(st),
       dealt: !!st.dealt, hints: st.hints !== false, voidMinutes: st.voidMinutes || 0,
-      resets: st.resets || [], payouts: st.payouts || [], v8: !!st.v8, v9: !!st.v9, v10: !!st.v10, v11: !!st.v11, sbSteps: !!st.sbSteps, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0,
+      resets: st.resets || [], payouts: st.payouts || [], v8: !!st.v8, v9: !!st.v9, v10: !!st.v10, v11: !!st.v11, v12: !!st.v12, runTwiceAllowed: !!st.runTwiceAllowed, runTwice: h && h.runTwice ? clone(h.runTwice) : null, sbSteps: !!st.sbSteps, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0,
       showdown: st.showdown || 'choose', handShowdown: h && h.showdown ? h.showdown : null,
       board: h && h.board ? h.board.slice() : [], cards: h && h.cards ? clone(h.cards) : {}, mucked: h && h.mucked ? clone(h.mucked) : {},
       showTurn: h && h.phase === 'show' ? h.showTurn : null, dealer: h && h.dealer ? h.dealer : null,
