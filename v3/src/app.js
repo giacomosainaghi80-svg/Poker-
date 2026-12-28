@@ -193,7 +193,7 @@ function renderTable() {
           <div class="board" aria-label="Community cards">${table.board.map((card) => cardHtml(card)).join('')}</div>
           <div class="last-action">${escapeHtml(state.lastAction)}</div>
         </div>
-        <div class="opponents" aria-label="Other players">${opponents.map(playerTile).join('')}</div>
+        <div class="opponents players-${opponents.length}" aria-label="Other players">${opponents.map(playerTile).join('')}</div>
       </section>
 
       <section class="hero-zone" aria-label="Your hand">

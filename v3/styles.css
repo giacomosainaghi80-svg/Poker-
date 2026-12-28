@@ -512,3 +512,32 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .show-overlay::before, .spark { display: none; }
 }
+
+/* Final Balanced candidate: use the viewport rather than leaving dead space. */
+.design-balanced .table-zone { display:flex; flex-direction:column; gap:6px; }
+.design-balanced .felt { flex:1 1 auto; min-height:180px; }
+.design-balanced .opponents { flex:0 0 auto; grid-auto-rows:46px; }
+.design-balanced .opponents.players-1,
+.design-balanced .opponents.players-2 { grid-template-columns:1fr; }
+.design-balanced .opponents.players-3,
+.design-balanced .opponents.players-4,
+.design-balanced .opponents.players-5 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.design-balanced .opponents.players-6,
+.design-balanced .opponents.players-7,
+.design-balanced .opponents.players-8 { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.design-balanced .hero-zone { grid-template-columns:minmax(70px,1fr) auto minmax(70px,1fr); gap:8px; }
+.design-balanced .hero-cards { grid-column:2; grid-row:1; justify-self:center; }
+.design-balanced .hero-stack { grid-column:1; grid-row:1; justify-self:end; text-align:right; }
+.design-balanced .hero-copy { grid-column:3; grid-row:1; justify-self:start; width:100%; }
+.design-balanced .decision,
+.design-balanced .action-grid,
+.design-balanced .pre-actions { width:min(100%,540px); margin-left:auto; margin-right:auto; }
+@media (max-height:720px) {
+  .design-balanced .felt { min-height:140px; }
+  .design-balanced .opponents { grid-auto-rows:40px; }
+}
+@media (max-height:610px) {
+  .design-balanced .felt { min-height:118px; }
+  .design-balanced .opponents { grid-auto-rows:34px; }
+  .design-balanced .hero-copy span { display:none; }
+}

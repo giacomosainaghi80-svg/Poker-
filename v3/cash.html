@@ -3819,12 +3819,12 @@ let setup = (() => {
       s.voidOn = !!s.voidOn;
       if (!(s.voidMins >= 1)) s.voidMins = 3;
       if (!E.SHOWDOWNS.includes(s.showdown)) s.showdown = 'choose';
-      if (!(Number.isInteger(s.chaos) && s.chaos >= 0 && s.chaos <= 3)) s.chaos = 0;
+      if (!(Number.isInteger(s.chaos) && s.chaos >= 0 && s.chaos <= 3)) s.chaos = 1;
       return s;
     }
   } catch (e) { /* use defaults */ }
   return { where: 'multi', chips: 1000, sb: 10, timerOn: false, minutes: 15, clockOn: false, clockSecs: 45, hostName: '', hints: true, voidOn: false, voidMins: 3, rebuyChoice: false, money: null, showdown: 'choose',
-    players: [1, 2, 3].map(() => ({ uid: ++uid, name: '', chips: 1000 })) };
+    players: [1, 2, 3].map(() => ({ uid: ++uid, name: '', chips: 1000 })), chaos: 1 };
 })();
 const saveSetup = () => localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
 
@@ -4393,7 +4393,8 @@ function v3CardCode(card) {
 
 function maybeV3AllInShow(d) {
   const r = game && game.lastResult;
-  if (!r || d.phase !== 'idle' || !game.dealt || !(game.chaos > 0) || !window.PokerAllInShow) return;
+  const showLevel = chaosPick();
+  if (!r || d.phase !== 'idle' || !game.dealt || showLevel <= 0 || !window.PokerAllInShow) return;
   if (ui.v3WatchedHand !== r.hand || ui.v3ShowHand === r.hand || r.kind !== 'showdown' || !r.info) return;
   const allIn = Object.values(r.info.seats || {}).some(seat => seat.allIn);
   const shownSeats = Object.keys(r.cards || {}).map(Number).filter(seat => r.cards[seat] && r.cards[seat].length === 2);
@@ -4414,7 +4415,7 @@ function maybeV3AllInShow(d) {
     pot: totalPot,
     board: r.board.map(v3CardCode),
     moment,
-    levelLabel: labels[game.chaos] || 'All-in',
+    levelLabel: labels[showLevel] || 'All-in',
     description: winnerNames.join(' & ') + (winners.size > 1 ? ' split the pot.' : ' won with ' + handName + '.'),
     players: shownSeats.map((seat, index) => ({
       name: pname(seat),
@@ -4625,7 +4626,6 @@ const CHAOS_NAMES = ['Off', 'Mild', 'Spicy', 'Acid trip 🍄', 'Christmas 🎄']
 const CHAOS_HELP = ['', 'Stamps, emoji, sounds, shakes, cartoon emotes and roasts.', 'Much more: words popping up, diagonal banners, colour flashes, emoji everywhere.', 'Everything at once, the whole screen tripping. The numbers stay readable, your sanity does not.', 'Mild, dressed for Christmas: snow, presents, Santa, lumps of coal.'];
 // this phone's choice or the table's: 0 off, 1 mild, 2 spicy, 3 acid trip, 4 Christmas
 function chaosPick() {
-  if (window.PokerAllInShow) return 0;
   if (!isMulti() || !game || !game.dealt || !game.v8) return 0;
   const ph = localStorage.getItem(CHAOS_PHONE);
   return /^[0-4]$/.test(ph || '') ? Number(ph) : (game.chaos || 0);
@@ -4661,6 +4661,7 @@ function chaosBusyMs() {
 const chaosHolding = () => !!(ui.cx && (Object.values(ui.cx.hold).some(t => t > Date.now()) || ui.cx.riverUntil > Date.now()));
 function chaosMask(d) {
   const lvl = chaosLevel();
+  if (window.PokerAllInShow) { CX.setLevel(0); ui.cx = null; CX.ambient(false); return d; }
   CX.setLevel(lvl); CX.setTheme(chaosPick() === 4 ? 'xmas' : null); CX.setMuted(localStorage.getItem(CHAOS_MUTE) === '1');
   if (!lvl || !d.dealt) { ui.cx = null; CX.ambient(false); return d; }
   const myMove = (d.phase === 'betting' && d.toAct === mySeat()) || (d.phase === 'show' && d.showTurn === mySeat());   // a decision on this phone: nothing moves

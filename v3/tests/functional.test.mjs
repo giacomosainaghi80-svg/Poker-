@@ -100,3 +100,21 @@ test('V3 table codes use six unambiguous letters throughout client and rules', a
   assert.match(cash, /maxLength: 6/);
   assert.doesNotMatch(cash, /5-letter code/);
 });
+
+test('Balanced layout fills the viewport and centers cards and actions with a three-row player grid', async () => {
+  const cash = await text('cash.html');
+  const css = await text('cash-v3.css');
+  assert.match(cash, /const seatCols = n => \(n <= 3 \? 1 : n <= 6 \? 2 : 3\)/);
+  assert.match(css, /#app > \.toprow[\s\S]*flex:\s*1 1 auto/);
+  assert.match(css, /\.seats\.cols2,[\s\S]*\.seats\.cols3[\s\S]*grid-auto-rows/);
+  assert.match(css, /\.mycards[\s\S]*grid-template-columns:\s*minmax\(68px, 1fr\) auto minmax\(68px, 1fr\)/);
+  assert.match(css, /\.actgrid[\s\S]*width:\s*min\(100%, 540px\)/);
+});
+
+test('new All-in Show defaults to Mild and honors the per-phone intensity', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /chaos:\s*1/);
+  assert.match(cash, /const showLevel = chaosPick\(\)/);
+  assert.match(cash, /levelLabel: labels\[showLevel\]/);
+  assert.match(cash, /if \(window\.PokerAllInShow\) \{ CX\.setLevel\(0\)/);
+});

@@ -202,3 +202,73 @@ body.v3-active-hand .undo { display: none; }
 .version-switch { margin:14px 0 2px; text-align:center; color:var(--muted); font-size:12px; }
 .version-switch a { color:#9bc2f7; text-decoration:none; }
 body.v3-active-hand #cashVersion { display:none; }
+
+/* Balanced active-hand composition: felt consumes spare space, players stay in at most three compact rows. */
+body.v3-active-hand #app > .toprow {
+  flex: 1 1 auto;
+  min-height: 190px;
+  max-height: none;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  border-radius: 42px;
+}
+body.v3-active-hand #app > .seats {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+body.v3-active-hand #app > .seats:not(.cols2):not(.cols3) .seat {
+  min-height: 42px;
+}
+body.v3-active-hand .seats.cols2,
+body.v3-active-hand .seats.cols3 {
+  grid-auto-rows: minmax(42px, 48px);
+}
+body.v3-active-hand .barhead,
+body.v3-active-hand .betstrip,
+body.v3-active-hand .rounds,
+body.v3-active-hand .actgrid,
+body.v3-active-hand .pre,
+body.v3-active-hand .raisebox {
+  width: min(100%, 540px);
+  margin-left: auto;
+  margin-right: auto;
+}
+body.v3-active-hand .mycards {
+  width: min(100%, 540px);
+  margin: 0 auto 6px;
+  display: grid;
+  grid-template-columns: minmax(68px, 1fr) auto minmax(68px, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+body.v3-active-hand .mycards .cardstack {
+  justify-self: end;
+  align-self: center;
+  margin: 0;
+  padding: 7px 9px;
+  min-width: 64px;
+  border-radius: 10px;
+  text-align: right;
+}
+body.v3-active-hand .mycards .mycardrow { justify-self: center; }
+body.v3-active-hand .mycards .mycardtext {
+  justify-self: start;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+body.v3-active-hand .barhead.oneline { display: flex; width: min(100%, 540px); }
+
+@media (max-height: 720px) {
+  body.v3-active-hand #app > .toprow { min-height: 145px; border-radius: 32px; }
+  body.v3-active-hand .seats.cols2,
+  body.v3-active-hand .seats.cols3 { grid-auto-rows: minmax(35px, 42px); }
+  body.v3-active-hand .mycards { margin-bottom: 3px; }
+}
+
+@media (max-height: 620px) {
+  body.v3-active-hand #app > .toprow { min-height: 120px; grid-template-columns: 1fr; }
+  body.v3-active-hand .mycards { grid-template-columns: minmax(58px,1fr) auto minmax(58px,1fr); gap: 5px; }
+  body.v3-active-hand .mycards .mycardtext .small { display:none; }
+  body.v3-active-hand .seats.cols2,
+  body.v3-active-hand .seats.cols3 { grid-auto-rows: 34px; }
+}
