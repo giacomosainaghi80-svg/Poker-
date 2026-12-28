@@ -819,7 +819,7 @@
 })(typeof self !== 'undefined' ? self : this, function (OD) {
   'use strict';
 
-  const VERSION = 10;   // 10: cash out chips during the game (paidOut, payouts), chip reset that pays out. 9: a chip fix counts as a buy-in (chips added) or a cash-out (chips taken off). 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack. 7: rebuy choice, chip value. 8: showdown choice
+  const VERSION = 11;   // 11: bets and raises in whole small blinds (all-in any amount). 10: cash out chips during the game (paidOut, payouts), chip reset that pays out. 9: a chip fix counts as a buy-in (chips added) or a cash-out (chips taken off). 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack. 7: rebuy choice, chip value. 8: showdown choice
   // Dealt cards, river showdown: 'choose' (each player shows or mucks in turn), 'all' (the dealer's phone turns up every hand),
   // 'auto' (as 'choose', but a hand that cannot win against the best hand shown is mucked for the player by their phone)
   const SHOWDOWNS = ['choose', 'all', 'auto'];
@@ -916,7 +916,7 @@
       autoDeal: !!cfg.autoDeal, ended: false, departed: [], requests: [], now: 0,
       keepStack: (cfg.engineVersion || 0) >= 6,   // a player who left and sits down again gets their old stack back
       v7: (cfg.engineVersion || 0) >= 7, rebuyChoice: (cfg.engineVersion || 0) >= 7 && !!cfg.rebuyChoice, money: moneyOf(cfg.money),
-      v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, autoCoHost: (cfg.engineVersion || 0) >= 8 && !!cfg.autoCoHost,
+      v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false, autoCoHost: (cfg.engineVersion || 0) >= 8 && !!cfg.autoCoHost,
       chaos: (cfg.engineVersion || 0) >= 8 && isInt(cfg.chaos) && cfg.chaos >= 0 && cfg.chaos <= ((cfg.engineVersion || 0) >= 9 ? 4 : 3) ? cfg.chaos : 0, showdown: (cfg.engineVersion || 0) >= 8 && SHOWDOWNS.includes(cfg.showdown) ? cfg.showdown : 'choose',
       dealt: !!cfg.dealt, hints: cfg.hints !== false,
       voidMinutes: isInt(cfg.voidMinutes) && cfg.voidMinutes > 0 && cfg.voidMinutes <= 60 ? cfg.voidMinutes : 0,
@@ -938,7 +938,7 @@
     });
     const levelMinutes = cfg.levelMinutes > 0 ? cfg.levelMinutes : 0;
     return {
-      v: VERSION, players, sb: cfg.sb, bb: cfg.sb * 2, money: moneyOf(cfg.money), v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10,
+      v: VERSION, players, sb: cfg.sb, bb: cfg.sb * 2, money: moneyOf(cfg.money), v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false,
       levelMinutes, ladder: levelMinutes ? (cfg.ladder || makeLadder(cfg.sb, 25)) : null,
       timer: { startT: null, pausedMs: 0, pausedAt: null },
       button: null, handNo: 0, hand: null, lastResult: null,
@@ -1341,7 +1341,8 @@
     const maxTo = s.chips + s.bet;
     const hasRights = !s.acted || (h.currentBet - s.faced) >= h.lastRaise;
     const aggressive = maxTo > h.currentBet && hasRights;
-    const minTo = Math.min(maxTo, h.currentBet + h.lastRaise);
+    const unitSb = st.sbSteps ? Math.max(1, h.sb || 1) : 1;            // table option (engine 11): bets in whole small blinds
+    const minTo = Math.min(maxTo, Math.ceil((h.currentBet + h.lastRaise) / unitSb) * unitSb);
     const P = potTotal(h);
     const unit = Math.max(1, h.sb || 1);                               // pot-size buttons land on whole small blinds (no 73-chip raises)
     const at = f => Math.max(minTo, Math.min(maxTo, Math.round((h.currentBet + f * (P + toCall)) / unit) * unit));
@@ -1350,7 +1351,7 @@
       canFold: true, canCheck: toCall === 0, canCall: toCall > 0,
       canBet: h.currentBet === 0 && aggressive, canRaise: h.currentBet > 0 && aggressive,
       canAllIn: s.chips > 0 && (maxTo <= h.currentBet || aggressive),
-      minTo, maxTo, allInTo: maxTo,
+      minTo, maxTo, allInTo: maxTo, unit: unitSb,
       presets: aggressive ? { min: minTo, half: at(0.5), threeQuarter: at(0.75), pot: at(1), twoPot: at(2), allIn: maxTo } : null,
     };
   }
@@ -1377,6 +1378,7 @@
         if (ev.kind === 'bet' ? !L.canBet : !L.canRaise) return fail('cannot ' + ev.kind + ' now');
         const to = ev.amount;
         if (!isInt(to)) return fail('amount must be a whole number');
+        if (L.unit > 1 && to !== L.maxTo && to % L.unit !== 0) return fail('bet in steps of ' + L.unit + ' (the small blind)');
         if (to > L.maxTo) return fail('more chips than the player has');
         if (to < L.minTo) return fail('below the minimum ' + ev.kind);
         raiseTo(h, s, to);
@@ -1755,7 +1757,7 @@
       lastAction: h && h.lastAction ? h.lastAction : null, requests: st.requests || [],
       nextButton: h ? null : nextButtonOf(st),
       dealt: !!st.dealt, hints: st.hints !== false, voidMinutes: st.voidMinutes || 0,
-      resets: st.resets || [], payouts: st.payouts || [], v8: !!st.v8, v9: !!st.v9, v10: !!st.v10, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0,
+      resets: st.resets || [], payouts: st.payouts || [], v8: !!st.v8, v9: !!st.v9, v10: !!st.v10, v11: !!st.v11, sbSteps: !!st.sbSteps, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0,
       showdown: st.showdown || 'choose', handShowdown: h && h.showdown ? h.showdown : null,
       board: h && h.board ? h.board.slice() : [], cards: h && h.cards ? clone(h.cards) : {}, mucked: h && h.mucked ? clone(h.mucked) : {},
       showTurn: h && h.phase === 'show' ? h.showTurn : null, dealer: h && h.dealer ? h.dealer : null,
@@ -3876,6 +3878,8 @@ function renderSetup() {
     parent.append(l);
     return cb;
   };
+  check(rules, 'inSbSteps', setup.sbSteps !== false, 'Bets in whole small blinds (all-in any amount)', on => { setup.sbSteps = on; saveSetup(); renderSetup(); });
+  moneyRow(rules, setup.money, m => { setup.money = m; saveSetup(); renderSetup(); });
   // Playing online: a turn clock, and (dealt cards) the hand can be cancelled when the dealer's phone disappears
   if (setup.where === 'multi') {
     check(rules, 'inClockOn', setup.clockOn, 'Playing online (turn clock' + (DEALT_PAGE ? ', a hand can be cancelled if the dealer goes' : '') + ')', on => {
@@ -3887,7 +3891,6 @@ function renderSetup() {
   const summary = [setup.timerOn ? 'blinds up every ' + setup.minutes + ' min' : 'blinds fixed'];
   if (setup.where === 'multi' && setup.rebuyChoice) summary.push('rebuys ½ · 1 · 2×');
   if (setup.where === 'multi' && setup.autoCoHost) summary.push('auto co-host');
-  if (setup.money) summary.push(nfmt(setup.money.chips) + ' chips = ' + moneyFmt(setup.money.amount, setup.money));
   if (DEALT_PAGE) {
     const pace = runPace();
     summary.push('all-in ' + (pace === 'tap' ? 'tap per card' : pace + ' s per card'), SHOWDOWN_SHORT[setup.showdown] || SHOWDOWN_SHORT.choose, setup.hints !== false ? 'hints on' : 'hints off');
@@ -3917,7 +3920,6 @@ function renderSetup() {
   }
   if (setup.where === 'multi') check(more, 'inAutoCoHost', !!setup.autoCoHost, 'Automatic co-host: the first player to sit down becomes co-host (can deal, cancel a hand and give seats back if your phone has trouble)', on => { setup.autoCoHost = on; saveSetup(); renderSetup(); });
   if (setup.where === 'multi') check(more, 'inRebuyChoice', setup.rebuyChoice, 'Rebuys: a busted player chooses half, the full or double starting stack', on => { setup.rebuyChoice = on; saveSetup(); renderSetup(); });
-  moneyRow(more, setup.money, m => { setup.money = m; saveSetup(); renderSetup(); });
   rules.append(more);
   app.append(rules);
 
@@ -3994,7 +3996,7 @@ function startGame() {
   if (players.some(p => !Number.isInteger(p.chips) || p.chips < 1)) { toast('Starting chips must be whole numbers of at least 1.'); return; }
   if (!Number.isInteger(setup.sb) || setup.sb < 1) { toast('The small blind must be a whole number of at least 1.'); return; }
   if (setup.timerOn && !(Number.isInteger(setup.minutes) && setup.minutes >= 1)) { toast('Enter the blind timer in whole minutes.'); return; }
-  const config = { players, sb: setup.sb, levelMinutes: setup.timerOn ? setup.minutes : 0, engineVersion: E.VERSION, money: setup.money || null };
+  const config = { players, sb: setup.sb, levelMinutes: setup.timerOn ? setup.minutes : 0, engineVersion: E.VERSION, money: setup.money || null, sbSteps: setup.sbSteps !== false };
   const trial = E.replay([{ type: 'init', config }]);
   if (!trial.state) { toast(trial.ignored[0] ? trial.ignored[0].error : 'Cannot start'); return; }
   events = [{ type: 'init', config }];
@@ -4049,7 +4051,7 @@ async function createTable(force) {
       return;
     }
     if (DEALT_PAGE && setup.clockOn && !(Number.isInteger(setup.voidMins) && setup.voidMins >= 1 && setup.voidMins <= 60)) throw new Error('The cancel time must be 1 to 60 minutes.');
-    const config = { sb, startChips: chips, levelMinutes: setup.timerOn ? setup.minutes : 0, turnClock: setup.clockOn ? setup.clockSecs : 0, engineVersion: E.VERSION, money: setup.money || null, rebuyChoice: !!setup.rebuyChoice, autoCoHost: !!setup.autoCoHost };
+    const config = { sb, startChips: chips, levelMinutes: setup.timerOn ? setup.minutes : 0, turnClock: setup.clockOn ? setup.clockSecs : 0, engineVersion: E.VERSION, money: setup.money || null, sbSteps: setup.sbSteps !== false, rebuyChoice: !!setup.rebuyChoice, autoCoHost: !!setup.autoCoHost };
     if (DEALT_PAGE) Object.assign(config, { dealt: true, chaos: setup.chaos || 0, showdown: setup.showdown || 'choose', hints: setup.hints !== false, voidMinutes: setup.clockOn ? (setup.voidMins || 2) : 0 });
     const t = await SY.createTable(fb.be, config);
     const name = (setup.hostName || '').trim() || (TEST_MODE ? 'You' : '');
@@ -5510,7 +5512,8 @@ function clockLine(d) {
 function raisePanel(L, seat) {
   const wrap = el('div', { className: 'raisebox' });
   const label = el('div', { className: 'raiselabel', id: 'raiseLabel' });
-  const range = el('input', { type: 'range', id: 'rangeRaise', min: L.minTo, max: L.maxTo, step: 1 });
+  const unit = L.unit || 1;                                          // bets in whole small blinds (all-in any amount)
+  const range = el('input', { type: 'range', id: 'rangeRaise', min: L.minTo, max: L.maxTo, step: unit });
   const num = el('input', { type: 'number', id: 'numRaise', inputMode: 'decimal', step: 'any' });
   const confirmBtn = el('button', { id: 'btnConfirmRaise', className: 'wide', style: 'margin-top:10px' });
   const verb = L.canBet ? 'Bet' : 'Raise to';
@@ -5520,6 +5523,7 @@ function raisePanel(L, seat) {
   const set = v => {
     v = Math.round(Number(v));
     if (!Number.isFinite(v)) return;
+    if (v < L.maxTo) v = Math.round(v / unit) * unit;               // to the nearest small blind; the whole stack stays allowed
     v = Math.max(L.minTo, Math.min(L.maxTo, v));
     ui.raise.amount = v;
     range.value = v; num.value = toUnit(v);
@@ -5527,7 +5531,7 @@ function raisePanel(L, seat) {
     confirmBtn.textContent = v === L.maxTo ? 'All-in ' + chipsText(v) : verb + ' ' + chipsText(v);
   };
 
-  const step = Math.max(1, game.bb);
+  const step = Math.max(unit, game.bb);
   const minus = el('button', { className: 'sec', id: 'btnMinus' }, '−');
   minus.onclick = () => set(ui.raise.amount - step);
   const plus = el('button', { className: 'sec', id: 'btnPlus' }, '+');
