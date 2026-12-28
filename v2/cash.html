@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -24,6 +24,11 @@
   .row { display:flex; align-items:center; gap:6px; margin-bottom:8px; }
   .muted { color:var(--muted); font-size:14px; }
   .pos { color:var(--pos); } .neg { color:var(--neg); }
+  /* no blue flash on tap, no double-tap zoom (a quick second tap on a raise button zoomed the page); two-finger zoom still works */
+  * { -webkit-tap-highlight-color:transparent; }
+  html, body, button, input, select, a, label { touch-action:manipulation; }
+  button, .seat, .tap, .pc, summary { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  button:focus:not(:focus-visible), summary:focus:not(:focus-visible) { outline:none; }
   input, select { font-size:18px; padding:10px; border-radius:8px; border:1px solid #374151; background:#111827; color:var(--fg); }
   input[type=checkbox] { width:20px; height:20px; padding:0; vertical-align:middle; margin-right:6px; }
   input[type=range] { width:100%; padding:0; border:0; height:34px; }
@@ -90,7 +95,8 @@
   .raisebox { background:#111827; border-radius:10px; padding:10px; margin-top:10px; }
   .raiselabel { font-size:20px; font-weight:700; text-align:center; margin-bottom:4px; }
   .presets { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0; }
-  .presets button { flex:1 1 18%; padding:9px 4px; font-size:14px; }
+  .presets button { flex:1 1 18%; padding:7px 2px; font-size:14px; line-height:1.2; }
+  .presets button.on { outline:2px solid #facc15; }
   .stepper { display:flex; gap:8px; align-items:center; }
   .stepper input { flex:1; min-width:0; text-align:center; }
   .pick { display:flex; align-items:center; justify-content:space-between; width:100%; margin:6px 0; padding:14px 16px; font-size:18px; text-align:left; border:2px solid #4b5563; }
@@ -1337,7 +1343,8 @@
     const aggressive = maxTo > h.currentBet && hasRights;
     const minTo = Math.min(maxTo, h.currentBet + h.lastRaise);
     const P = potTotal(h);
-    const at = f => Math.max(minTo, Math.min(maxTo, Math.round(h.currentBet + f * (P + toCall))));
+    const unit = Math.max(1, h.sb || 1);                               // pot-size buttons land on whole small blinds (no 73-chip raises)
+    const at = f => Math.max(minTo, Math.min(maxTo, Math.round((h.currentBet + f * (P + toCall)) / unit) * unit));
     return {
       canAct: true, pot: P, toCall, callAmount: Math.min(toCall, s.chips), currentBet: h.currentBet,
       canFold: true, canCheck: toCall === 0, canCall: toCall > 0,
@@ -2236,7 +2243,14 @@
     const ready = new Promise(r => { resolveReady = r; });
 
     // ready() resolves once the game itself has loaded (not just the table info), or the table is missing, or an error happened.
-    const checkReady = () => { if (status === 'notfound' || status === 'ended' || status === 'error' || compute().state) resolveReady(); };
+    // checked once per batch of arriving events (at load the database sends the whole night one event at a time:
+    // replaying the game after each one froze older phones), and never again once ready
+    let isReady = false, readyQueued = false;
+    const checkReady = () => {
+      if (isReady || readyQueued) return;
+      readyQueued = true;
+      setTimeout(() => { readyQueued = false; if (isReady) return; if (status === 'notfound' || status === 'ended' || status === 'error' || compute().state) { isReady = true; resolveReady(); } }, 0);
+    };
     const notify = () => { cache = null; listeners.forEach(f => { try { f(); } catch (e) { /* a listener must not break syncing */ } }); checkReady(); };
     const unsubscribe = backend.subscribe(gid, {
       onMeta(m) {
@@ -2248,7 +2262,16 @@
       onError(e) { status = 'error'; error = e; notify(); },
     });
     // dealt cards: this player's two cards arrive privately (only this user can read them)
-    if (backend.subscribePrivate && backend.uid()) unsubPriv = backend.subscribePrivate(gid, backend.uid(), v => { priv = typeof v === 'string' ? v : null; notify(); });
+    let privRetry = null;
+    const subPriv = () => {
+      if (!backend.subscribePrivate || !backend.uid()) return;
+      if (unsubPriv) { try { unsubPriv(); } catch (e) { /* already gone */ } }
+      unsubPriv = backend.subscribePrivate(gid, backend.uid(), v => {
+        if (v === undefined) { clearTimeout(privRetry); privRetry = setTimeout(subPriv, 3000); return; }   // the database dropped it: try again
+        priv = typeof v === 'string' ? v : null; notify();
+      });
+    };
+    subPriv();
 
     function compute() {
       if (cache) return cache;
@@ -2317,6 +2340,7 @@
       },
       async endTable() { await backend.deleteTable(gid, meta && meta.code); },
       myPrivate: () => priv,
+      reloadPrivate: () => subPriv(),
       sendPrivate: (uid, str) => backend.setPrivate(gid, uid, str),
       close() { unsubscribe(); if (unsubPriv) unsubPriv(); listeners.clear(); },
     };
@@ -2403,7 +2427,7 @@
         await m.set(m.ref(db, 'private/' + gid + '/' + uid), str);
       },
       subscribePrivate(gid, uid, f) {
-        return m.onValue(m.ref(db, 'private/' + gid + '/' + uid), s => f(s.val()), () => f(null));
+        return m.onValue(m.ref(db, 'private/' + gid + '/' + uid), s => f(s.val()), () => f(undefined));   // undefined: the listener was cancelled
       },
       async deleteTable(gid, code) {
         const u = { ['tables/' + gid]: null, ['claims/' + gid]: null, ['joinCodes/' + gid]: null, ['private/' + gid]: null };
@@ -4341,7 +4365,21 @@ function myCardsBox(d) {
   const row = el('div', { className: 'mycardrow', id: 'myCardRow', title: mode === 'hold' ? 'Hold to look' : 'Tap to look' });
   [0, 1].forEach(i => row.append(cardEl(up ? hole.c[i] : null, 'big')));
   const side = el('div', { className: 'mycardtext' });
-  if (!hole) side.append(el('div', { className: 'muted small', id: 'cardsWait' }, 'Your cards are on the way…'));
+  if (!hole) {
+    side.append(el('div', { className: 'muted small', id: 'cardsWait' }, 'Your cards are on the way…'));
+    const k = d.handNo + ':' + me, now = Date.now();
+    if (!ui.cardsWait || ui.cardsWait.k !== k) ui.cardsWait = { k, since: now, tried: 0 };
+    const w = ui.cardsWait;
+    if (now - w.since > 6000 && w.tried === 0 && conn && conn.reloadPrivate) { w.tried = now; conn.reloadPrivate(); }   // what a refresh did, without leaving the table
+    if (now - w.since > 12000) {
+      const b = el('button', { className: 'sec tiny', id: 'btnReloadCards', style: 'margin-top:4px' }, 'Cards not showing? Load them again');
+      b.onclick = () => { if (conn && conn.reloadPrivate) conn.reloadPrivate(); w.since = Date.now() - 6500; toast('Loading your cards again…'); };
+      side.append(b);
+    }
+    setTimeout(() => { if (ui.cardsWait === w) render(); }, 1500);
+  }
+  if (hole) ui.cardsWait = null;
+  if (!hole) { /* waiting, above */ }
   else if (up) {
     if (d.hints) side.append(el('div', { className: 'handname', id: 'myHandName' }, PokerOdds.handName(hole.c.concat(d.board))));
     side.append(el('div', { className: 'muted small' }, shownUp ? 'Shown to everyone.' : mode === 'toggle' ? 'Tap to hide.' : mode === 'hold' ? 'Let go to hide.' : 'They turn back by themselves.'));
@@ -4436,11 +4474,16 @@ function tableShowMs() {
   ms += L0 >= 3 ? 4500 : 3000;
   return Math.max(0, ms + 800 - (Date.now() - ui.tsAt));
 }
+// owner 2026-12-27: after the show on this phone is over, 2 s and the next hand can be dealt
+const CHAOS_AFTER_MS = 2000;
 function chaosBusyMs() {
-  const other = tableShowMs();
-  if (!ui.cx || !chaosLevel()) return other;
+  if (!ui.cx || !chaosLevel() || !game || !game.lastResult) return 0;
   const now = Date.now(), cx = ui.cx;
-  return Math.max(0, other, CX.busyMs(), (cx.riverUntil || 0) - now, ...Object.values(cx.hold).map(t => t - now));
+  const own = Math.max(0, CX.busyMs(), (cx.riverUntil || 0) - now, ...Object.values(cx.hold).map(t => t - now));
+  const hand = game.lastResult.hand;
+  if (!ui.cxQuiet || ui.cxQuiet.hand !== hand) ui.cxQuiet = { hand, end: ui.idleSince || now };   // the hand ended
+  if (own > 0) ui.cxQuiet.end = Math.max(ui.cxQuiet.end, now + own);                            // or this phone's show ends later
+  return Math.max(0, ui.cxQuiet.end + CHAOS_AFTER_MS - now);
 }
 const chaosHolding = () => !!(ui.cx && (Object.values(ui.cx.hold).some(t => t > Date.now()) || ui.cx.riverUntil > Date.now()));
 function chaosMask(d) {
@@ -4501,7 +4544,8 @@ function chaosMask(d) {
   const liveRiverHeld = !idle && cx.riverLive && cx.riverUntil > now;
   // a hand that ended in a showdown still looks in progress on this phone (pot in the middle, stacks before the payout)
   // until its turn-ups and the showdown animation are over, so the hand does not seem finished before the show
-  const showRes = idle && r0 && r0.hand === hand && r0.kind === 'showdown' && r0.info && r0.board && r0.board.length === 5;
+  if (!idle) cx.watched = true;                                      // this phone saw the hand being played
+  const showRes = cx.watched && idle && r0 && r0.hand === hand && r0.kind === 'showdown' && r0.info && r0.board && r0.board.length === 5;
   if (showRes && !cx.showSince) cx.showSince = now;
   const showHeld = showRes && !riverHeld && now - cx.showSince < 20000 && (held.length > 0 || CX.busyMs() > 0 || cx.finalFor !== hand);
   if (!held.length && !riverHeld && !liveRiverHeld && !showHeld) return d;
@@ -5492,13 +5536,13 @@ function raisePanel(L, seat) {
   num.onchange = () => set(fromUnit(num.value));
 
   const presets = el('div', { className: 'presets' });
-  const seen = new Set();
+  // always the same five buttons in the same places, each with its amount (two can show the same amount when the pot is small
+  // or the stack is short); the chosen one is highlighted
   [['Min', L.presets.min], ['½ pot', L.presets.half], ['¾ pot', L.presets.threeQuarter], ['Pot', L.presets.pot], ['2× pot', L.presets.twoPot]].forEach(([name, v]) => {   // all-in has its own button
-    if (seen.has(v)) return;
-    seen.add(v);
-    const b = el('button', { className: 'sec', title: chipsText(v) }, name);
+    const b = el('button', { className: 'sec preset' + (v === ui.raise.amount ? ' on' : '') });
+    b.append(el('div', {}, name), el('div', { className: 'small muted' }, v === L.maxTo ? 'all-in' : chipsText(v)));
     b.dataset.value = v;
-    b.onclick = () => set(v);
+    b.onclick = () => { set(v); presets.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
     presets.append(b);
   });
 
@@ -6188,6 +6232,7 @@ function dealerStep() {
     if (!uid || sentPriv.has(k)) continue;
     sentPriv.add(k);
     conn.sendPrivate(uid, DL.privateFor(deck, s)).catch(e => { sentPriv.delete(k); toast('Could not send the cards: ' + friendly(e)); });
+    setTimeout(() => { if (game && game.hand && game.hand.no === h.no && game.players[s] && game.players[s].uid === uid) conn.sendPrivate(uid, DL.privateFor(deck, s)).catch(() => {}); }, 8000);
   }
   const due = (k, delay) => {                                       // wait `delay` ms the first time; resend after 6 s if still needed
     const now = Date.now(), at = dueAt.get(k);
