@@ -4394,7 +4394,7 @@ function v3CardCode(card) {
 function maybeV3AllInShow(d) {
   const r = game && game.lastResult;
   const showLevel = chaosPick();
-  if (!r || d.phase !== 'idle' || !game.dealt || showLevel <= 0 || !window.PokerAllInShow) return;
+  if (!r || d.phase !== 'idle' || !game.dealt || showLevel <= 0 || allInStyle() === 'classic' || !window.PokerAllInShow) return;
   if (ui.v3WatchedHand !== r.hand || ui.v3ShowHand === r.hand || r.kind !== 'showdown' || !r.info) return;
   const allIn = Object.values(r.info.seats || {}).some(seat => seat.allIn);
   const shownSeats = Object.keys(r.cards || {}).map(Number).filter(seat => r.cards[seat] && r.cards[seat].length === 2);
@@ -4620,7 +4620,9 @@ function tabLocked(k, d) {
 // The table chooses the level; each phone can turn it down (Menu > Me) and mute it. Shown hands of other players stay face
 // down for a few seconds of suspense on this phone (5 s at a river showdown, 3.5 s when all-in hands are turned up),
 // then the effects react to what the cards mean. Display only: the game itself never waits.
-const CHAOS_PHONE = 'pokerV3ChaosPhone', CHAOS_MUTE = 'pokerV3ChaosMute';
+const CHAOS_PHONE = 'pokerV3ChaosPhone', CHAOS_MUTE = 'pokerV3ChaosMute', ALLIN_STYLE = 'pokerV3AllInStyle';
+const ALLIN_STYLES = { classic: 'Classic V2 chaos', broadcast: 'V3 broadcast', crazy: 'V3 crazy remix' };
+const allInStyle = () => ALLIN_STYLES[localStorage.getItem(ALLIN_STYLE)] ? localStorage.getItem(ALLIN_STYLE) : 'broadcast';
 const CHAOS_NAMES = ['Off', 'Mild', 'Spicy', 'Acid trip 🍄', 'Christmas 🎄'];
 // hand-strength colours (spicy and acid): worst 5% rainy grey, then navy, blue, teal, green, lime, yellow, orange, red, magenta, top 5% gold
 const CHAOS_HELP = ['', 'Stamps, emoji, sounds, shakes, cartoon emotes and roasts.', 'Much more: words popping up, diagonal banners, colour flashes, emoji everywhere.', 'Everything at once, the whole screen tripping. The numbers stay readable, your sanity does not.', 'Mild, dressed for Christmas: snow, presents, Santa, lumps of coal.'];
@@ -4661,7 +4663,7 @@ function chaosBusyMs() {
 const chaosHolding = () => !!(ui.cx && (Object.values(ui.cx.hold).some(t => t > Date.now()) || ui.cx.riverUntil > Date.now()));
 function chaosMask(d) {
   const lvl = chaosLevel();
-  if (window.PokerAllInShow) { CX.setLevel(0); ui.cx = null; CX.ambient(false); return d; }
+  if (window.PokerAllInShow && allInStyle() === 'broadcast') { CX.setLevel(0); ui.cx = null; CX.ambient(false); return d; }
   CX.setLevel(lvl); CX.setTheme(chaosPick() === 4 ? 'xmas' : null); CX.setMuted(localStorage.getItem(CHAOS_MUTE) === '1');
   if (!lvl || !d.dealt) { ui.cx = null; CX.ambient(false); return d; }
   const myMove = (d.phase === 'betting' && d.toAct === mySeat()) || (d.phase === 'show' && d.showTurn === mySeat());   // a decision on this phone: nothing moves
@@ -4838,7 +4840,15 @@ function chaosSelect(id, value) {
   return sel;
 }
 function dialogChaosPhone() {
-  modal('Chaos on this phone', box => {
+  modal('All-in Show on this phone', box => {
+    box.append(el('div', { className: 'mhead' }, 'Presentation'));
+    const styleNow = allInStyle();
+    Object.entries(ALLIN_STYLES).forEach(([key, label]) => {
+      const b = el('button', { className: key === styleNow ? '' : 'sec', style: 'width:100%;margin-bottom:7px' }, (key === styleNow ? '✓ ' : '') + label);
+      b.onclick = () => { localStorage.setItem(ALLIN_STYLE, key); closeModal(); render(); };
+      box.append(b);
+    });
+    box.append(el('div', { className: 'mhead' }, 'Intensity'));
     const cur = localStorage.getItem(CHAOS_PHONE) || 'table';
     [['table', 'As the table (' + CHAOS_NAMES[game.chaos || 0] + ')'], ['0', 'Off'], ['1', 'Mild'], ['2', 'Spicy'], ['3', 'Acid trip 🍄'], ['4', 'Christmas 🎄']].forEach(([k, t]) => {
       const b = el('button', { className: k === cur ? '' : 'sec', id: 'chaos_' + k, style: 'width:100%;margin-bottom:8px' }, t);
@@ -6816,7 +6826,7 @@ function openMenu() {
     settings('Show amounts as ' + (bbMode ? 'chips' : 'big blinds'), () => { closeModal(); toggleBB(); });
     const mine = group('Me');
     if (E.describe(game).dealt) mine('How my cards turn up…', () => dialogPeek(), 'sec', 'mnuPeek');
-    if (game.dealt && game.v8) mine('Chaos on this phone (' + CHAOS_NAMES[chaosPick()] + (localStorage.getItem(CHAOS_MUTE) === '1' ? ', muted' : '') + ')…', () => dialogChaosPhone(), 'sec', 'mnuChaos');
+    if (game.dealt && game.v8) mine('All-in Show: ' + ALLIN_STYLES[allInStyle()] + ' · ' + CHAOS_NAMES[chaosPick()] + (localStorage.getItem(CHAOS_MUTE) === '1' ? ' · muted' : '') + '…', () => dialogChaosPhone(), 'sec', 'mnuChaos');
     const myRailGrant = Object.entries(rail.grants).find(([, playerUid]) => playerUid === myUid());
     if (myRailGrant) mine('Stop sharing cards with ' + railDisplayName(myRailGrant[0]), () => { closeModal(); revokeRailGrant(myRailGrant[0]); }, 'sec', 'mnuStopRail');
     if (isMulti() && me !== null) {

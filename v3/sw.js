@@ -1,4 +1,4 @@
-const CACHE = 'poker-score-v3-shell-14';
+const CACHE = 'poker-score-v3-shell-15';
 const SHELL = [
   './',
   './index.html',

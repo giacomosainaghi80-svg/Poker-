@@ -116,5 +116,15 @@ test('new All-in Show defaults to Mild and honors the per-phone intensity', asyn
   assert.match(cash, /chaos:\s*1/);
   assert.match(cash, /const showLevel = chaosPick\(\)/);
   assert.match(cash, /levelLabel: labels\[showLevel\]/);
-  assert.match(cash, /if \(window\.PokerAllInShow\) \{ CX\.setLevel\(0\)/);
+  assert.match(cash, /if \(window\.PokerAllInShow && allInStyle\(\) === 'broadcast'\) \{ CX\.setLevel\(0\)/);
+});
+
+test('All-in Show preserves Classic V2 effects and offers two V3 presentations', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /Classic V2 chaos/);
+  assert.match(cash, /V3 broadcast/);
+  assert.match(cash, /V3 crazy remix/);
+  assert.match(cash, /allInStyle\(\) === 'classic'/);
+  assert.match(cash, /allInStyle\(\) === 'broadcast'/);
+  assert.match(cash, /ALLIN_STYLE/);
 });
