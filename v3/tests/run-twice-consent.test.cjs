@@ -49,3 +49,21 @@ test('one no resolves run once; duplicate, stale and ineligible votes are ignore
   assert.match(r.ignored[1].error,/not eligible/);
   assert.match(r.ignored[2].error,/not awaiting votes/);
 });
+
+test('vote timeout rejects early calls and resolves a missing vote as run once', () => {
+  const pending=E.replay(start(12).concat({type:'runTwiceVote',by:'A',seat:0,kind:'yes',t:6}));
+  const deadline=pending.state.hand.runTwice.deadline;
+  let r=E.replay(start(12).concat([
+    {type:'runTwiceVote',by:'A',seat:0,kind:'yes',t:6},
+    {type:'timeout',by:'A',seat:1,t:deadline-1},
+  ]));
+  assert.equal(r.ignored.length,1); assert.match(r.ignored[0].error,/time has not run out/);
+  r=E.replay(start(12).concat([
+    {type:'runTwiceVote',by:'A',seat:0,kind:'yes',t:6},
+    {type:'timeout',by:'A',seat:1,t:deadline},
+  ]));
+  assert.deepEqual(r.ignored,[]);
+  assert.equal(r.state.hand.runTwice.votes[1],false);
+  assert.equal(r.state.hand.runTwice.resolved,false);
+  assert.equal(r.state.hand.phase,'reveal');
+});

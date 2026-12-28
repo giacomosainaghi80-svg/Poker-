@@ -434,6 +434,7 @@
       h.phase = 'runTwiceVote';
       h.toAct = null;
       h.waitStart = st.now;
+      rt.deadline = st.now + (st.turnClock > 0 ? st.turnClock * 1000 : 20000);
     }
     return rt.resolved === null;
   }
@@ -909,6 +910,13 @@
       }
       case 'timeout': {
         const h = st.hand;
+        if (h && h.phase === 'runTwiceVote') {
+          const rt = h.runTwice;
+          if (!rt || !rt.eligible.includes(ev.seat) || Object.prototype.hasOwnProperty.call(rt.votes, ev.seat)) return fail('that vote is not pending');
+          if (!(Number.isFinite(rt.deadline) && Number.isFinite(ev.t) && ev.t >= rt.deadline)) return fail('time has not run out');
+          r = runTwiceVote(st, { seat: ev.seat, kind: 'no' });
+          break;
+        }
         if (!st.multi || !(st.turnClock > 0)) return fail('there is no turn clock');
         if (!h || h.phase !== 'betting' || h.toAct !== ev.seat) return fail('it is not that player\'s turn');
         if (!(Number.isFinite(h.turnStart) && Number.isFinite(ev.t) && ev.t - h.turnStart >= st.turnClock * 1000)) return fail('time has not run out');
@@ -1070,7 +1078,7 @@
       dealt: !!st.dealt, hints: st.hints !== false, voidMinutes: st.voidMinutes || 0,
       resets: st.resets || [], payouts: st.payouts || [], v8: !!st.v8, v9: !!st.v9, v10: !!st.v10, v11: !!st.v11, v12: !!st.v12, runTwiceAllowed: !!st.runTwiceAllowed, runTwice: h && h.runTwice ? clone(h.runTwice) : null, sbSteps: !!st.sbSteps, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0,
       showdown: st.showdown || 'choose', handShowdown: h && h.showdown ? h.showdown : null,
-      board: h && h.board ? h.board.slice() : [], cards: h && h.cards ? clone(h.cards) : {}, mucked: h && h.mucked ? clone(h.mucked) : {},
+      board: h && h.board ? h.board.slice() : [], boards: h && h.boards ? h.boards.map(board => board.slice()) : null, dealRun: h && Number.isInteger(h.dealRun) ? h.dealRun : 0, cards: h && h.cards ? clone(h.cards) : {}, mucked: h && h.mucked ? clone(h.mucked) : {},
       showTurn: h && h.phase === 'show' ? h.showTurn : null, dealer: h && h.dealer ? h.dealer : null, dealerLocked: !!(h && h.dealerLocked), fallback: h && h.fallback ? clone(h.fallback) : null,
       waitStart: h && (h.phase === 'deal' || h.phase === 'reveal') ? h.waitStart : null,
     };

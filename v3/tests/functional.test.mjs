@@ -128,3 +128,18 @@ test('All-in Show preserves Classic V2 effects and offers two V3 presentations',
   assert.match(cash, /allInStyle\(\) === 'broadcast'/);
   assert.match(cash, /ALLIN_STYLE/);
 });
+
+test('functional Run it twice UI votes and deals the engine-selected board', async () => {
+  const cash = await text('cash.html');
+  const css = await text('cash-v3.css');
+  assert.match(cash, /d\.phase === 'runTwiceVote'/);
+  assert.match(cash, /id: 'btnRunOnce'/);
+  assert.match(cash, /id: 'btnRunTwice'/);
+  assert.match(cash, /everyone must agree/);
+  assert.match(cash, /function runoutBoards/);
+  assert.match(cash, /BOARD ' \+ \(index \+ 1\)/);
+  assert.match(cash, /DL\.boardJson\(deck, dealBoard\.length, dealRun\)/);
+  assert.match(cash, /'action', 'runTwiceVote', 'timeout'/);
+  assert.match(css, /\.runboard\.dealing/);
+  assert.match(css, /\.votestatus/);
+});

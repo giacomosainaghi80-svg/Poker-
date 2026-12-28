@@ -272,3 +272,15 @@ body.v3-active-hand .barhead.oneline { display: flex; width: min(100%, 540px); }
   body.v3-active-hand .seats.cols2,
   body.v3-active-hand .seats.cols3 { grid-auto-rows: 34px; }
 }
+
+.runboards { display:grid; gap:3px; margin-top:4px; }
+.runboard { display:grid; grid-template-columns:42px minmax(0,1fr); align-items:center; gap:3px; padding:2px 4px; border:1px solid transparent; border-radius:9px; }
+.runboard.dealing { border-color:rgba(233,189,98,.45); background:rgba(233,189,98,.08); }
+.runboard .boardrow { margin:1px 0; justify-content:flex-start; }
+.runboard .pc { width:min(38px,18%); font-size:17px; }
+.runlabel { color:var(--muted); font-size:9px; font-weight:900; letter-spacing:.08em; }
+.votestatus { width:min(100%,540px); margin:7px auto; display:flex; flex-wrap:wrap; gap:5px; }
+.votestatus span { padding:4px 7px; border:1px solid rgba(239,231,201,.12); border-radius:999px; color:var(--muted); font-size:10px; }
+.votestatus span.yes { border-color:rgba(111,214,164,.45); color:var(--pos); }
+.votestatus span.no { border-color:rgba(239,117,111,.45); color:var(--neg); }
+@media (max-height:720px) { .runboard .pc { width:min(32px,18%); font-size:14px; } .runboards { gap:1px; } }

@@ -1190,6 +1190,7 @@
       h.phase = 'runTwiceVote';
       h.toAct = null;
       h.waitStart = st.now;
+      rt.deadline = st.now + (st.turnClock > 0 ? st.turnClock * 1000 : 20000);
     }
     return rt.resolved === null;
   }
@@ -1665,6 +1666,13 @@
       }
       case 'timeout': {
         const h = st.hand;
+        if (h && h.phase === 'runTwiceVote') {
+          const rt = h.runTwice;
+          if (!rt || !rt.eligible.includes(ev.seat) || Object.prototype.hasOwnProperty.call(rt.votes, ev.seat)) return fail('that vote is not pending');
+          if (!(Number.isFinite(rt.deadline) && Number.isFinite(ev.t) && ev.t >= rt.deadline)) return fail('time has not run out');
+          r = runTwiceVote(st, { seat: ev.seat, kind: 'no' });
+          break;
+        }
         if (!st.multi || !(st.turnClock > 0)) return fail('there is no turn clock');
         if (!h || h.phase !== 'betting' || h.toAct !== ev.seat) return fail('it is not that player\'s turn');
         if (!(Number.isFinite(h.turnStart) && Number.isFinite(ev.t) && ev.t - h.turnStart >= st.turnClock * 1000)) return fail('time has not run out');
@@ -1826,7 +1834,7 @@
       dealt: !!st.dealt, hints: st.hints !== false, voidMinutes: st.voidMinutes || 0,
       resets: st.resets || [], payouts: st.payouts || [], v8: !!st.v8, v9: !!st.v9, v10: !!st.v10, v11: !!st.v11, v12: !!st.v12, runTwiceAllowed: !!st.runTwiceAllowed, runTwice: h && h.runTwice ? clone(h.runTwice) : null, sbSteps: !!st.sbSteps, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0,
       showdown: st.showdown || 'choose', handShowdown: h && h.showdown ? h.showdown : null,
-      board: h && h.board ? h.board.slice() : [], cards: h && h.cards ? clone(h.cards) : {}, mucked: h && h.mucked ? clone(h.mucked) : {},
+      board: h && h.board ? h.board.slice() : [], boards: h && h.boards ? h.boards.map(board => board.slice()) : null, dealRun: h && Number.isInteger(h.dealRun) ? h.dealRun : 0, cards: h && h.cards ? clone(h.cards) : {}, mucked: h && h.mucked ? clone(h.mucked) : {},
       showTurn: h && h.phase === 'show' ? h.showTurn : null, dealer: h && h.dealer ? h.dealer : null, dealerLocked: !!(h && h.dealerLocked), fallback: h && h.fallback ? clone(h.fallback) : null,
       waitStart: h && (h.phase === 'deal' || h.phase === 'reveal') ? h.waitStart : null,
     };
@@ -3602,7 +3610,7 @@
   else root.PokerFakeServer = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-const PLAYER_TYPES = ['action', 'timeout', 'claim', 'sitOut', 'sitIn', 'leave', 'rebuy', 'show', 'muck', 'board', 'voidHand'];
+const PLAYER_TYPES = ['action', 'runTwiceVote', 'timeout', 'claim', 'sitOut', 'sitIn', 'leave', 'rebuy', 'show', 'muck', 'board', 'voidHand'];
 const AWAY_MS = 5 * 60 * 1000, IDLE_MS = 12 * 60 * 60 * 1000;
 const clone = o => JSON.parse(JSON.stringify(o));
 
@@ -4520,6 +4528,17 @@ function boardRow(board, size, id) {
   for (let i = 0; i < 5; i++) row.append(cardEl(i < board.length ? board[i] : undefined, size));
   return row;
 }
+function runoutBoards(d, size) {
+  if (!(d.runTwice && d.runTwice.resolved === true) || !d.boards) return boardRow(d.board, size, 'board');
+  const box = el('div', { className: 'runboards', id: 'boards' });
+  d.boards.forEach((cards, index) => {
+    const line = el('div', { className: 'runboard' + (d.phase === 'deal' && d.dealRun === index ? ' dealing' : '') });
+    line.append(el('span', { className: 'runlabel' }, 'BOARD ' + (index + 1)), boardRow(cards, size, index === 0 ? 'board' : 'board2'));
+    box.append(line);
+  });
+  return box;
+}
+
 // My two cards for the hand in progress, checked against the dealer's fingerprints; null until they arrive.
 function myHole() {
   const me = mySeat();
@@ -5153,7 +5172,7 @@ function renderTable(d) {
     left.append(potRow);
     const sp = shownPots(d);
     if (sp.length > 1) left.append(el('div', { className: 'sidepots' }, sp.map((p, i) => (i === 0 ? 'Main ' : 'Side ' + i + ' ') + chipsText(p.amount)).join(' · ')));
-    if (d.dealt) left.append(boardRow(d.board, '', 'board'));
+    if (d.dealt) left.append(runoutBoards(d, ''));
     if (d.lastAction) left.append(el('div', { className: 'lastact', id: 'lastAction' }, pname(d.lastAction.seat) + ' ' + actionText(d.lastAction) + (d.lastAction.timeout ? ' (time ran out)' : '')));
   }
   top.append(left);
@@ -5502,17 +5521,47 @@ function renderBar(d) {
         bar.append(f);
       }
     }
+  } else if (d.phase === 'runTwiceVote') {
+    potLine();
+    const rt = d.runTwice || { eligible: [], votes: {} };
+    const voted = rt.eligible.filter(seat => Object.prototype.hasOwnProperty.call(rt.votes, seat));
+    right.prepend(el('div', { className: 'state', id: 'turnBanner' }, 'Run it twice?'));
+    right.append(el('div', { className: 'muted small' }, voted.length + ' of ' + rt.eligible.length + ' players voted · everyone must agree'));
+    if (Number.isFinite(rt.deadline)) right.append(el('div', { className: 'clock', id: 'runTwiceClock' }, Math.max(0, Math.ceil((rt.deadline - nowMs()) / 1000)) + ' s left'));
+    const progress = el('div', { className: 'votestatus', id: 'runTwiceStatus' });
+    rt.eligible.forEach(seat => {
+      const value = rt.votes[seat];
+      progress.append(el('span', { className: value === true ? 'yes' : value === false ? 'no' : '' }, pname(seat) + ': ' + (value === true ? 'twice' : value === false ? 'once' : 'waiting')));
+    });
+    bar.append(progress);
+    const eligible = me !== null && rt.eligible.includes(me), myVote = eligible ? rt.votes[me] : undefined;
+    if (eligible && myVote === undefined) {
+      bar.classList.add('turn');
+      const row = el('div', { className: 'btns', id: 'runTwiceVote' });
+      const once = el('button', { className: 'sec', id: 'btnRunOnce' }, 'Run once');
+      once.onclick = () => act('runTwiceVote', { seat: me, kind: 'no' });
+      const twice = el('button', { className: 'gold', id: 'btnRunTwice' }, 'Run it twice');
+      twice.onclick = () => act('runTwiceVote', { seat: me, kind: 'yes' });
+      row.append(once, twice); bar.append(row);
+    } else bar.append(el('div', { className: 'muted small' }, myVote === true ? 'You chose Run it twice.' : myVote === false ? 'You chose Run once.' : 'Waiting for eligible players…'));
   } else if (d.phase === 'deal' || d.phase === 'reveal') {
     potLine();
-    const next = d.board.length === 0 ? 'flop' : d.board.length === 3 ? 'turn' : 'river';
+    const activeRun = d.runTwice && d.runTwice.resolved === true ? d.dealRun : 0;
+    const activeBoard = d.boards && d.boards[activeRun] ? d.boards[activeRun] : d.board;
+    const next = activeBoard.length === 0 ? 'flop' : activeBoard.length === 3 ? 'turn' : 'river';
+    const runLabel = d.runTwice && d.runTwice.resolved === true ? ' on board ' + (activeRun + 1) : '';
     const tapMode = d.runout && d.phase === 'deal' && d.dealer === myUid() && runPace() === 'tap';
-    right.prepend(el('div', { className: 'state wait', id: 'waitMsg' }, d.phase === 'reveal' ? (d.runout || d.players.some(p => p.inHand && !p.folded && p.allIn) ? 'All-in: the cards are turned up…' : 'Showdown: every hand is turned up…') : tapMode ? 'All-in: deal the ' + next + ' when everyone is ready' : (d.runout ? 'All-in: dealing the ' : 'Dealing the ') + next + '…'));
+    right.prepend(el('div', { className: 'state wait', id: 'waitMsg' }, d.phase === 'reveal' ? (d.runout || d.players.some(p => p.inHand && !p.folded && p.allIn) ? 'All-in: the cards are turned up…' : 'Showdown: every hand is turned up…') : tapMode ? 'All-in: deal the ' + next + runLabel + ' when everyone is ready' : (d.runout ? 'All-in: dealing the ' : 'Dealing the ') + next + runLabel + '…'));
     if (tapMode) {
-      const b = el('button', { className: 'gold wide', id: 'btnRunNext' }, 'Deal the ' + next);
-      b.onclick = () => { ui.runTap = d.handNo + ':' + d.board.length; b.disabled = true; dealerStep(); };
+      const b = el('button', { className: 'gold wide', id: 'btnRunNext' }, 'Deal the ' + next + runLabel);
+      b.onclick = () => { ui.runTap = d.handNo + ':' + activeRun + ':' + activeBoard.length; b.disabled = true; dealerStep(); };
       bar.append(b);
     }
     dealerTrouble(d, bar);
+  } else if (d.phase === 'runTwiceReady') {
+    potLine();
+    right.prepend(el('div', { className: 'state wait', id: 'waitMsg' }, 'Both boards complete · calculating payouts…'));
+    bar.append(el('div', { className: 'muted small' }, 'Board-by-board pot settlement is the next engine step.'));
   } else if (d.phase === 'show') {
     potLine();
     showControls(d, bar, right);
@@ -6631,8 +6680,11 @@ function dealerStep() {
     return true;
   };
   const pace = h.runout ? runPace() : null;
-  if (h.phase === 'deal' && pace === 'tap') { if (ui.runTap === h.no + ':' + h.board.length || (Number.isFinite(h.waitStart) && nowMs() - h.waitStart > 20000 && due('t' + h.no + ':' + h.board.length, 0))) { ui.runTap = null; conn.send('board', { json: DL.boardJson(deck, h.board.length) }); } }
-  else if (h.phase === 'deal' && due('b' + h.no + ':' + h.board.length, h.runout ? pace * 1000 + chaosRunExtra(h, pace) : 500)) conn.send('board', { json: DL.boardJson(deck, h.board.length) });
+  const dealRun = h.runTwice && h.runTwice.resolved === true ? (h.dealRun || 0) : 0;
+  const dealBoard = h.boards && h.boards[dealRun] ? h.boards[dealRun] : h.board;
+  const dealKey = h.no + ':' + dealRun + ':' + dealBoard.length;
+  if (h.phase === 'deal' && pace === 'tap') { if (ui.runTap === dealKey || (Number.isFinite(h.waitStart) && nowMs() - h.waitStart > 20000 && due('t' + dealKey, 0))) { ui.runTap = null; conn.send('board', { json: DL.boardJson(deck, dealBoard.length, dealRun) }); } }
+  else if (h.phase === 'deal' && due('b' + dealKey, h.runout ? pace * 1000 + chaosRunExtra(h, pace) : 500)) conn.send('board', { json: DL.boardJson(deck, dealBoard.length, dealRun) });
   if (h.phase === 'reveal') h.order.forEach(s => {
     if (!h.seats[s].folded && !h.cards[s] && due('r' + h.no + ':' + s, 500)) conn.send('show', { seat: s, json: DL.showJson(deck, s) });
   });
@@ -6726,6 +6778,20 @@ function tick() {
   if (t && game) t.textContent = levelInfo();
   if (!isMulti() || !game || !game.hand || !conn) return;
   const d = E.describe(game);
+  if (d.phase === 'runTwiceVote' && d.runTwice && Number.isFinite(d.runTwice.deadline)) {
+    const left = d.runTwice.deadline - nowMs();
+    const clock = document.getElementById('runTwiceClock');
+    if (clock) clock.textContent = Math.max(0, Math.ceil(left / 1000)) + ' s left';
+    const pending = d.runTwice.eligible.filter(seat => !Object.prototype.hasOwnProperty.call(d.runTwice.votes, seat));
+    const mine = mySeat(), seat = pending.includes(mine) ? mine : (canControl() && left < -3000 ? pending[0] : null);
+    const voteKey = seat === null || seat === undefined ? null : 'rt:' + d.handNo + ':' + seat + ':' + d.runTwice.deadline;
+    if (left <= 0 && voteKey && sentTimeout !== voteKey) {
+      sentTimeout = voteKey;
+      const result = conn.send('timeout', { seat });
+      if (result.promise) result.promise.catch(() => {});
+    }
+    return;
+  }
   if (d.dealt) {
     dealerStep();
     if (d.phase === 'deal' || d.phase === 'reveal') {        // the "waiting for the dealer" note and the cancel button appear over time
