@@ -37,7 +37,7 @@ test('table events require authorship and restrict claimed-player event types', 
   const validate = rules.tables.$gid.events.$eventId['.validate'];
   assert.match(write, /newData\.child\('by'\)\.val\(\) === auth\.uid/);
   assert.match(write, /claims/);
-  assert.match(write, /action\|runTwiceVote\|timeout\|claim/);
+  assert.match(write, /action\|runTwiceVote\|straddleNext\|timeout\|claim/);
   assert.match(validate, /50000/);
   assert.ok(rules.tables.$gid.events.$eventId.$field['.validate']);
 });
@@ -64,4 +64,13 @@ test('Run-it-twice votes are allowed only through authenticated player events wi
   assert.match(event['.write'], /claims/);
   assert.match(event['.validate'], /runTwiceVote/);
   assert.match(event['.validate'], /allin\|yes\|no/);
+});
+
+test('straddle choices are allowed only through authenticated claimed-player events', async () => {
+  const rules = JSON.parse(await readFile(RULES_URL, 'utf8')).rules.v3;
+  const event = rules.tables.$gid.events.$eventId;
+  assert.match(event['.write'], /straddleNext/);
+  assert.match(event['.write'], /claims/);
+  assert.match(event['.validate'], /straddleNext/);
+  assert.match(event['.validate'], /amount/);
 });

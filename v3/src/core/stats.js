@@ -66,7 +66,7 @@
       } else if (ev.type === 'startHand' && st.hand) {
         const h = st.hand;
         cur = {
-          no: h.no, t: Number.isFinite(ev.t) ? ev.t : null, button: h.button, sbSeat: h.sbSeat, bbSeat: h.bbSeat, sb: h.sb, bb: h.bb,
+          no: h.no, t: Number.isFinite(ev.t) ? ev.t : null, button: h.button, sbSeat: h.sbSeat, bbSeat: h.bbSeat, straddleSeat: h.straddleSeat, straddleAmount: h.straddleAmount || 0, sb: h.sb, bb: h.bb,
           players: h.order.map(s => ({ seat: s, name: st.players[s].name, start: h.seats[s].start })),
           actions: [], preRaises: 0, preRaiser: null, vpip: {}, pfr: {}, foldStreet: {}, maxStreet: 0, result: null,
         };
@@ -107,7 +107,7 @@
       }
       if (before.hand && !st.hand && cur && st.lastResult && st.lastResult.kind === 'void') {
         const res = st.lastResult;                                    // a cancelled hand: listed, but counts for nobody
-        hands.push({ no: cur.no, t: cur.t, button: cur.button, dealer: (cur.players.find(p => p.seat === cur.button) || {}).name || '', pot: 0, sb: cur.sb, bb: cur.bb,
+        hands.push({ no: cur.no, t: cur.t, button: cur.button, dealer: (cur.players.find(p => p.seat === cur.button) || {}).name || '', pot: 0, sb: cur.sb, bb: cur.bb, straddleSeat: cur.straddleSeat, straddleAmount: cur.straddleAmount || 0,
           players: cur.players, actions: cur.actions, kind: 'void', net: res.net, pots: [], winner: null, seats: res.info.seats, board: res.board || null, cards: {}, names: {} });
         cur = null;
       } else if (before.hand && !st.hand && cur && st.lastResult) {
@@ -139,7 +139,7 @@
         const pot = Object.values(info.seats).reduce((a, x) => a + x.total, 0);
         const dealer = (cur.players.find(p => p.seat === cur.button) || {}).name || '';
         hands.push({
-          no: cur.no, t: cur.t, button: cur.button, dealer, pot, sb: cur.sb, bb: cur.bb, players: cur.players, actions: cur.actions,
+          no: cur.no, t: cur.t, button: cur.button, dealer, pot, sb: cur.sb, bb: cur.bb, straddleSeat: cur.straddleSeat, straddleAmount: cur.straddleAmount || 0, players: cur.players, actions: cur.actions,
           kind: res.kind, net: res.net, pots: res.pots || [], winner: res.winner === undefined ? null : res.winner, seats: info.seats,
           board: res.board || null, boards: res.boards ? res.boards.map(board => board.slice()) : null, runTwice: !!res.runTwice,
           cards: res.cards ? Object.assign({}, res.cards) : null, names: res.names ? Object.assign({}, res.names) : null,

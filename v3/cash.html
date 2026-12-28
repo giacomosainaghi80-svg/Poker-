@@ -823,7 +823,7 @@
 })(typeof self !== 'undefined' ? self : this, function (OD) {
   'use strict';
 
-  const VERSION = 12;   // 12: unanimous Run it twice consent state. 11: bets and raises in whole small blinds (all-in any amount). 10: cash out chips during the game (paidOut, payouts), chip reset that pays out. 9: a chip fix counts as a buy-in (chips added) or a cash-out (chips taken off). 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack. 7: rebuy choice, chip value. 8: showdown choice
+  const VERSION = 13;   // 13: optional one-hand UTG straddles. 12: unanimous Run it twice consent state. 10: cash out chips during the game (paidOut, payouts), chip reset that pays out. 9: a chip fix counts as a buy-in (chips added) or a cash-out (chips taken off). 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack. 7: rebuy choice, chip value. 8: showdown choice
   // Dealt cards, river showdown: 'choose' (each player shows or mucks in turn), 'all' (the dealer's phone turns up every hand),
   // 'auto' (as 'choose', but a hand that cannot win against the best hand shown is mucked for the player by their phone)
   const SHOWDOWNS = ['choose', 'all', 'auto'];
@@ -920,7 +920,7 @@
       autoDeal: !!cfg.autoDeal, ended: false, departed: [], requests: [], now: 0,
       keepStack: (cfg.engineVersion || 0) >= 6,   // a player who left and sits down again gets their old stack back
       v7: (cfg.engineVersion || 0) >= 7, rebuyChoice: (cfg.engineVersion || 0) >= 7 && !!cfg.rebuyChoice, money: moneyOf(cfg.money),
-      v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, runTwiceAllowed: (cfg.engineVersion || 0) >= 12 && cfg.runTwiceAllowed !== false, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false, autoCoHost: (cfg.engineVersion || 0) >= 8 && !!cfg.autoCoHost,
+      v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, v13: (cfg.engineVersion || 0) >= 13, straddleAllowed: (cfg.engineVersion || 0) >= 13 && !!cfg.straddleAllowed, nextStraddle: null, runTwiceAllowed: (cfg.engineVersion || 0) >= 12 && cfg.runTwiceAllowed !== false, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false, autoCoHost: (cfg.engineVersion || 0) >= 8 && !!cfg.autoCoHost,
       chaos: (cfg.engineVersion || 0) >= 8 && isInt(cfg.chaos) && cfg.chaos >= 0 && cfg.chaos <= ((cfg.engineVersion || 0) >= 9 ? 4 : 3) ? cfg.chaos : 0, showdown: (cfg.engineVersion || 0) >= 8 && SHOWDOWNS.includes(cfg.showdown) ? cfg.showdown : 'choose',
       dealt: !!cfg.dealt, hints: cfg.hints !== false,
       voidMinutes: isInt(cfg.voidMinutes) && cfg.voidMinutes > 0 && cfg.voidMinutes <= 60 ? cfg.voidMinutes : 0,
@@ -942,7 +942,7 @@
     });
     const levelMinutes = cfg.levelMinutes > 0 ? cfg.levelMinutes : 0;
     return {
-      v: VERSION, players, sb: cfg.sb, bb: cfg.sb * 2, money: moneyOf(cfg.money), v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false,
+      v: VERSION, players, sb: cfg.sb, bb: cfg.sb * 2, money: moneyOf(cfg.money), v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, v13: (cfg.engineVersion || 0) >= 13, straddleAllowed: (cfg.engineVersion || 0) >= 13 && !!cfg.straddleAllowed, nextStraddle: null, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false,
       levelMinutes, ladder: levelMinutes ? (cfg.ladder || makeLadder(cfg.sb, 25)) : null,
       timer: { startT: null, pausedMs: 0, pausedAt: null },
       button: null, handNo: 0, hand: null, lastResult: null,
@@ -1043,6 +1043,17 @@
     return [];
   }
 
+
+  function nextHandPositions(st) {
+    const active = st.players.filter(p => p.status === 'active' && p.chips > 0 && !p.sittingOut).map(p => p.seat);
+    if (active.length < 2) return { active, button: null, sbSeat: null, bbSeat: null, utgSeat: null };
+    const forced = Number.isInteger(st.forceButton) && active.includes(st.forceButton) ? st.forceButton : null;
+    const button = forced !== null ? forced : st.button === null ? active[0] : nextAfter(active, st.button);
+    const sbSeat = active.length === 2 ? button : nextAfter(active, button);
+    const bbSeat = nextAfter(active, sbSeat);
+    const utgSeat = active.length >= 3 ? nextAfter(active, bbSeat) : null;
+    return { active, button, sbSeat, bbSeat, utgSeat };
+  }
   // ------------------------------------------------------------------ hand lifecycle
   function startHand(st, ev) {
     if (st.hand) return fail('a hand is already in progress');
@@ -1080,10 +1091,16 @@
     }
     pay(seats[sbSeat], st.sb);
     pay(seats[bbSeat], st.bb);
+    const predictedUtg = active.length >= 3 ? nextAfter(active, bbSeat) : null;
+    const selectedStraddle = st.straddleAllowed && st.nextStraddle && st.nextStraddle.seat === predictedUtg ? st.nextStraddle : null;
+    const straddleAmount = selectedStraddle ? st.bb * selectedStraddle.multiplier : 0;
+    const straddleSeat = selectedStraddle && seats[predictedUtg].chips >= straddleAmount ? predictedUtg : null;
+    if (straddleSeat !== null) pay(seats[straddleSeat], straddleAmount);
+    st.nextStraddle = null;
     st.handNo += 1;
     st.hand = {
-      no: st.handNo, button, sbSeat, bbSeat, sb: st.sb, bb: st.bb, street: 0, phase: 'betting',
-      order: active, seats, currentBet: st.bb, lastRaise: st.bb, toAct: null, cursor: bbSeat, runout: false,
+      no: st.handNo, button, sbSeat, bbSeat, straddleSeat, straddleAmount: straddleSeat === null ? 0 : straddleAmount, sb: st.sb, bb: st.bb, street: 0, phase: 'betting',
+      order: active, seats, currentBet: straddleSeat === null ? st.bb : straddleAmount, lastRaise: straddleSeat === null ? st.bb : straddleAmount, toAct: null, cursor: straddleSeat === null ? bbSeat : straddleSeat, runout: false,
       pots: null, refunds: null,
     };
     if (st.dealt) Object.assign(st.hand, { dealer: ev.by, dealerLocked: false, fallback: null, commit, board: [], cards: {}, mucked: {}, aggr: null, showOrder: null, showTurn: null, waitStart: null, showdown: st.showdown || 'choose', runTwice: { offered: false, eligible: [], votes: {}, resolved: null } });
@@ -1107,7 +1124,7 @@
     for (const s of Object.values(h.seats)) st.players[s.seat].chips = s.chips + (payouts[s.seat] || 0);
     const seats = {};
     for (const s of Object.values(h.seats)) seats[s.seat] = { start: s.start, total: s.total, folded: s.folded, allIn: s.allIn };
-    result.info = { button: h.button, sbSeat: h.sbSeat, bbSeat: h.bbSeat, sb: h.sb, bb: h.bb, street: h.street, runout: h.runout, runTwice: !!(h.runTwice && h.runTwice.resolved === true), order: h.order.slice(), seats };
+    result.info = { button: h.button, sbSeat: h.sbSeat, bbSeat: h.bbSeat, straddleSeat: h.straddleSeat, straddleAmount: h.straddleAmount || 0, sb: h.sb, bb: h.bb, street: h.street, runout: h.runout, runTwice: !!(h.runTwice && h.runTwice.resolved === true), order: h.order.slice(), seats };
     if (st.dealt) {
       for (const s of Object.keys(h.mucked || {})) if (seats[s]) seats[s].mucked = true;
       result.board = h.board.slice();
@@ -1570,7 +1587,7 @@
         return host ? null : fail('host only');
       case 'setCoHost': return by === st.host ? null : fail('host only');
       case 'setHost': return (by === st.host || ev.uid === by) ? null : fail('host only');
-      case 'rebuy': case 'action': case 'runTwiceVote': case 'sitOut': case 'sitIn': case 'leave':
+      case 'rebuy': case 'action': case 'runTwiceVote': case 'straddleNext': case 'sitOut': case 'sitIn': case 'leave':
         return (owner || host) ? null : fail('not your seat');
       case 'show': case 'muck':
         return (owner || host || (!!st.hand && st.hand.dealer === by)) ? null : fail('not your seat');
@@ -1765,6 +1782,7 @@
         st.players = moved.concat(st.multi ? empties : []);
         st.button = st.button !== null && map[st.button] !== undefined ? map[st.button] : null;
         st.forceButton = Number.isInteger(st.forceButton) && map[st.forceButton] !== undefined ? map[st.forceButton] : null;
+        st.nextStraddle = null;
         st.requests = (st.requests || []).filter(q => map[q.seat] !== undefined).map(q => Object.assign({}, q, { seat: map[q.seat] }));
         if (st.lastResult) st.lastResult.showable = null;
         break;
@@ -1774,6 +1792,20 @@
         const p = seatOf(st, ev.seat);
         if (!p || p.status !== 'active') return fail('no such player');
         st.forceButton = ev.seat;
+        st.nextStraddle = null;
+        break;
+      }
+      case 'straddleNext': {
+        if (!st.v13 || !st.straddleAllowed) return fail('straddles are not allowed at this table');
+        if (st.hand) return fail('choose a straddle between hands');
+        const positions = nextHandPositions(st);
+        if (positions.active.length < 3 || positions.utgSeat === null) return fail('heads-up tables cannot straddle');
+        if (ev.seat !== positions.utgSeat) return fail('only the next UTG player may straddle');
+        if (ev.amount === 0) { st.nextStraddle = null; break; }
+        if (![2,3,4].includes(ev.amount)) return fail('straddle must be 2, 3, or 4 big blinds');
+        const player = st.players[ev.seat], amount = st.bb * ev.amount;
+        if (!player || player.chips < amount) return fail('not enough chips for that straddle');
+        st.nextStraddle = { seat: ev.seat, multiplier: ev.amount };
         break;
       }
       case 'dismissRequest': {
@@ -1794,6 +1826,7 @@
         if (o.money !== undefined) st.money = moneyOf(o.money);
         if (o.rebuyChoice !== undefined) { if (!st.v7) return fail('this table was created with an older version'); st.rebuyChoice = !!o.rebuyChoice; }
         if (o.runTwiceAllowed !== undefined) { if (!st.v12) return fail('this table was created with an older version'); st.runTwiceAllowed = !!o.runTwiceAllowed; }
+        if (o.straddleAllowed !== undefined) { if (!st.v13) return fail('this table was created with an older version'); st.straddleAllowed = !!o.straddleAllowed; if (!st.straddleAllowed) st.nextStraddle = null; }
         if (o.showdown !== undefined) { if (!st.v8) return fail('this table was created with an older version'); if (!SHOWDOWNS.includes(o.showdown)) return fail('unknown showdown rule'); st.showdown = o.showdown; }   // from the next hand
         if (o.voidMinutes !== undefined) { if (!isInt(o.voidMinutes) || o.voidMinutes < 0 || o.voidMinutes > 60) return fail('cancel time must be 0 to 60 minutes'); st.voidMinutes = o.voidMinutes; }
         break;
@@ -1867,7 +1900,7 @@
         seat: p.seat, name: p.name, status: p.status,
         chips: hs ? hs.chips : p.chips, bet: hs ? hs.bet : 0, total: hs ? hs.total : 0,
         inHand: !!hs, folded: hs ? hs.folded : false, allIn: hs ? hs.allIn : false,
-        isButton: st.button === p.seat, isSB: !!h && h.sbSeat === p.seat, isBB: !!h && h.bbSeat === p.seat, isToAct: !!h && h.toAct === p.seat,
+        isButton: st.button === p.seat, isSB: !!h && h.sbSeat === p.seat, isBB: !!h && h.bbSeat === p.seat, isStraddle: !!h && h.straddleSeat === p.seat, isToAct: !!h && h.toAct === p.seat,
         uid: p.uid || null, sittingOut: !!p.sittingOut, buyIn: p.buyIn, cashOut: p.cashOut || 0, paidOut: p.paidOut || 0, last: hs && hs.last ? hs.last : null,
       };
     });
@@ -1886,7 +1919,7 @@
       lastAction: h && h.lastAction ? h.lastAction : null, requests: st.requests || [],
       nextButton: h ? null : nextButtonOf(st),
       dealt: !!st.dealt, hints: st.hints !== false, voidMinutes: st.voidMinutes || 0,
-      resets: st.resets || [], payouts: st.payouts || [], v8: !!st.v8, v9: !!st.v9, v10: !!st.v10, v11: !!st.v11, v12: !!st.v12, runTwiceAllowed: !!st.runTwiceAllowed, runTwice: h && h.runTwice ? clone(h.runTwice) : null, sbSteps: !!st.sbSteps, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0,
+      resets: st.resets || [], payouts: st.payouts || [], v8: !!st.v8, v9: !!st.v9, v10: !!st.v10, v11: !!st.v11, v12: !!st.v12, v13: !!st.v13, straddleAllowed: !!st.straddleAllowed, nextStraddle: st.nextStraddle ? clone(st.nextStraddle) : null, nextUtgSeat: h ? null : nextHandPositions(st).utgSeat, straddleSeat: h ? h.straddleSeat : null, straddleAmount: h ? h.straddleAmount : 0, runTwiceAllowed: !!st.runTwiceAllowed, runTwice: h && h.runTwice ? clone(h.runTwice) : null, sbSteps: !!st.sbSteps, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0,
       showdown: st.showdown || 'choose', handShowdown: h && h.showdown ? h.showdown : null,
       board: h && h.board ? h.board.slice() : [], boards: h && h.boards ? h.boards.map(board => board.slice()) : null, dealRun: h && Number.isInteger(h.dealRun) ? h.dealRun : 0, cards: h && h.cards ? clone(h.cards) : {}, mucked: h && h.mucked ? clone(h.mucked) : {},
       showTurn: h && h.phase === 'show' ? h.showTurn : null, dealer: h && h.dealer ? h.dealer : null, dealerLocked: !!(h && h.dealerLocked), fallback: h && h.fallback ? clone(h.fallback) : null,
@@ -2057,7 +2090,7 @@
       } else if (ev.type === 'startHand' && st.hand) {
         const h = st.hand;
         cur = {
-          no: h.no, t: Number.isFinite(ev.t) ? ev.t : null, button: h.button, sbSeat: h.sbSeat, bbSeat: h.bbSeat, sb: h.sb, bb: h.bb,
+          no: h.no, t: Number.isFinite(ev.t) ? ev.t : null, button: h.button, sbSeat: h.sbSeat, bbSeat: h.bbSeat, straddleSeat: h.straddleSeat, straddleAmount: h.straddleAmount || 0, sb: h.sb, bb: h.bb,
           players: h.order.map(s => ({ seat: s, name: st.players[s].name, start: h.seats[s].start })),
           actions: [], preRaises: 0, preRaiser: null, vpip: {}, pfr: {}, foldStreet: {}, maxStreet: 0, result: null,
         };
@@ -2098,7 +2131,7 @@
       }
       if (before.hand && !st.hand && cur && st.lastResult && st.lastResult.kind === 'void') {
         const res = st.lastResult;                                    // a cancelled hand: listed, but counts for nobody
-        hands.push({ no: cur.no, t: cur.t, button: cur.button, dealer: (cur.players.find(p => p.seat === cur.button) || {}).name || '', pot: 0, sb: cur.sb, bb: cur.bb,
+        hands.push({ no: cur.no, t: cur.t, button: cur.button, dealer: (cur.players.find(p => p.seat === cur.button) || {}).name || '', pot: 0, sb: cur.sb, bb: cur.bb, straddleSeat: cur.straddleSeat, straddleAmount: cur.straddleAmount || 0,
           players: cur.players, actions: cur.actions, kind: 'void', net: res.net, pots: [], winner: null, seats: res.info.seats, board: res.board || null, cards: {}, names: {} });
         cur = null;
       } else if (before.hand && !st.hand && cur && st.lastResult) {
@@ -2130,7 +2163,7 @@
         const pot = Object.values(info.seats).reduce((a, x) => a + x.total, 0);
         const dealer = (cur.players.find(p => p.seat === cur.button) || {}).name || '';
         hands.push({
-          no: cur.no, t: cur.t, button: cur.button, dealer, pot, sb: cur.sb, bb: cur.bb, players: cur.players, actions: cur.actions,
+          no: cur.no, t: cur.t, button: cur.button, dealer, pot, sb: cur.sb, bb: cur.bb, straddleSeat: cur.straddleSeat, straddleAmount: cur.straddleAmount || 0, players: cur.players, actions: cur.actions,
           kind: res.kind, net: res.net, pots: res.pots || [], winner: res.winner === undefined ? null : res.winner, seats: info.seats,
           board: res.board || null, boards: res.boards ? res.boards.map(board => board.slice()) : null, runTwice: !!res.runTwice,
           cards: res.cards ? Object.assign({}, res.cards) : null, names: res.names ? Object.assign({}, res.names) : null,
@@ -3666,7 +3699,7 @@
   else root.PokerFakeServer = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-const PLAYER_TYPES = ['action', 'runTwiceVote', 'timeout', 'claim', 'sitOut', 'sitIn', 'leave', 'rebuy', 'show', 'muck', 'board', 'voidHand'];
+const PLAYER_TYPES = ['action', 'runTwiceVote', 'straddleNext', 'timeout', 'claim', 'sitOut', 'sitIn', 'leave', 'rebuy', 'show', 'muck', 'board', 'voidHand'];
 const AWAY_MS = 5 * 60 * 1000, IDLE_MS = 12 * 60 * 60 * 1000;
 const clone = o => JSON.parse(JSON.stringify(o));
 
@@ -3955,11 +3988,12 @@ let setup = (() => {
       if (!E.SHOWDOWNS.includes(s.showdown)) s.showdown = 'choose';
       if (!(Number.isInteger(s.chaos) && s.chaos >= 0 && s.chaos <= 3)) s.chaos = 1;
       if (s.runTwiceAllowed === undefined) s.runTwiceAllowed = true;
+      if (s.straddleAllowed === undefined) s.straddleAllowed = false;
       return s;
     }
   } catch (e) { /* use defaults */ }
   return { where: 'multi', chips: 1000, sb: 10, timerOn: false, minutes: 15, clockOn: false, clockSecs: 45, hostName: '', hints: true, voidOn: false, voidMins: 3, rebuyChoice: false, money: null, showdown: 'choose',
-    players: [1, 2, 3].map(() => ({ uid: ++uid, name: '', chips: 1000 })), chaos: 1, runTwiceAllowed: true };
+    players: [1, 2, 3].map(() => ({ uid: ++uid, name: '', chips: 1000 })), chaos: 1, runTwiceAllowed: true, straddleAllowed: false };
 })();
 const saveSetup = () => localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
 
@@ -4091,6 +4125,7 @@ function renderSetup() {
   const summary = [setup.timerOn ? 'blinds up every ' + setup.minutes + ' min' : 'blinds fixed'];
   if (setup.where === 'multi' && setup.rebuyChoice) summary.push('rebuys ½ · 1 · 2×');
   if (setup.where === 'multi' && setup.autoCoHost) summary.push('auto co-host');
+  if (setup.straddleAllowed) summary.push('UTG straddles allowed');
   if (DEALT_PAGE) {
     const pace = runPace();
     summary.push('all-in ' + (pace === 'tap' ? 'tap per card' : pace + ' s per card'), setup.runTwiceAllowed !== false ? 'run twice allowed' : 'run once only', SHOWDOWN_SHORT[setup.showdown] || SHOWDOWN_SHORT.choose, setup.hints !== false ? 'hints on' : 'hints off');
@@ -4121,6 +4156,7 @@ function renderSetup() {
   }
   if (setup.where === 'multi') check(more, 'inAutoCoHost', !!setup.autoCoHost, 'Automatic co-host: the first player to sit down becomes co-host (can deal, cancel a hand and give seats back if your phone has trouble)', on => { setup.autoCoHost = on; saveSetup(); renderSetup(); });
   if (setup.where === 'multi') check(more, 'inRebuyChoice', setup.rebuyChoice, 'Rebuys: a busted player chooses half, the full or double starting stack', on => { setup.rebuyChoice = on; saveSetup(); renderSetup(); });
+  check(more, 'inStraddle', !!setup.straddleAllowed, 'Allow the next UTG player to choose a 2–4 BB straddle', on => { setup.straddleAllowed = on; saveSetup(); renderSetup(); });
   rules.append(more);
   app.append(rules);
 
@@ -4197,7 +4233,7 @@ function startGame() {
   if (players.some(p => !Number.isInteger(p.chips) || p.chips < 1)) { toast('Starting chips must be whole numbers of at least 1.'); return; }
   if (!Number.isInteger(setup.sb) || setup.sb < 1) { toast('The small blind must be a whole number of at least 1.'); return; }
   if (setup.timerOn && !(Number.isInteger(setup.minutes) && setup.minutes >= 1)) { toast('Enter the blind timer in whole minutes.'); return; }
-  const config = { players, sb: setup.sb, levelMinutes: setup.timerOn ? setup.minutes : 0, engineVersion: E.VERSION, money: setup.money || null, sbSteps: setup.sbSteps !== false };
+  const config = { players, sb: setup.sb, levelMinutes: setup.timerOn ? setup.minutes : 0, engineVersion: E.VERSION, straddleAllowed: !!setup.straddleAllowed, money: setup.money || null, sbSteps: setup.sbSteps !== false };
   const trial = E.replay([{ type: 'init', config }]);
   if (!trial.state) { toast(trial.ignored[0] ? trial.ignored[0].error : 'Cannot start'); return; }
   events = [{ type: 'init', config }];
@@ -4252,7 +4288,7 @@ async function createTable(force) {
       return;
     }
     if (DEALT_PAGE && setup.clockOn && !(Number.isInteger(setup.voidMins) && setup.voidMins >= 1 && setup.voidMins <= 60)) throw new Error('The cancel time must be 1 to 60 minutes.');
-    const config = { sb, startChips: chips, levelMinutes: setup.timerOn ? setup.minutes : 0, turnClock: setup.clockOn ? setup.clockSecs : 0, engineVersion: E.VERSION, runTwiceAllowed: DEALT_PAGE && setup.runTwiceAllowed !== false, money: setup.money || null, sbSteps: setup.sbSteps !== false, rebuyChoice: !!setup.rebuyChoice, autoCoHost: !!setup.autoCoHost };
+    const config = { sb, startChips: chips, levelMinutes: setup.timerOn ? setup.minutes : 0, turnClock: setup.clockOn ? setup.clockSecs : 0, engineVersion: E.VERSION, straddleAllowed: !!setup.straddleAllowed, runTwiceAllowed: DEALT_PAGE && setup.runTwiceAllowed !== false, money: setup.money || null, sbSteps: setup.sbSteps !== false, rebuyChoice: !!setup.rebuyChoice, autoCoHost: !!setup.autoCoHost };
     if (DEALT_PAGE) Object.assign(config, { dealt: true, runTwiceAllowed: setup.runTwiceAllowed !== false, chaos: setup.chaos || 0, showdown: setup.showdown || 'choose', hints: setup.hints !== false, voidMinutes: setup.clockOn ? (setup.voidMins || 2) : 0 });
     const t = await SY.createTable(fb.be, config);
     const name = (setup.hostName || '').trim() || (TEST_MODE ? 'You' : '');
@@ -5168,6 +5204,7 @@ function seatTile(p, d, dealerSeat, cols) {
   if (p.seat === dealerSeat) bd.append(el('span', { className: 'badge d' }, 'D'));
   if (p.isSB) bd.append(el('span', { className: 'badge' }, 'SB'));
   if (p.isBB) bd.append(el('span', { className: 'badge' }, 'BB'));
+  if (p.isStraddle) bd.append(el('span', { className: 'badge str' }, 'STR'));
   if (cols < 3 && isMulti() && p.uid && (p.uid === game.host || p.uid === game.coHost)) bd.append(el('span', { className: 'badge' }, p.uid === game.host ? 'host' : 'co'));
   const blindOnly = p.inHand && !p.last && d.street === 'preflop' && (p.isSB || p.isBB) && p.bet > 0 && !p.isToAct && !p.allIn;   // the badge and the chip say it
   bot.append(bd, el('span', { className: 'st' }, blindOnly ? '' : seatStatus(p, d)));
@@ -5190,6 +5227,7 @@ function seatStatus(p, d) {
   if (p.inHand && p.allIn) return 'All-in · ' + chipsText(p.total);
   if (p.inHand && p.isToAct) return isMulti() ? 'Thinking…' : 'To act';
   if (p.inHand && p.last) return shortAction(p.last);
+  if (p.inHand && d.street === 'preflop' && p.isStraddle) return 'Straddle ' + chipsText(p.bet);
   if (p.inHand && d.street === 'preflop' && p.bet > 0) return (p.isSB || p.isBB ? 'Blind ' : 'Bet ') + chipsText(p.bet);
   if (p.inHand) return 'In hand';
   if (p.chips === 0) return 'Out of chips';
@@ -5230,7 +5268,8 @@ function renderTable(d) {
   const left = el('div', { className: 'potside' });
   const head = el('div', { className: 'row', style: 'justify-content:space-between;margin-bottom:0' });
   const railBadge = Object.keys(rail.grants).length ? ' · 👁 Rail' : '';
-  head.append(el('div', { className: 'muted small' }, (d.phase === 'idle' ? 'Between hands · blinds ' + d.sb + '/' + d.bb : 'Hand ' + d.handNo + (d.runout ? ' · all-in' : '') + ' · blinds ' + d.sb + '/' + d.bb) + railBadge));
+  const straddleBadge = d.straddleSeat !== null && d.straddleSeat !== undefined ? ' · straddle ' + chipsText(d.straddleAmount) : '';
+  head.append(el('div', { className: 'muted small' }, (d.phase === 'idle' ? 'Between hands · blinds ' + d.sb + '/' + d.bb : 'Hand ' + d.handNo + (d.runout ? ' · all-in' : '') + ' · blinds ' + d.sb + '/' + d.bb + straddleBadge) + railBadge));
   const menu = el('button', { id: 'btnMenu', className: 'sec tiny' }, 'Menu');
   menu.onclick = openMenu;
   head.append(menu);
@@ -5289,6 +5328,7 @@ function renderTable(d) {
     if (p.seat === dealerSeat) nm.append(el('span', { className: 'badge d', title: d.phase === 'idle' ? 'Deals the next hand' : 'Dealer' }, 'D'));
     if (p.isSB) nm.append(el('span', { className: 'badge' }, 'SB'));
     if (p.isBB) nm.append(el('span', { className: 'badge' }, 'BB'));
+    if (p.isStraddle) nm.append(el('span', { className: 'badge str' }, 'STR'));
     if (me === p.seat) nm.append(el('span', { className: 'badge you' }, 'you'));
     if (isMulti() && p.uid && (p.uid === game.host || p.uid === game.coHost)) nm.append(el('span', { className: 'badge' }, p.uid === game.host ? 'host' : 'co-host'));
     who.append(nm);
@@ -5498,6 +5538,25 @@ function railPlayerCard() {
     actions.append(deny, allow); c.append(actions);
   });
   return c;
+}
+
+function straddleNextControls(d) {
+  if (!d.straddleAllowed || d.phase !== 'idle' || d.nextUtgSeat === null || d.nextUtgSeat === undefined) return null;
+  const me = mySeat(), seat = d.nextUtgSeat, canChoose = !isMulti() || me === seat || canControl();
+  if (!canChoose) return null;
+  const player = d.players[seat], selected = d.nextStraddle && d.nextStraddle.seat === seat ? d.nextStraddle.multiplier : 0;
+  const box = el('div', { className: 'straddlebox', id: 'straddleNext' });
+  box.append(el('div', { className: 'muted small' }, player.name + ' is next UTG · optional live straddle'));
+  const row = el('div', { className: 'straddlechoices' });
+  [2,3,4].forEach(multiplier => {
+    const amount = d.bb * multiplier, on = selected === multiplier;
+    const b = el('button', { className: on ? 'gold' : 'sec', disabled: player.chips < amount }, (on ? '✓ ' : '') + multiplier + ' BB · ' + chipsText(amount));
+    b.onclick = () => act('straddleNext', { seat, amount: on ? 0 : multiplier });
+    row.append(b);
+  });
+  box.append(row);
+  if (selected) box.append(el('div', { className: 'small', style: 'color:var(--gold);margin-top:4px' }, 'Selected for the next hand only. Tap again to cancel.'));
+  return box;
 }
 
 function requestsCard(d) {
@@ -5713,6 +5772,7 @@ function renderBar(d) {
         bar.append(row);
       }
     }
+    { const straddle = straddleNextControls(d); if (straddle) bar.append(straddle); }
     if (multi && myP && myP.chips === 0) {
       const box = el('div', { className: 'rebuybox' });
       box.append(el('div', {}, 'You are out of chips.'));
@@ -6414,7 +6474,8 @@ function handHistoryCard(s) {
     head.append(el('span', { className: 'handNo' }, (marks.has(h.no) ? '★ ' : '') + '#' + h.no), el('span', { className: 'handSum' }, handWinnerText(h)), el('span', { className: 'chev' }, open ? '▾' : '▸'));
     head.onclick = () => { ui.openHand = open ? null : h.no; render(); };
     box.append(head);
-    box.append(el('div', { className: 'muted small handMeta' }, 'Dealer ' + h.dealer + ' · blinds ' + chipsText(h.sb) + '/' + chipsText(h.bb) + ' · ' + h.players.length + ' players'));
+    const straddleMeta = h.straddleSeat !== null && h.straddleSeat !== undefined ? ' · straddle ' + ((h.players.find(p => p.seat === h.straddleSeat) || {}).name || '?') + ' ' + chipsText(h.straddleAmount) : '';
+    box.append(el('div', { className: 'muted small handMeta' }, 'Dealer ' + h.dealer + ' · blinds ' + chipsText(h.sb) + '/' + chipsText(h.bb) + straddleMeta + ' · ' + h.players.length + ' players'));
     if (open) {
       let street = null;
       const body = el('div', { className: 'handBody' });
@@ -7237,7 +7298,7 @@ function dialogSettings() {
       vMin.value = game.voidMinutes > 0 ? game.voidMinutes : 3;
       box.append(l3, l4, vMin, el('div', { className: 'muted small', style: 'margin:-6px 0 12px' }, 'minutes (for online nights; off = the hand waits)'));
     }
-    let sd = null, cz = null, rt = null;
+    let sd = null, cz = null, rt = null, straddle = null;
     if (game.dealt && game.v8) {
       box.append(el('div', { className: 'muted', style: 'margin-bottom:4px' }, 'Chaotic all-ins 🤪'));
       cz = chaosSelect('dlgChaos', game.chaos || 0);
@@ -7251,6 +7312,12 @@ function dialogSettings() {
         box.append(lrt);
       }
       box.append(el('div', { className: 'muted small', style: 'margin:-2px 0 12px' }, 'Changes apply from the next hand.'));
+    }
+    if (game.v13) {
+      const ls = el('label', { className: 'muted', style: 'display:block;margin-bottom:12px' });
+      straddle = el('input', { type: 'checkbox', id: 'dlgStraddle' }); straddle.checked = !!game.straddleAllowed;
+      ls.append(straddle, document.createTextNode('Allow the next UTG player to choose a 2–4 BB straddle'));
+      box.append(ls);
     }
     let ac = null;
     if (game.v8) {
@@ -7275,6 +7342,7 @@ function dialogSettings() {
       const o = { turnClock: on.checked ? s : 0, autoDeal: ad.checked };
       if (rc) o.rebuyChoice = rc.checked;
       if (rt && rt.checked !== !!game.runTwiceAllowed) o.runTwiceAllowed = rt.checked;
+      if (straddle && straddle.checked !== !!game.straddleAllowed) o.straddleAllowed = straddle.checked;
       if (ac && ac.checked !== !!game.autoCoHost) o.autoCoHost = ac.checked;
       if (sd && sd.value !== (game.showdown || 'choose')) o.showdown = sd.value;
       if (cz && Number(cz.value) !== (game.chaos || 0)) o.chaos = Number(cz.value);

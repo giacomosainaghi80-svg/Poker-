@@ -142,7 +142,7 @@ test('functional Run it twice UI votes and deals the engine-selected board', asy
   assert.match(cash, /function runoutBoards/);
   assert.match(cash, /BOARD ' \+ \(index \+ 1\)/);
   assert.match(cash, /DL\.boardJson\(deck, dealBoard\.length, dealRun\)/);
-  assert.match(cash, /'action', 'runTwiceVote', 'timeout'/);
+  assert.match(cash, /'action', 'runTwiceVote', 'straddleNext', 'timeout'/);
   assert.match(css, /\.runboard\.dealing/);
   assert.match(css, /\.votestatus/);
 });
@@ -173,4 +173,18 @@ test('All-in Show presents both Run-it-twice boards and payout shares', async ()
   assert.match(cash, /B1 ' \+ r\.boardNames\[0\]\[seat\]/);
   assert.match(show, /data\.boards/);
   assert.match(show, /BOARD \$\{index \+ 1\}/);
+});
+
+test('functional optional UTG straddles offer 2 BB by default with 3 BB and 4 BB choices', async () => {
+  const cash = await text('cash.html');
+  const css = await text('cash-v3.css');
+  assert.match(cash, /check\(more, 'inStraddle'/);
+  assert.match(cash, /id: 'dlgStraddle'/);
+  assert.match(cash, /function straddleNextControls/);
+  assert.match(cash, /\[2,3,4\]\.forEach/);
+  assert.match(cash, /optional live straddle/);
+  assert.match(cash, /act\('straddleNext'/);
+  assert.match(cash, /badge str/);
+  assert.match(cash, /straddleMeta/);
+  assert.match(css, /\.straddlechoices/);
 });
