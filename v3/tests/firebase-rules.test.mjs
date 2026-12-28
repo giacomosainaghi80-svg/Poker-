@@ -37,7 +37,7 @@ test('table events require authorship and restrict claimed-player event types', 
   const validate = rules.tables.$gid.events.$eventId['.validate'];
   assert.match(write, /newData\.child\('by'\)\.val\(\) === auth\.uid/);
   assert.match(write, /claims/);
-  assert.match(write, /action\|timeout\|claim/);
+  assert.match(write, /action\|runTwiceVote\|timeout\|claim/);
   assert.match(validate, /50000/);
   assert.ok(rules.tables.$gid.events.$eventId.$field['.validate']);
 });
@@ -55,4 +55,13 @@ test('merged production rules preserve every existing V2 rule exactly', async ()
   assert.ok(merged.rules.v3);
   delete merged.rules.v3;
   assert.deepEqual(merged, current);
+});
+
+test('Run-it-twice votes are allowed only through authenticated player events with yes/no kinds', async () => {
+  const rules = JSON.parse(await readFile(RULES_URL, 'utf8')).rules.v3;
+  const event = rules.tables.$gid.events.$eventId;
+  assert.match(event['.write'], /runTwiceVote/);
+  assert.match(event['.write'], /claims/);
+  assert.match(event['.validate'], /runTwiceVote/);
+  assert.match(event['.validate'], /allin\|yes\|no/);
 });

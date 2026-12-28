@@ -132,6 +132,9 @@ test('All-in Show preserves Classic V2 effects and offers two V3 presentations',
 test('functional Run it twice UI votes and deals the engine-selected board', async () => {
   const cash = await text('cash.html');
   const css = await text('cash-v3.css');
+  assert.match(cash, /d\.phase === 'runTwiceOffer'/);
+  assert.match(cash, /id: 'btnOfferRunTwice'/);
+  assert.match(cash, /Running once/);
   assert.match(cash, /d\.phase === 'runTwiceVote'/);
   assert.match(cash, /id: 'btnRunOnce'/);
   assert.match(cash, /id: 'btnRunTwice'/);
@@ -142,4 +145,13 @@ test('functional Run it twice UI votes and deals the engine-selected board', asy
   assert.match(cash, /'action', 'runTwiceVote', 'timeout'/);
   assert.match(css, /\.runboard\.dealing/);
   assert.match(css, /\.votestatus/);
+});
+
+test('Run it twice results and history show both boards and board-specific hands', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /Hand ' \+ r\.hand \+ ' · Run it twice:/);
+  assert.match(cash, /Board ' \+ \(result\.board \+ 1\)/);
+  assert.match(cash, /r\.boardNames/);
+  assert.match(cash, /h\.boards && h\.boards\.length === 2/);
+  assert.match(cash, /B1 ' \+ h\.boardNames\[0\]\[k\]/);
 });

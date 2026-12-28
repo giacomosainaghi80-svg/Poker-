@@ -141,7 +141,9 @@
         hands.push({
           no: cur.no, t: cur.t, button: cur.button, dealer, pot, sb: cur.sb, bb: cur.bb, players: cur.players, actions: cur.actions,
           kind: res.kind, net: res.net, pots: res.pots || [], winner: res.winner === undefined ? null : res.winner, seats: info.seats,
-          board: res.board || null, cards: res.cards ? Object.assign({}, res.cards) : null, names: res.names ? Object.assign({}, res.names) : null,
+          board: res.board || null, boards: res.boards ? res.boards.map(board => board.slice()) : null, runTwice: !!res.runTwice,
+          cards: res.cards ? Object.assign({}, res.cards) : null, names: res.names ? Object.assign({}, res.names) : null,
+          boardNames: res.boardNames ? res.boardNames.map(names => Object.assign({}, names)) : null,
         });
         cur = null;
       }

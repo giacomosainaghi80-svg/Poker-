@@ -23,39 +23,39 @@ function fixture() {
   return {events,prepared};
 }
 
-const allCards=state=>[].concat(...state.hand.boards,...Object.values(state.hand.cards));
+const allCards=state=>[].concat(...state.lastResult.boards,...Object.values(state.lastResult.cards));
 
 test('fallback before board one deterministically completes both boards and locks the dealer',()=>{
   const {events,prepared}=fixture(), t=9+E.FRESH_MS;
   const fresh={type:'board',by:'A',t,json:'{"fresh":1}'};
   const first=E.replay(events.concat(fresh));
   assert.deepEqual(first.ignored,[]);
-  assert.equal(first.state.hand.phase,'runTwiceReady');
-  assert.deepEqual(first.state.hand.boards.map(b=>b.length),[5,5]);
+  assert.equal(first.state.hand,null);
+  assert.deepEqual(first.state.lastResult.boards.map(b=>b.length),[5,5]);
   assert.equal(new Set(allCards(first.state)).size,14);
-  assert.equal(first.state.hand.dealerLocked,true);
-  assert.equal(first.state.hand.fallback.by,'A');
-  assert.deepEqual(Object.keys(first.state.hand.fallback.runs),['0','1']);
-  assert.deepEqual(first.state.hand.fallback.runs[0].from,0);
-  assert.deepEqual(first.state.hand.fallback.runs[1].from,0);
+  assert.equal(first.state.lastResult.fallback.dealerLocked,true);
+  assert.equal(first.state.lastResult.fallback.by,'A');
+  assert.deepEqual(Object.keys(first.state.lastResult.fallback.runs),['0','1']);
+  assert.deepEqual(first.state.lastResult.fallback.runs[0].from,0);
+  assert.deepEqual(first.state.lastResult.fallback.runs[1].from,0);
 
   const replayed=E.replay(events.concat(fresh));
-  assert.deepEqual(replayed.state.hand.boards,first.state.hand.boards);
+  assert.deepEqual(replayed.state.lastResult.boards,first.state.lastResult.boards);
 
   const dealerAttempt={type:'board',by:'H',t:t+1,json:D.boardJson(prepared.deck,0,0)};
   const withDealer=E.replay(events.concat(fresh,dealerAttempt));
   assert.equal(withDealer.ignored.length,1);
-  assert.match(withDealer.ignored[0].error,/locked out/);
+  assert.match(withDealer.ignored[0].error,/locked out|no hand in progress/);
 });
 
 test('only the first concurrent fallback event changes state',()=>{
   const {events}=fixture(), t=9+E.FRESH_MS;
   const a={type:'board',by:'A',t,json:'{"fresh":1}'}, b={type:'board',by:'B',t:t+1,json:'{"fresh":1}'};
   const r=E.replay(events.concat(a,b));
-  assert.equal(r.state.hand.phase,'runTwiceReady');
-  assert.equal(r.state.hand.fallback.by,'A');
+  assert.equal(r.state.hand,null);
+  assert.equal(r.state.lastResult.fallback.by,'A');
   assert.equal(r.ignored.length,1);
-  assert.match(r.ignored[0].error,/cards are still needed|no cards are needed|dealer/i);
+  assert.match(r.ignored[0].error,/cards are still needed|no cards are needed|no hand in progress|dealer/i);
 });
 
 test('fallback between boards preserves verified board one and fills only board two',()=>{
@@ -74,10 +74,10 @@ test('fallback between boards preserves verified board one and fills only board 
 
   const fresh={type:'board',by:'A',t:12+E.FRESH_MS,json:'{"fresh":1}'};
   const after=E.replay(events.concat(boardEvents,fresh));
-  assert.equal(after.state.hand.phase,'runTwiceReady');
-  assert.deepEqual(after.state.hand.boards[0],prepared.deck.board);
-  assert.equal(after.state.hand.fallback.runs[0],undefined);
-  assert.equal(after.state.hand.fallback.runs[1].from,0);
+  assert.equal(after.state.hand,null);
+  assert.deepEqual(after.state.lastResult.boards[0],prepared.deck.board);
+  assert.equal(after.state.lastResult.fallback.runs[0],undefined);
+  assert.equal(after.state.lastResult.fallback.runs[1].from,0);
   assert.equal(new Set(allCards(after.state)).size,14);
 });
 
@@ -116,10 +116,10 @@ for (const street of ['flop','turn']) test(`fallback after a shared ${street} pr
   assert.deepEqual(before.state.hand.boards[0].slice(0,shared),prepared.deck.board.slice(0,shared));
   assert.deepEqual(before.state.hand.boards[1],prepared.deck.board.slice(0,shared));
   const after=E.replay(events.concat({type:'board',by:'A',t:lastT+E.FRESH_MS,json:'{"fresh":1}'}));
-  assert.equal(after.state.hand.phase,'runTwiceReady');
-  assert.deepEqual(after.state.hand.boards[0].slice(0,shared),after.state.hand.boards[1].slice(0,shared));
-  assert.equal(after.state.hand.fallback.runs[0].from,shared);
-  assert.equal(after.state.hand.fallback.runs[1].from,shared);
-  const unique=new Set([].concat(after.state.hand.boards[0],after.state.hand.boards[1].slice(shared),...Object.values(after.state.hand.cards)));
+  assert.equal(after.state.hand,null);
+  assert.deepEqual(after.state.lastResult.boards[0].slice(0,shared),after.state.lastResult.boards[1].slice(0,shared));
+  assert.equal(after.state.lastResult.fallback.runs[0].from,shared);
+  assert.equal(after.state.lastResult.fallback.runs[1].from,shared);
+  const unique=new Set([].concat(after.state.lastResult.boards[0],after.state.lastResult.boards[1].slice(shared),...Object.values(after.state.lastResult.cards)));
   assert.equal(unique.size,4+5+(5-shared));
 });

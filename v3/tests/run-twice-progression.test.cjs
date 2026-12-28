@@ -2,6 +2,7 @@ const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const E=require('../src/core/engine');
 const D=require('../src/core/dealer');
+const S=require('../src/core/stats');
 
 function preflopFixture(){
  const config={multi:true,host:'H',startChips:100,sb:5,dealt:true,engineVersion:12,runTwiceAllowed:true};
@@ -22,15 +23,24 @@ const boardEvents=(p,run,t)=>[
  {type:'board',by:'H',t:t++,json:D.boardJson(p.deck,4,run)},
 ];
 
-test('normal dealer completes board one then board two and reaches payout-ready state',()=>{
+test('normal dealer completes two boards and pays both halves automatically',()=>{
  const {events,p}=preflopFixture();
  const all=events.concat(boardEvents(p,0,10),boardEvents(p,1,13));
  const r=E.replay(all);
  assert.deepEqual(r.ignored,[]);
- assert.equal(r.state.hand.phase,'runTwiceReady');
- assert.deepEqual(r.state.hand.boards,[p.deck.board,p.deck.run2]);
- assert.equal(r.state.hand.dealRun,1);
- const unique=new Set([].concat(...r.state.hand.boards,...Object.values(r.state.hand.cards)));
+ assert.equal(r.state.hand,null);
+ assert.equal(r.state.lastResult.runTwice,true);
+ assert.deepEqual(r.state.lastResult.boards,[p.deck.board,p.deck.run2]);
+ assert.equal(r.state.lastResult.pots.length,1);
+ assert.deepEqual(r.state.lastResult.pots[0].boards.map(board=>board.amount),[100,100]);
+ assert.equal(Object.values(r.state.lastResult.pots[0].shares).reduce((a,b)=>a+b,0),200);
+ assert.equal(E.chipsTotal(r.state),200);
+ const stats=S.compute(r.init,r.effective);
+ assert.equal(stats.handsPlayed,1);
+ assert.equal(stats.hands[0].runTwice,true);
+ assert.deepEqual(stats.hands[0].boards,[p.deck.board,p.deck.run2]);
+ assert.equal(stats.hands[0].boardNames.length,2);
+ const unique=new Set([].concat(...r.state.lastResult.boards,...Object.values(r.state.lastResult.cards)));
  assert.equal(unique.size,14);
 });
 

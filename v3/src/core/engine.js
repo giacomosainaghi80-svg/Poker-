@@ -351,15 +351,17 @@
     for (const s of Object.values(h.seats)) st.players[s.seat].chips = s.chips + (payouts[s.seat] || 0);
     const seats = {};
     for (const s of Object.values(h.seats)) seats[s.seat] = { start: s.start, total: s.total, folded: s.folded, allIn: s.allIn };
-    result.info = { button: h.button, sbSeat: h.sbSeat, bbSeat: h.bbSeat, sb: h.sb, bb: h.bb, street: h.street, runout: h.runout, order: h.order.slice(), seats };
+    result.info = { button: h.button, sbSeat: h.sbSeat, bbSeat: h.bbSeat, sb: h.sb, bb: h.bb, street: h.street, runout: h.runout, runTwice: !!(h.runTwice && h.runTwice.resolved === true), order: h.order.slice(), seats };
     if (st.dealt) {
       for (const s of Object.keys(h.mucked || {})) if (seats[s]) seats[s].mucked = true;
       result.board = h.board.slice();
+      if (h.boards) result.boards = h.boards.map(board => board.slice());
       if (h.fresh) result.fresh = Object.assign({}, h.fresh);
       if (h.fallback) result.fallback = clone(h.fallback);
       result.cards = clone(h.cards);
       result.names = {};
       Object.assign(result.names, OD.namesFor(h.cards, h.board));
+      if (h.boards) result.boardNames = h.boards.map(board => OD.namesFor(h.cards, board));
       if (result.kind === 'uncontested' && !h.cards[result.winner]) result.showable = { seat: result.winner, fp: h.commit.h[result.winner].slice() };
     }
     st.lastResult = result;
@@ -431,20 +433,26 @@
       rt.offered = true;
       rt.eligible = live.slice().sort((a, b) => a - b);
       rt.votes = {};
-      h.phase = 'runTwiceVote';
+      h.phase = 'runTwiceOffer';
       h.toAct = null;
       h.waitStart = st.now;
-      rt.deadline = st.now + (st.turnClock > 0 ? st.turnClock * 1000 : 20000);
+      rt.initiatedBy = null;
+      rt.deadline = st.now + 5000;
     }
     return rt.resolved === null;
   }
 
   function runTwiceVote(st, ev) {
     const h = st.hand, rt = h && h.runTwice;
-    if (!st.dealt || !h || h.phase !== 'runTwiceVote' || !rt || !rt.offered || rt.resolved !== null) return fail('Run it twice is not awaiting votes');
+    if (!st.dealt || !h || !['runTwiceOffer','runTwiceVote'].includes(h.phase) || !rt || !rt.offered || rt.resolved !== null) return fail('Run it twice is not awaiting a decision');
     if (!isInt(ev.seat) || !rt.eligible.includes(ev.seat)) return fail('that player is not eligible to vote');
     if (Object.prototype.hasOwnProperty.call(rt.votes, ev.seat)) return fail('that player already voted');
     if (ev.kind !== 'yes' && ev.kind !== 'no') return fail('vote yes or no');
+    if (h.phase === 'runTwiceOffer' && ev.kind === 'yes') {
+      h.phase = 'runTwiceVote';
+      rt.initiatedBy = ev.seat;
+      rt.deadline = st.now + (st.turnClock > 0 ? st.turnClock * 1000 : 20000);
+    }
     rt.votes[ev.seat] = ev.kind === 'yes';
     if (ev.kind === 'no') rt.resolved = false;
     else if (rt.eligible.every(seat => rt.votes[seat] === true)) {
@@ -470,8 +478,7 @@
       if (live.some(s => !h.cards[s])) return waitDealer(st, 'reveal');
       if (h.boards[0].length < 5) { h.dealRun = 0; return waitDealer(st, 'deal'); }
       if (h.boards[1].length < 5) { h.dealRun = 1; return waitDealer(st, 'deal'); }
-      h.phase = 'runTwiceReady'; h.toAct = null; h.waitStart = null;
-      return null;
+      return awardDealtTwice(st);
     }
       if (live.some(s => !h.cards[s])) return waitDealer(st, 'reveal');
       if (h.board.length < 5) return waitDealer(st, 'deal');
@@ -516,6 +523,51 @@
     return award(st, picks);
   }
 
+
+  function splitPotTwice(amount, winnersByBoard, button, nSeats) {
+    if (!Array.isArray(winnersByBoard) || winnersByBoard.length !== 2 || winnersByBoard.some(winners => !Array.isArray(winners) || !winners.length)) throw new Error('two boards need winners');
+    const amounts = [Math.ceil(amount / 2), Math.floor(amount / 2)], aggregate = {}, boards = [];
+    winnersByBoard.forEach((winners, board) => {
+      const shares = splitPot(amounts[board], winners, button, nSeats);
+      Object.keys(shares).forEach(seat => { aggregate[seat] = (aggregate[seat] || 0) + shares[seat]; });
+      boards.push({ board, amount: amounts[board], winners: winners.slice(), shares });
+    });
+    return { shares: aggregate, boards };
+  }
+  function awardDealtTwice(st) {
+    const h = st.hand;
+    h.phase = 'showdown'; h.toAct = null; h.showTurn = null;
+    const bp = buildPots(h.order.map(s => ({ seat: s, total: h.seats[s].total, folded: h.seats[s].folded || !!h.mucked[s] })));
+    h.pots = bp.pots; h.refunds = bp.refunds;
+    const payouts = {}, potResults = [];
+    const scores = h.boards.map(board => {
+      const out = {};
+      for (const seat of Object.keys(h.cards)) out[seat] = OD.evalHand(h.cards[seat].concat(board));
+      return out;
+    });
+    h.pots.forEach((pot, potIndex) => {
+      if (pot.uncalled) {
+        const seat = pot.eligible[0], shares = { [seat]: pot.amount };
+        payouts[seat] = (payouts[seat] || 0) + pot.amount;
+        potResults.push({ amount: pot.amount, eligible: pot.eligible.slice(), winners: [seat], shares, uncalled: true, boards: [] });
+        return;
+      }
+      const winnersByBoard = h.boards.map((board, run) => {
+        const shown = pot.eligible.filter(seat => scores[run][seat] !== undefined);
+        const pool = shown.length ? shown : pot.eligible;
+        const best = Math.max(...pool.map(seat => scores[run][seat] === undefined ? -1 : scores[run][seat]));
+        return pool.filter(seat => (scores[run][seat] === undefined ? -1 : scores[run][seat]) === best);
+      });
+      const split = splitPotTwice(pot.amount, winnersByBoard, h.button, st.players.length);
+      Object.keys(split.shares).forEach(seat => { payouts[seat] = (payouts[seat] || 0) + split.shares[seat]; });
+      potResults.push({ amount: pot.amount, eligible: pot.eligible.slice(), winners: [...new Set(split.boards.flatMap(result => result.winners))], shares: split.shares, uncalled: false, boards: split.boards });
+    });
+    for (const refund of h.refunds || []) payouts[refund.seat] = (payouts[refund.seat] || 0) + refund.amount;
+    const net = {};
+    for (const seat of Object.values(h.seats)) net[seat.seat] = (payouts[seat.seat] || 0) - seat.total;
+    closeHand(st, payouts, { hand: h.no, kind: 'showdown', runTwice: true, boards: h.boards.map(board => board.slice()), pots: potResults, refunds: h.refunds || [], net });
+  }
+
   // All-in, every hand still in is shown and the dealer's phone is gone: may this author deal every unfinished runout now?
   function canFresh(st, by, t) {
     const h = st.hand;
@@ -531,6 +583,7 @@
     const h = st.hand;
     if (!canFresh(st, ev.by, ev.t)) return fail('the dealer\'s cards are still needed');
     const targets = h.runTwice && h.runTwice.resolved === true ? h.boards : [h.board];
+
     const known = new Set([].concat(...targets, ...Object.values(h.cards)));
     const rest = [];
     for (let c = 0; c < 52; c++) if (!known.has(c)) rest.push(c);
@@ -910,7 +963,7 @@
       }
       case 'timeout': {
         const h = st.hand;
-        if (h && h.phase === 'runTwiceVote') {
+        if (h && (h.phase === 'runTwiceOffer' || h.phase === 'runTwiceVote')) {
           const rt = h.runTwice;
           if (!rt || !rt.eligible.includes(ev.seat) || Object.prototype.hasOwnProperty.call(rt.votes, ev.seat)) return fail('that vote is not pending');
           if (!(Number.isFinite(rt.deadline) && Number.isFinite(ev.t) && ev.t >= rt.deadline)) return fail('time has not run out');
@@ -1090,7 +1143,7 @@
   const holeMatches = (st, seat, cards, salts) => !!(st.hand && st.hand.commit && checkHole(st.hand.commit.h[seat], { c: cards, s: salts }) === null);
 
   return {
-    VERSION, STREET_NAMES, SHOWDOWNS, createGame, apply, replay, legalActions, buildPots, splitPot, suggestWinners,
+    VERSION, STREET_NAMES, SHOWDOWNS, createGame, apply, replay, legalActions, buildPots, splitPot, splitPotTwice, suggestWinners,
     makeLadder, blindsAt, describe, potTotal, chipsTotal, isHostBy, rebuyAmounts,
     sha256hex, cardFp, cardOk, seatsForNextHand, holeMatches, canVoid, canFresh, FRESH_MS,
   };

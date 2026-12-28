@@ -16,7 +16,7 @@ const start = version => [
 test('new tables offer Run it twice by default; old tables remain run once', () => {
   const modern=E.replay(start(12));
   assert.deepEqual(modern.ignored, []);
-  assert.equal(modern.state.hand.phase,'runTwiceVote');
+  assert.equal(modern.state.hand.phase,'runTwiceOffer');
   assert.deepEqual(modern.state.hand.runTwice.eligible,[0,1]);
   const old=E.replay(start(11));
   assert.deepEqual(old.ignored, []);
@@ -47,7 +47,7 @@ test('one no resolves run once; duplicate, stale and ineligible votes are ignore
   assert.equal(r.ignored.length,3);
   assert.match(r.ignored[0].error,/already voted/);
   assert.match(r.ignored[1].error,/not eligible/);
-  assert.match(r.ignored[2].error,/not awaiting votes/);
+  assert.match(r.ignored[2].error,/not awaiting/);
 });
 
 test('vote timeout rejects early calls and resolves a missing vote as run once', () => {
@@ -64,6 +64,15 @@ test('vote timeout rejects early calls and resolves a missing vote as run once',
   ]));
   assert.deepEqual(r.ignored,[]);
   assert.equal(r.state.hand.runTwice.votes[1],false);
+  assert.equal(r.state.hand.runTwice.resolved,false);
+  assert.equal(r.state.hand.phase,'reveal');
+});
+
+test('if nobody initiates during the offer window the hand runs once', () => {
+  const offered=E.replay(start(12));
+  const deadline=offered.state.hand.runTwice.deadline;
+  const r=E.replay(start(12).concat({type:'timeout',by:'A',seat:0,t:deadline}));
+  assert.deepEqual(r.ignored,[]);
   assert.equal(r.state.hand.runTwice.resolved,false);
   assert.equal(r.state.hand.phase,'reveal');
 });
