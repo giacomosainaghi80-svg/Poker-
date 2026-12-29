@@ -14,7 +14,7 @@ test('V3 test deployment isolates browser storage and PWA cache from stable V3',
  assert.match(cash,/pokerV3TestCash/); assert.match(cash,/pokerV3TestLastTable/);
  assert.match(point,/pokerScoreV3TestP/); assert.match(point,/pokerShareV3TestP/);
  assert.doesNotMatch(cash,/['"]pokerV3Cash/);
- assert.match(sw,/poker-score-v3-test-shell-1/); assert.match(sw,/\/v3-test\//);
+ assert.match(sw,/poker-score-v3-test-shell-2/); assert.match(sw,/\/v3-test\//);
  assert.doesNotMatch(sw,/poker-score-v3-shell-/);
 });
 

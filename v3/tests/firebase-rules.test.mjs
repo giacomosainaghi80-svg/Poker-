@@ -66,6 +66,15 @@ test('Run-it-twice votes are allowed only through authenticated player events wi
   assert.match(event['.validate'], /allin\|yes\|no/);
 });
 
+test('straddle choices are allowed only through authenticated claimed-player events', async () => {
+  const rules = JSON.parse(await readFile(RULES_URL, 'utf8')).rules.v3;
+  const event = rules.tables.$gid.events.$eventId;
+  assert.match(event['.write'], /straddleNext/);
+  assert.match(event['.write'], /claims/);
+  assert.match(event['.validate'], /straddleNext/);
+  assert.match(event['.validate'], /amount/);
+});
+
 test('host cleanup allows absent optional V3 paths', async () => {
   const rules = JSON.parse(await readFile(RULES_URL, 'utf8')).rules.v3;
   for (const name of ['claims','private','railRequests','railGrants','railPrivate']) {

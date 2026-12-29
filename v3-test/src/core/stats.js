@@ -35,6 +35,7 @@
       allInHands: 0, allInWins: 0,
       decisionMs: 0, decisions: 0, slowestMs: 0,
       byPosition: { BTN: { hands: 0, bb: 0 }, SB: { hands: 0, bb: 0 }, BB: { hands: 0, bb: 0 }, other: { hands: 0, bb: 0 } },
+      byStreet: Object.fromEntries(STREETS.map(street => [street, { bets: 0, raises: 0, calls: 0, checks: 0, folds: 0 }])),
     };
   }
 
@@ -86,6 +87,11 @@
           else if (kind === 'check') p.checks++;
           else if (raises) { if (kind === 'bet') p.bets++; else p.raises++; if (kind === 'allin') p.allInActions++; }
           else { p.calls++; if (kind === 'allin') p.allInActions++; }
+          const streetStats = p.byStreet[STREETS[h.street]];
+          if (kind === 'fold') streetStats.folds++;
+          else if (kind === 'check') streetStats.checks++;
+          else if (raises) { if (kind === 'bet') streetStats.bets++; else streetStats.raises++; }
+          else streetStats.calls++;
           if (h.street === 0) {
             if (kind === 'call' || raises) cur.vpip[seat] = true;
             if (raises) cur.pfr[seat] = true;
@@ -107,7 +113,7 @@
       }
       if (before.hand && !st.hand && cur && st.lastResult && st.lastResult.kind === 'void') {
         const res = st.lastResult;                                    // a cancelled hand: listed, but counts for nobody
-        hands.push({ no: cur.no, t: cur.t, button: cur.button, dealer: (cur.players.find(p => p.seat === cur.button) || {}).name || '', pot: 0, sb: cur.sb, bb: cur.bb, straddleSeat: cur.straddleSeat, straddleAmount: cur.straddleAmount || 0,
+        hands.push({ no: cur.no, t: cur.t, button: cur.button, dealer: (cur.players.find(p => p.seat === cur.button) || {}).name || '', pot: 0, sb: cur.sb, bb: cur.bb, sbSeat: cur.sbSeat, bbSeat: cur.bbSeat, straddleSeat: cur.straddleSeat, straddleAmount: cur.straddleAmount || 0,
           players: cur.players, actions: cur.actions, kind: 'void', net: res.net, pots: [], winner: null, seats: res.info.seats, board: res.board || null, cards: {}, names: {} });
         cur = null;
       } else if (before.hand && !st.hand && cur && st.lastResult) {
@@ -139,7 +145,7 @@
         const pot = Object.values(info.seats).reduce((a, x) => a + x.total, 0);
         const dealer = (cur.players.find(p => p.seat === cur.button) || {}).name || '';
         hands.push({
-          no: cur.no, t: cur.t, button: cur.button, dealer, pot, sb: cur.sb, bb: cur.bb, straddleSeat: cur.straddleSeat, straddleAmount: cur.straddleAmount || 0, players: cur.players, actions: cur.actions,
+          no: cur.no, t: cur.t, button: cur.button, dealer, pot, sb: cur.sb, bb: cur.bb, sbSeat: cur.sbSeat, bbSeat: cur.bbSeat, straddleSeat: cur.straddleSeat, straddleAmount: cur.straddleAmount || 0, players: cur.players, actions: cur.actions,
           kind: res.kind, net: res.net, pots: res.pots || [], winner: res.winner === undefined ? null : res.winner, seats: info.seats,
           board: res.board || null, boards: res.boards ? res.boards.map(board => board.slice()) : null, runTwice: !!res.runTwice,
           cards: res.cards ? Object.assign({}, res.cards) : null, names: res.names ? Object.assign({}, res.names) : null,

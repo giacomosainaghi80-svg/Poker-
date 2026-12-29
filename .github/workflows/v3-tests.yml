@@ -33,6 +33,10 @@ jobs:
                       (out/f'{root}-{page}.{i}.js').write_text(block)
           PY
           for file in /tmp/v3-inline/*.js v3/src/*.js v3/src/core/*.js v3/sw.js v3-test/src/*.js v3-test/src/core/*.js v3-test/sw.js; do node --check "$file"; done
+      - name: Verify embedded V3 modules
+        run: node tools/build-v3.js --check
+      - name: Verify isolated V3 test deployment
+        run: node tools/build-v3-test.js --check
       - name: Run V3 tests
         run: node --test v3/tests/*.cjs v3/tests/*.mjs
       - name: Validate Firebase JSON and V2 preservation

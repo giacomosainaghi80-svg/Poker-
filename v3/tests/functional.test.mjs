@@ -76,7 +76,7 @@ test('functional V3 exposes advanced statistics and bookmarked hand review', asy
     assert.match(cash, new RegExp(metric.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
   assert.match(cash, /pokerV3MarkedHands/);
-  assert.match(cash, /Showing bookmarked hands/);
+  assert.match(cash, /Bookmarked only/);
   assert.match(cash, /Mark hand/);
 });
 
@@ -142,7 +142,7 @@ test('functional Run it twice UI votes and deals the engine-selected board', asy
   assert.match(cash, /function runoutBoards/);
   assert.match(cash, /BOARD ' \+ \(index \+ 1\)/);
   assert.match(cash, /DL\.boardJson\(deck, dealBoard\.length, dealRun\)/);
-  assert.match(cash, /'action', 'runTwiceVote', 'timeout'/);
+  assert.match(cash, /'action', 'runTwiceVote', 'straddleNext', 'timeout'/);
   assert.match(css, /\.runboard\.dealing/);
   assert.match(css, /\.votestatus/);
 });
@@ -175,6 +175,20 @@ test('All-in Show presents both Run-it-twice boards and payout shares', async ()
   assert.match(show, /BOARD \$\{index \+ 1\}/);
 });
 
+test('functional optional UTG straddles offer 2 BB by default with 3 BB and 4 BB choices', async () => {
+  const cash = await text('cash.html');
+  const css = await text('cash-v3.css');
+  assert.match(cash, /check\(more, 'inStraddle'/);
+  assert.match(cash, /id: 'dlgStraddle'/);
+  assert.match(cash, /function straddleNextControls/);
+  assert.match(cash, /\[2,3,4\]\.forEach/);
+  assert.match(cash, /optional live straddle/);
+  assert.match(cash, /act\('straddleNext'/);
+  assert.match(cash, /badge str/);
+  assert.match(cash, /straddleMeta/);
+  assert.match(css, /\.straddlechoices/);
+});
+
 test('table creator must provide a name and is automatically seated as host', async () => {
   const cash = await text('cash.html');
   assert.match(cash, /The person creating the table is the host and takes the first seat/);
@@ -200,4 +214,63 @@ test('failed table cleanup cannot create an orphaned replacement table', async (
   assert.match(cash, /Try again before creating another table/);
   assert.doesNotMatch(cash, /someone else is hosting it\)\. Creating a new one/);
   assert.match(cash, /localStorage\.removeItem\(LAST_TABLE_KEY\)/);
+});
+
+test('Stage 4 hand review provides replay, combined filters, and public sharing', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /function replaySnapshots/);
+  assert.match(cash, /Action replay/);
+  assert.match(cash, /move\('⏮',0\)/);
+  assert.match(cash, /function historyFilterControls/);
+  for (const term of ['Bookmarked only','All-in hands','Showdowns only','Minimum pot','Reset all filters']) assert.match(cash,new RegExp(term));
+  assert.match(cash, /function sharePublicHand/);
+  assert.match(cash, /Public hand summary copied/);
+});
+
+test('public hand sharing excludes local private-card history', async () => {
+  const cash = await text('cash.html');
+  const start=cash.indexOf('function publicHandText');
+  const end=cash.indexOf('async function sharePublicHand',start);
+  const body=cash.slice(start,end);
+  assert.match(body,/h\.cards/);
+  assert.doesNotMatch(body,/localPrivate|privateHistory|PRIVATE_HISTORY_KEY/);
+});
+
+test('local private-card history is verified, identity-scoped, capped, clearable, and never written to Firebase', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash,/pokerV3PrivateHistory/);
+  assert.match(cash,/E\.holeMatches/);
+  assert.match(cash,/table: link\.gid, uid: myUid\(\)/);
+  assert.match(cash,/slice\(-200\)/);
+  assert.match(cash,/Clear my private-card history on this phone/);
+  assert.match(cash,/Your private cards · this phone only/);
+  assert.doesNotMatch(cash,/v3\/privateHistory/);
+});
+
+test('analytics UI exposes position and street action breakdowns', async () => {
+  const cash = await text('cash.html');
+  for (const label of ['Button result','Small blind result','Big blind result','Other positions','Preflop actions','Flop actions','Turn actions','River actions']) assert.match(cash,new RegExp(label));
+  assert.match(cash,/BB\/hand/);
+  assert.match(cash,/streetActionText/);
+});
+
+test('Stage 5 provides local settlement payment checkboxes and progress', async () => {
+  const cash=await text('cash.html'),css=await text('cash-v3.css');
+  assert.match(cash,/pokerV3SettlementPayments/);assert.match(cash,/paymentrow/);assert.match(cash,/payments marked paid/);assert.match(cash,/Reset payment checks/);assert.match(css,/\.paymentrow/);
+});
+
+test('shared session pause blocks dealing and is visible to every phone', async () => {
+  const cash=await text('cash.html');
+  assert.match(cash,/Pause session/);assert.match(cash,/Resume session/);assert.match(cash,/Session paused/);assert.match(cash,/!game\.sessionPaused && canControl/);assert.match(cash,/sessionPaused: false/);
+});
+
+test('turn sound is optional per phone and invoked only for a new own turn', async () => {
+  const cash=await text('cash.html');
+  assert.match(cash,/pokerV3TurnSound/);assert.match(cash,/Turn sound: /);assert.match(cash,/function playTurnSound/);assert.match(cash,/turnSeat === me/);assert.match(cash,/playTurnSound\(\)/);
+});
+
+test('connection UI exposes connecting, live, pending, saved, reconnecting, and rejected states', async () => {
+  const cash=await text('cash.html'),css=await text('cash-v3.css');
+  for(const state of ['connecting','live','pending','saved','reconnecting','rejected']) assert.match(cash,new RegExp("setSyncStatus\\('"+state));
+  assert.match(cash,/writeId === syncUi\.writeId/);assert.match(css,/\.syncstatus\.pending/);assert.match(css,/\.syncstatus\.reconnecting/);assert.match(css,/\.syncstatus\.rejected/);
 });

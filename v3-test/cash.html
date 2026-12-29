@@ -917,7 +917,7 @@
     return {
       v: VERSION, multi: true, host: cfg.host, coHost: null, startChips: cfg.startChips,
       turnClock: isInt(cfg.turnClock) && cfg.turnClock > 0 && cfg.turnClock <= 600 ? cfg.turnClock : 0,
-      autoDeal: !!cfg.autoDeal, ended: false, departed: [], requests: [], now: 0,
+      autoDeal: !!cfg.autoDeal, sessionPaused: false, sessionPausedTimer: false, ended: false, departed: [], requests: [], now: 0,
       keepStack: (cfg.engineVersion || 0) >= 6,   // a player who left and sits down again gets their old stack back
       v7: (cfg.engineVersion || 0) >= 7, rebuyChoice: (cfg.engineVersion || 0) >= 7 && !!cfg.rebuyChoice, money: moneyOf(cfg.money),
       v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, v13: (cfg.engineVersion || 0) >= 13, straddleAllowed: (cfg.engineVersion || 0) >= 13 && !!cfg.straddleAllowed, nextStraddle: null, runTwiceAllowed: (cfg.engineVersion || 0) >= 12 && cfg.runTwiceAllowed !== false, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false, autoCoHost: (cfg.engineVersion || 0) >= 8 && !!cfg.autoCoHost,
@@ -944,6 +944,7 @@
     return {
       v: VERSION, players, sb: cfg.sb, bb: cfg.sb * 2, money: moneyOf(cfg.money), v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, v13: (cfg.engineVersion || 0) >= 13, straddleAllowed: (cfg.engineVersion || 0) >= 13 && !!cfg.straddleAllowed, nextStraddle: null, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false,
       levelMinutes, ladder: levelMinutes ? (cfg.ladder || makeLadder(cfg.sb, 25)) : null,
+      sessionPaused: false, sessionPausedTimer: false,
       timer: { startT: null, pausedMs: 0, pausedAt: null },
       button: null, handNo: 0, hand: null, lastResult: null,
     };
@@ -1056,6 +1057,7 @@
   }
   // ------------------------------------------------------------------ hand lifecycle
   function startHand(st, ev) {
+    if (st.sessionPaused) return fail('the session is paused');
     if (st.hand) return fail('a hand is already in progress');
     const t = Number.isFinite(ev.t) ? ev.t : 0;
     const active = st.players.filter(p => p.status === 'active' && p.chips > 0 && !p.sittingOut).map(p => p.seat);
@@ -1818,6 +1820,16 @@
         let o;
         try { o = JSON.parse(ev.json); } catch (e) { return fail('settings must be valid JSON'); }
         if (!o || typeof o !== 'object') return fail('settings must be an object');
+        if (o.sessionPaused !== undefined) {
+          if (st.hand) return fail('pause the session between hands');
+          const paused = !!o.sessionPaused;
+          if (paused !== !!st.sessionPaused) {
+            if (!Number.isFinite(ev.t)) return fail('session pause needs a timestamp');
+            if (paused && st.levelMinutes > 0 && st.timer.startT !== null && st.timer.pausedAt === null) { st.timer.pausedAt = ev.t; st.sessionPausedTimer = true; }
+            if (!paused && st.sessionPausedTimer && st.timer.pausedAt !== null) { st.timer.pausedMs += ev.t - st.timer.pausedAt; st.timer.pausedAt = null; st.sessionPausedTimer = false; }
+            st.sessionPaused = paused;
+          }
+        }
         if (o.turnClock !== undefined) { if (!isInt(o.turnClock) || o.turnClock < 0 || o.turnClock > 600) return fail('turn clock must be 0 to 600 seconds'); st.turnClock = o.turnClock; }
         if (o.autoDeal !== undefined) st.autoDeal = !!o.autoDeal;
         if (o.hints !== undefined) st.hints = !!o.hints;
@@ -1846,6 +1858,7 @@
         else return fail('cannot pause');
         break;
       case 'resume':
+        if (st.sessionPaused) return fail('resume the session first');
         if (st.timer.pausedAt !== null && Number.isFinite(ev.t)) { st.timer.pausedMs += ev.t - st.timer.pausedAt; st.timer.pausedAt = null; }
         else return fail('not paused');
         break;
@@ -1915,7 +1928,7 @@
       sb: st.sb, bb: st.bb, button: st.button, players, lastResult: st.lastResult,
       multi: !!st.multi, host: st.host || null, coHost: st.coHost || null, ended: !!st.ended, departed: st.departed || [],
       turnDeadline: (h && (h.phase === 'betting' || h.phase === 'show') && st.turnClock > 0 && Number.isFinite(h.turnStart)) ? h.turnStart + st.turnClock * 1000 : null,
-      turnClock: st.turnClock || 0, autoDeal: !!st.autoDeal,
+      turnClock: st.turnClock || 0, autoDeal: !!st.autoDeal, sessionPaused: !!st.sessionPaused,
       lastAction: h && h.lastAction ? h.lastAction : null, requests: st.requests || [],
       nextButton: h ? null : nextButtonOf(st),
       dealt: !!st.dealt, hints: st.hints !== false, voidMinutes: st.voidMinutes || 0,
@@ -2059,6 +2072,7 @@
       allInHands: 0, allInWins: 0,
       decisionMs: 0, decisions: 0, slowestMs: 0,
       byPosition: { BTN: { hands: 0, bb: 0 }, SB: { hands: 0, bb: 0 }, BB: { hands: 0, bb: 0 }, other: { hands: 0, bb: 0 } },
+      byStreet: Object.fromEntries(STREETS.map(street => [street, { bets: 0, raises: 0, calls: 0, checks: 0, folds: 0 }])),
     };
   }
 
@@ -2110,6 +2124,11 @@
           else if (kind === 'check') p.checks++;
           else if (raises) { if (kind === 'bet') p.bets++; else p.raises++; if (kind === 'allin') p.allInActions++; }
           else { p.calls++; if (kind === 'allin') p.allInActions++; }
+          const streetStats = p.byStreet[STREETS[h.street]];
+          if (kind === 'fold') streetStats.folds++;
+          else if (kind === 'check') streetStats.checks++;
+          else if (raises) { if (kind === 'bet') streetStats.bets++; else streetStats.raises++; }
+          else streetStats.calls++;
           if (h.street === 0) {
             if (kind === 'call' || raises) cur.vpip[seat] = true;
             if (raises) cur.pfr[seat] = true;
@@ -2131,7 +2150,7 @@
       }
       if (before.hand && !st.hand && cur && st.lastResult && st.lastResult.kind === 'void') {
         const res = st.lastResult;                                    // a cancelled hand: listed, but counts for nobody
-        hands.push({ no: cur.no, t: cur.t, button: cur.button, dealer: (cur.players.find(p => p.seat === cur.button) || {}).name || '', pot: 0, sb: cur.sb, bb: cur.bb, straddleSeat: cur.straddleSeat, straddleAmount: cur.straddleAmount || 0,
+        hands.push({ no: cur.no, t: cur.t, button: cur.button, dealer: (cur.players.find(p => p.seat === cur.button) || {}).name || '', pot: 0, sb: cur.sb, bb: cur.bb, sbSeat: cur.sbSeat, bbSeat: cur.bbSeat, straddleSeat: cur.straddleSeat, straddleAmount: cur.straddleAmount || 0,
           players: cur.players, actions: cur.actions, kind: 'void', net: res.net, pots: [], winner: null, seats: res.info.seats, board: res.board || null, cards: {}, names: {} });
         cur = null;
       } else if (before.hand && !st.hand && cur && st.lastResult) {
@@ -2163,7 +2182,7 @@
         const pot = Object.values(info.seats).reduce((a, x) => a + x.total, 0);
         const dealer = (cur.players.find(p => p.seat === cur.button) || {}).name || '';
         hands.push({
-          no: cur.no, t: cur.t, button: cur.button, dealer, pot, sb: cur.sb, bb: cur.bb, straddleSeat: cur.straddleSeat, straddleAmount: cur.straddleAmount || 0, players: cur.players, actions: cur.actions,
+          no: cur.no, t: cur.t, button: cur.button, dealer, pot, sb: cur.sb, bb: cur.bb, sbSeat: cur.sbSeat, bbSeat: cur.bbSeat, straddleSeat: cur.straddleSeat, straddleAmount: cur.straddleAmount || 0, players: cur.players, actions: cur.actions,
           kind: res.kind, net: res.net, pots: res.pots || [], winner: res.winner === undefined ? null : res.winner, seats: info.seats,
           board: res.board || null, boards: res.boards ? res.boards.map(board => board.slice()) : null, runTwice: !!res.runTwice,
           cards: res.cards ? Object.assign({}, res.cards) : null, names: res.names ? Object.assign({}, res.names) : null,
@@ -3862,12 +3881,20 @@ const fmtBB = (n, bb) => (Math.round(n / bb * 10) / 10).toString().replace(/\.0$
 
 let events = (() => { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch { return []; } })();
 let bbMode = localStorage.getItem(BB_KEY) === '1';   // show every amount as big blinds
-const ui = { raise: null, picks: {}, actFor: null, tab: 'table', pre: null, openHand: 'latest', onlyMarked: false };
+const ui = { raise: null, picks: {}, actFor: null, tab: 'table', pre: null, openHand: 'latest', onlyMarked: false, replay: {}, historyFilters: { player: 'all', bookmarked: false, allIn: false, showdown: false, result: 'all', minPot: 0 } };
 let game = null;
 let effNow = { len: 0, last: null };   // effective events after the last render (for the undo shortcut)
 let mode = 'single';                                    // 'single' = one phone, 'multi' = every player on their own phone
 let link = SY.parseLink(location.hash);
 let fb = null, conn = null, multiErr = null, lastLive = null, autoClaim = null;
+const syncUi = { state: 'idle', timer: null, writeId: 0 };
+function setSyncStatus(state, message) {
+  syncUi.state = state; clearTimeout(syncUi.timer);
+  let badge = document.getElementById('syncStatus');
+  if (!badge) { badge = el('div', { id: 'syncStatus', className: 'syncstatus hidden', role: 'status' }); document.body.append(badge); }
+  badge.className = 'syncstatus ' + state; badge.textContent = message || state; badge.classList.remove('hidden');
+  if (state === 'live' || state === 'saved') syncUi.timer = setTimeout(() => badge.classList.add('hidden'), 1600);
+}
 const rail = { requests: {}, grants: {}, myRequest: null, myGrant: null, private: null, offs: [], sent: new Map() };
 
 function closeRail() {
@@ -3924,8 +3951,10 @@ function act(type, fields) {
   if (isMulti()) {
     if (!conn) return false;
     const r = conn.send(type, fields || {});
-    if (r.error) { toast('Not allowed: ' + r.error); return false; }
-    r.promise.catch(e => toast('Not saved: ' + friendly(e)));
+    if (r.error) { setSyncStatus('rejected', 'Rejected · ' + r.error); toast('Not allowed: ' + r.error); return false; }
+    const writeId = ++syncUi.writeId;
+    setSyncStatus('pending', 'Pending · saving action…');
+    r.promise.then(() => { if (writeId === syncUi.writeId) setSyncStatus('saved', 'Saved'); }).catch(e => { const message = friendly(e); if (writeId === syncUi.writeId) setSyncStatus('rejected', 'Rejected · ' + message); toast('Not saved: ' + message); });
     noteUndo(type, fields || {});
     ui.raise = null; ui.picks = {}; ui.actFor = null;
     render();
@@ -4317,8 +4346,8 @@ function netState(online) {
   let b = document.getElementById('netBanner');
   if (!b) { b = el('div', { id: 'netBanner', className: 'netbanner hidden' }, 'No connection: reconnecting… Your moves are sent when it is back.'); document.body.append(b); }
   clearTimeout(netTimer);
-  if (online) b.classList.add('hidden');
-  else netTimer = setTimeout(() => b.classList.remove('hidden'), 3000);
+  if (online) { b.classList.add('hidden'); setSyncStatus('live', 'Live'); }
+  else { setSyncStatus('reconnecting', 'Reconnecting · actions will send when online'); netTimer = setTimeout(() => b.classList.remove('hidden'), 3000); }
 }
 // ------------------------------------------------------------ Rail Mode: one spectator may see one consenting player's app-dealt cards.
 function startRail() {
@@ -4442,6 +4471,7 @@ function botStep(bot) {
 
 async function startMulti(lk) {
   mode = 'multi';
+  setSyncStatus('connecting', 'Connecting…');
   link = lk;
   multiErr = null;
   render();
@@ -4462,6 +4492,7 @@ async function startMulti(lk) {
     conn.onChange(scheduleRender);
     if (fb.be.onConnection) fb.be.onConnection(netState);
     await conn.ready();
+    if (conn.status() === 'live') setSyncStatus('live', 'Live');
     startRail();
     if (conn.status() === 'live' && !TEST_MODE) localStorage.setItem(LAST_TABLE_KEY, lk.mode === 'join' ? '#t=' + lk.code : '#watch=' + lk.gid);
     if (conn.status() === 'live' && conn.isHost()) conn.heartbeat().catch(() => {});
@@ -4473,6 +4504,7 @@ async function startMulti(lk) {
     }
   } catch (e) {
     multiErr = lk.mode === 'join' && /permission/i.test(String(e && e.message)) ? 'Could not join table ' + lk.code + ': it was closed.' : friendly(e);
+    setSyncStatus('rejected', 'Connection failed · ' + multiErr);
   }
   render();
 }
@@ -4494,8 +4526,8 @@ function renderMulti() {
   if (multiErr) { app.replaceChildren(messageCard(multiErr, true)); return; }
   if (!conn) { app.replaceChildren(messageCard('Connecting to the table…')); return; }
   const snap = conn.snapshot();
-  if (snap.status === 'notfound') { localStorage.removeItem(LAST_TABLE_KEY); app.replaceChildren(messageCard('This game does not exist, or it was closed.', true)); return; }
-  if (snap.status === 'error') { app.replaceChildren(messageCard('Connection problem: ' + friendly(snap.error), true)); return; }
+  if (snap.status === 'notfound') { setSyncStatus('rejected', 'Rejected · table not found or closed'); localStorage.removeItem(LAST_TABLE_KEY); app.replaceChildren(messageCard('This game does not exist, or it was closed.', true)); return; }
+  if (snap.status === 'error') { setSyncStatus('rejected', 'Rejected · ' + friendly(snap.error)); app.replaceChildren(messageCard('Connection problem: ' + friendly(snap.error), true)); return; }
   if (snap.status === 'ended') { game = lastLive ? lastLive.state : null; renderFinal(true); return; }
   if (!snap.state) { app.replaceChildren(messageCard('Loading the game…')); return; }
   if (snap.init && snap.init.engineVersion > E.VERSION) { app.replaceChildren(messageCard('This game uses a newer version of the app. Reload the page to update.', true)); return; }
@@ -4602,6 +4634,7 @@ function maybeV3AllInShow(d) {
   const winnerNames = [...winners].map(pname);
   const winnerEquity = Math.min(...shownSeats.filter(seat => winners.has(seat)).map(seat => equity[shownSeats.indexOf(seat)]));
   const moment = r.runTwice ? (winners.size === 1 ? 'Scoop' : 'Split boards') : winners.size > 1 ? 'Chopped pot' : winnerEquity < .25 ? 'Rivered' : 'All-in result';
+
   const winner = [...winners][0];
   const handName = winner !== undefined && r.names && r.names[winner] ? lowerFirst(r.names[winner]) : 'the best hand';
   const labels = ['Off', 'Mild', 'Spicy', 'Acid trip', 'Christmas'];
@@ -4626,6 +4659,27 @@ function maybeV3AllInShow(d) {
   }, 80);
 }
 
+const TURN_SOUND_KEY = 'pokerV3TestTurnSound';
+const turnSoundOn = () => localStorage.getItem(TURN_SOUND_KEY) !== '0';
+let turnAudio = null;
+function unlockTurnSound() {
+  if (!turnSoundOn() || turnAudio) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  try { turnAudio = new Ctx(); if (turnAudio.state === 'suspended') turnAudio.resume().catch(() => {}); } catch (e) { turnAudio = null; }
+}
+function playTurnSound() {
+  if (!turnSoundOn()) return;
+  unlockTurnSound(); if (!turnAudio) return;
+  try {
+    const now=turnAudio.currentTime, gain=turnAudio.createGain(), osc=turnAudio.createOscillator();
+    osc.type='sine'; osc.frequency.setValueAtTime(660,now); osc.frequency.linearRampToValueAtTime(880,now+.12);
+    gain.gain.setValueAtTime(.0001,now); gain.gain.exponentialRampToValueAtTime(.13,now+.02); gain.gain.exponentialRampToValueAtTime(.0001,now+.22);
+    osc.connect(gain); gain.connect(turnAudio.destination); osc.start(now); osc.stop(now+.24);
+  } catch (e) { /* audio is optional */ }
+}
+document.addEventListener('pointerdown', unlockTurnSound, { once:true, capture:true });
+
 // ---- dealt cards: drawing cards, my private cards
 const lowerFirst = t => t.charAt(0).toLowerCase() + t.slice(1);
 const RANK_TEXT = r => (r === 8 ? '10' : PokerOdds.RANKS[r]);
@@ -4633,14 +4687,15 @@ const cardText = c => RANK_TEXT(c >> 2) + PokerOdds.SUITS[c & 3] + '\uFE0E';
 const cardsText = cs => cs.map(cardText).join(' ');
 // c = card id, null = face down, undefined = empty place
 function cardEl(c, size) {
-  const e = el('span', { className: 'pc' + (size ? ' ' + size : '') });
-  if (c === undefined) e.classList.add('empty');
-  else if (c === null) e.classList.add('back');
-  else { e.textContent = cardText(c); if (PokerOdds.isRed(c)) e.classList.add('red'); e.dataset.card = c; }
+  const e = el('span', { className: 'pc' + (size ? ' ' + size : ''), role: 'img' });
+  if (c === undefined) { e.classList.add('empty'); e.setAttribute('aria-label','Empty card slot'); }
+  else if (c === null) { e.classList.add('back'); e.setAttribute('aria-label','Face-down card'); }
+  else { e.textContent = cardText(c); e.setAttribute('aria-label',PokerOdds.cardName(c)); if (PokerOdds.isRed(c)) e.classList.add('red'); e.dataset.card = c; }
   return e;
 }
 function boardRow(board, size, id) {
-  const row = el('div', { className: 'boardrow' });
+  const row = el('div', { className: 'boardrow', role: 'group' });
+  row.setAttribute('aria-label','Community cards');
   if (id) row.id = id;
   for (let i = 0; i < 5; i++) row.append(cardEl(i < board.length ? board[i] : undefined, size));
   return row;
@@ -4662,7 +4717,9 @@ function myHole() {
   if (me === null || !conn || !game || !game.hand) return null;
   const p = DL.parsePrivate(conn.myPrivate());
   if (!p || p.h !== game.hand.no || p.s !== me) return null;
-  return E.holeMatches(game, me, p.c, p.k) ? p : null;
+  if (!E.holeMatches(game, me, p.c, p.k)) return null;
+  if (link && link.gid && myUid()) rememberPrivateHand({ table: link.gid, uid: myUid(), hand: p.h, seat: me, cards: p.c.slice() });
+  return p;
 }
 const handScore = (cards, board) => PokerOdds.evalHand(cards.concat(board));
 // All-in run-out pace, kept on the dealing phone: 'tap' (the dealer taps for each card) or seconds between cards.
@@ -5727,6 +5784,12 @@ function renderBar(d) {
     const ready = game.players.filter(p => p.status === 'active' && p.chips > 0 && !p.sittingOut).length;
     const myP = me !== null ? d.players[me] : null;
     const r = game.lastResult;
+    if (game.sessionPaused) {
+      right.append(el('div', { className: 'state wait', id: 'idleMsg' }, 'Session paused'));
+      bar.append(el('div', { className: 'pausedmsg' }, 'No new hand can start. Stacks, results, seats, and the blind clock are preserved.'));
+      if (canControl()) { const resume = el('button', { className: 'gold wide', id: 'btnResumeSession' }, 'Resume session'); resume.onclick = () => act('settings', { json: JSON.stringify({ sessionPaused: false }) }); bar.append(resume); }
+      return bar;
+    }
     if (multi && d.dealt && me !== null && r && r.showable && r.showable.seat === me) {
       const pr = DL.parsePrivate(conn.myPrivate());
       if (pr && pr.h === r.hand && pr.s === me) {
@@ -6167,6 +6230,24 @@ function renderShowdown(d, box) {
 // ---- Leaderboard tab: totals now, who pays whom, saved results
 const PAST_KEY = 'pokerV3TestPastGames';
 const MARKS_KEY = 'pokerV3TestMarkedHands';
+const PRIVATE_HISTORY_KEY = 'pokerV3TestPrivateHistory';
+const PAYMENTS_KEY = 'pokerV3TestSettlementPayments';
+function paymentMarks() { try { const all = JSON.parse(localStorage.getItem(PAYMENTS_KEY)) || {}; return new Set(Array.isArray(all[gameId()]) ? all[gameId()] : []); } catch (e) { return new Set(); } }
+function paymentId(item, money) { return [item.from || 'box', item.to || item.name || '?', money ? item.cents : item.amount].join('|'); }
+function setPaymentMark(id, paid) { let all={}; try { all=JSON.parse(localStorage.getItem(PAYMENTS_KEY))||{}; } catch(e){} const marks=new Set(Array.isArray(all[gameId()])?all[gameId()]:[]); if(paid)marks.add(id);else marks.delete(id);all[gameId()]=[...marks];localStorage.setItem(PAYMENTS_KEY,JSON.stringify(all));render(); }
+function clearPaymentMarks() { let all={}; try { all=JSON.parse(localStorage.getItem(PAYMENTS_KEY))||{}; } catch(e){} delete all[gameId()];localStorage.setItem(PAYMENTS_KEY,JSON.stringify(all));render(); }
+function privateHistory() { try { const v = JSON.parse(localStorage.getItem(PRIVATE_HISTORY_KEY)); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function rememberPrivateHand(record) {
+  if (!record || !record.table || !record.uid || !Array.isArray(record.cards) || record.cards.length !== 2) return;
+  const list = privateHistory().filter(item => !(item.table === record.table && item.uid === record.uid && item.hand === record.hand));
+  list.push(record); localStorage.setItem(PRIVATE_HISTORY_KEY, JSON.stringify(list.slice(-200)));
+}
+function localPrivateForHand(hand) {
+  const table = isMulti() && link ? link.gid : null, uid = myUid();
+  if (!table || !uid) return null;
+  return privateHistory().find(item => item.table === table && item.uid === uid && item.hand === hand) || null;
+}
+function clearPrivateHistory() { localStorage.removeItem(PRIVATE_HISTORY_KEY); toast('Local private-card history cleared from this phone.'); render(); }
 const pastGames = () => { try { const v = JSON.parse(localStorage.getItem(PAST_KEY)); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
 function markedHands() {
   try { const all = JSON.parse(localStorage.getItem(MARKS_KEY)) || {}; return new Set(Array.isArray(all[gameId()]) ? all[gameId()] : []); }
@@ -6276,6 +6357,98 @@ function betStrip(d) {
   c.append(el('b', {}, pname(who.seat)), document.createTextNode(chipsText(who.bet)));
   row.append(c);
   return row;
+}
+
+function replaySnapshots(h) {
+  const stacks = {}, bets = {}, names = {};
+  h.players.forEach(player => { stacks[player.seat] = player.start; bets[player.seat] = 0; names[player.seat] = player.name; });
+  let pot = 0, street = 'preflop';
+  const post = (seat, amount) => { if (seat === null || seat === undefined || !stacks.hasOwnProperty(seat)) return; const paid = Math.min(amount, stacks[seat]); stacks[seat] -= paid; bets[seat] += paid; pot += paid; };
+  post(h.sbSeat, h.sb); post(h.bbSeat, h.bb); if (h.straddleSeat !== null && h.straddleSeat !== undefined) post(h.straddleSeat, h.straddleAmount || 0);
+  const boardFor = value => value === 'flop' ? (h.board || []).slice(0,3) : value === 'turn' ? (h.board || []).slice(0,4) : value === 'river' ? (h.board || []).slice(0,5) : [];
+  const snap = (label, action) => ({ label, action: action || null, street, pot, board: boardFor(street), stacks: Object.assign({}, stacks), bets: Object.assign({}, bets) });
+  const out = [snap('Blinds' + (h.straddleAmount ? ' and straddle' : '') + ' posted')];
+  for (const action of h.actions || []) {
+    if (action.street !== street) { street = action.street; Object.keys(bets).forEach(seat => { bets[seat] = 0; }); }
+    const baseKind = action.kind.replace(' (raise)','');
+    if (!['fold','check'].includes(baseKind)) {
+      const target = Number(action.amount) || 0, delta = Math.max(0, target - (bets[action.seat] || 0));
+      const paid = Math.min(delta, stacks[action.seat] || 0); stacks[action.seat] -= paid; bets[action.seat] += paid; pot += paid;
+    }
+    out.push(snap(action.name + ' ' + (VERB[baseKind] || baseKind) + (action.amount ? ' ' + chipsText(action.amount) : ''), action));
+  }
+  const finalStacks = {};
+  h.players.forEach(player => { finalStacks[player.seat] = player.start + (h.net[player.seat] || 0); });
+  out.push({ label: handWinnerText(h), action: null, street: 'result', pot: 0, board: h.board || [], boards: h.boards || null, stacks: finalStacks, bets: {} });
+  return out;
+}
+
+function handMatchesFilters(h, marks, filters) {
+  const participant = filters.player === 'all' ? null : (h.players || []).find(player => player.name === filters.player);
+  const seat = participant ? participant.seat : null, net = seat === null ? 0 : (h.net[seat] || 0);
+  if (filters.bookmarked && !marks.has(h.no)) return false;
+  if (filters.allIn && !((h.actions || []).some(action => action.kind.startsWith('allin')) || Object.values(h.seats || {}).some(value => value.allIn))) return false;
+  if (filters.showdown && h.kind !== 'showdown') return false;
+  if (Number(filters.minPot) > 0 && h.pot < Number(filters.minPot)) return false;
+  if (filters.player !== 'all' && !participant) return false;
+  if (filters.result === 'won' && (seat === null || net <= 0)) return false;
+  if (filters.result === 'lost' && (seat === null || net >= 0)) return false;
+  return true;
+}
+
+function publicHandText(h) {
+  const lines = ['Poker Score · Hand #' + h.no, handWinnerText(h), 'Blinds ' + chipsText(h.sb) + '/' + chipsText(h.bb) + (h.straddleAmount ? ' · straddle ' + chipsText(h.straddleAmount) : '')];
+  (h.actions || []).forEach(action => lines.push((STREET_LABEL[action.street] || action.street) + ': ' + action.name + ' ' + (VERB[action.kind.replace(' (raise)','')] || action.kind) + (action.amount ? ' ' + chipsText(action.amount) : '')));
+  const boards = h.boards || (h.board ? [h.board] : []);
+  boards.forEach((board,index) => lines.push((boards.length > 1 ? 'Board ' + (index+1) : 'Board') + ': ' + board.map(cardText).join(' ')));
+  Object.keys(h.cards || {}).forEach(seat => lines.push((h.players.find(player => player.seat === Number(seat)) || {name:'?'}).name + ': ' + h.cards[seat].map(cardText).join(' ')));
+  return lines.join('\n');
+}
+
+async function sharePublicHand(h) {
+  const text = publicHandText(h);
+  if (navigator.share) { try { await navigator.share({ title: 'Poker hand #' + h.no, text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); toast('Public hand summary copied.'); }
+  catch (e) { prompt('Copy this public hand summary:', text); }
+}
+
+function replayPanel(h) {
+  const snapshots = replaySnapshots(h), current = Math.max(0, Math.min(snapshots.length - 1, ui.replay[h.no] === undefined ? snapshots.length - 1 : ui.replay[h.no]));
+  ui.replay[h.no] = current;
+  const state = snapshots[current], box = el('div', { className: 'replaybox', id: 'replay' + h.no });
+  const head = el('div', { className: 'replayhead' });
+  head.append(el('b', {}, 'Action replay ' + (current + 1) + '/' + snapshots.length), el('span', { className: 'muted' }, 'Pot ' + chipsText(state.pot)));
+  box.append(head, el('div', { className: 'replaylabel' }, state.label));
+  if (state.boards) state.boards.forEach((board,index) => { const row=el('div',{className:'replayboard'}); row.append(el('span',{className:'muted small'},'B'+(index+1)),boardRow(board,'sm'));box.append(row); });
+  else if (state.board && state.board.length) box.append(boardRow(state.board, 'sm'));
+  const stacks = el('div', { className: 'replaystacks' });
+  h.players.forEach(player => stacks.append(el('span', {}, player.name + ' ' + chipsText(state.stacks[player.seat] || 0))));
+  box.append(stacks);
+  const nav = el('div', { className: 'replaynav' });
+  const move = (label,index) => { const b=el('button',{className:'sec tiny',disabled:index===current},label); b.onclick=()=>{ui.replay[h.no]=index;render();};nav.append(b); };
+  move('⏮',0); move('‹',Math.max(0,current-1)); move('›',Math.min(snapshots.length-1,current+1)); move('⏭',snapshots.length-1);
+  box.append(nav);
+  return box;
+}
+
+function historyFilterControls(s, marks) {
+  const filters = ui.historyFilters, box = el('details', { className: 'more historyfilters', id: 'historyFilters' });
+
+  const active = (filters.player !== 'all') + filters.bookmarked + filters.allIn + filters.showdown + (filters.result !== 'all') + (Number(filters.minPot) > 0);
+  box.append(el('summary', {}, active ? active + ' active history filter' + (active === 1 ? '' : 's') : 'Filter hands'));
+  const player = el('select', { id: 'filterPlayer', style: 'width:100%;margin-bottom:6px' });
+  player.append(el('option', { value: 'all' }, 'All players'));
+  const seen = new Set();
+  s.hands.flatMap(hand => hand.players).forEach(item => { if (seen.has(item.name)) return; seen.add(item.name); player.append(el('option', { value: item.name }, item.name)); });
+  player.value = String(filters.player); player.onchange = () => { filters.player = player.value; render(); };
+  box.append(player);
+  const checks = [['bookmarked','Bookmarked only'],['allIn','All-in hands'],['showdown','Showdowns only']];
+  checks.forEach(([key,label]) => { const l=el('label',{className:'muted',style:'display:block;margin:6px 0'}), input=el('input',{type:'checkbox'}); input.checked=!!filters[key]; input.onchange=()=>{filters[key]=input.checked;render();}; l.append(input,document.createTextNode(label)); box.append(l); });
+  const result = el('select', { id: 'filterResult', style: 'width:100%;margin:6px 0' });
+  [['all','Any result'],['won','Selected player won'],['lost','Selected player lost']].forEach(([value,label])=>result.append(el('option',{value},label))); result.value=filters.result; result.onchange=()=>{filters.result=result.value;render();}; box.append(result);
+  const pot=el('input',{id:'filterMinPot',type:'number',inputMode:'numeric',min:0,placeholder:'Minimum pot',style:'width:100%;margin-bottom:6px'}); pot.value=filters.minPot||''; pot.onchange=()=>{filters.minPot=Math.max(0,Number(pot.value)||0);render();}; box.append(pot);
+  const reset=el('button',{className:'sec wide'},'Reset all filters'); reset.onclick=()=>{ui.historyFilters={player:'all',bookmarked:false,allIn:false,showdown:false,result:'all',minPot:0};render();}; box.append(reset);
+  return box;
 }
 function roundLine(d) {
   const row = el('div', { className: 'rounds', id: 'roundLine' });
@@ -6461,9 +6634,7 @@ function handHistoryCard(s) {
   card.append(el('h2', {}, 'Hand history'));
   if (!s.hands.length) { card.append(el('div', { className: 'muted' }, 'Finished hands appear here.')); return card; }
   const marks = markedHands();
-  const markFilter = el('button', { className: ui.onlyMarked ? 'gold tiny' : 'sec tiny', id: 'btnMarkedOnly', style: 'margin-bottom:8px' }, ui.onlyMarked ? '★ Showing bookmarked hands' : '☆ Show bookmarked only');
-  markFilter.onclick = () => { ui.onlyMarked = !ui.onlyMarked; render(); };
-  card.append(markFilter);
+  card.append(historyFilterControls(s, marks));
   const hl = highlights(s);
   if (hl.length) {
     const box = el('div', { className: 'highlights', id: 'highlights' });
@@ -6472,8 +6643,8 @@ function handHistoryCard(s) {
   }
   const latest = s.hands[s.hands.length - 1].no;
   const me = mySeat();
-  const reviewHands = s.hands.filter(h => !ui.onlyMarked || marks.has(h.no));
-  if (!reviewHands.length) card.append(el('div', { className: 'muted small' }, 'No bookmarked hands yet. Open a hand and tap Mark hand.'));
+  const reviewHands = s.hands.filter(h => handMatchesFilters(h, marks, ui.historyFilters));
+  if (!reviewHands.length) card.append(el('div', { className: 'muted small' }, 'No hands match the active filters.'));
   reviewHands.slice().reverse().slice(0, 50).forEach(h => {
     const open = ui.openHand === h.no || (ui.openHand === 'latest' && h.no === latest);
     const box = el('div', { className: 'hand' + (open ? ' open' : '') });
@@ -6490,6 +6661,17 @@ function handHistoryCard(s) {
       const mark = el('button', { className: marks.has(h.no) ? 'gold tiny' : 'sec tiny', style: 'margin-bottom:7px' }, marks.has(h.no) ? '★ Bookmarked' : '☆ Mark hand');
       mark.onclick = () => toggleMarkedHand(h.no);
       body.append(mark);
+      const shareHand = el('button', { className: 'sec tiny', style: 'margin:0 0 7px 6px' }, 'Share hand');
+      shareHand.onclick = () => sharePublicHand(h);
+      body.append(shareHand);
+      const localCards = localPrivateForHand(h.no);
+      if (localCards) {
+        const mine = el('div', { className: 'localcards' });
+        mine.append(el('b', {}, 'Your private cards · this phone only '));
+        localCards.cards.forEach(card => mine.append(cardEl(card, 'sm')));
+        body.append(mine);
+      }
+      body.append(replayPanel(h));
       h.actions.forEach(a => {
         if (a.street !== street) {
           street = a.street;
@@ -6595,6 +6777,8 @@ function perPlayerStats(s) {
 }
 const pctOf = (a, b) => (b ? Math.round(a / b * 100) + '%' : '-');
 const amt = v => (v === null ? '-' : chipsText(Math.round(v)));
+const positionText = (advanced, position) => { const p = advanced && advanced.byPosition && advanced.byPosition[position]; if (!p || !p.hands) return '-'; const value = Math.round(p.bb / p.hands * 100) / 100; return (value > 0 ? '+' : '') + value + ' BB/hand · ' + p.hands + ' hands'; };
+const streetActionText = (advanced, street) => { const s = advanced && advanced.byStreet && advanced.byStreet[street]; return s ? 'B ' + s.bets + ' · R ' + s.raises + ' · C ' + s.calls + ' · X ' + s.checks + ' · F ' + s.folds : '-'; };
 function renderStatsTab() {
   const s = currentStats();
   const c = el('div', { className: 'card' });
@@ -6628,6 +6812,14 @@ function renderStatsTab() {
     ['Aggression factor', p => p.advanced && p.advanced.aggFactor !== null ? String(p.advanced.aggFactor) : '-'],
     ['BB / 100 hands', p => p.advanced && p.advanced.bbPer100 !== null ? (p.advanced.bbPer100 > 0 ? '+' : '') + p.advanced.bbPer100 : '-'],
     ['Avg decision', p => p.advanced && p.advanced.avgDecisionSec !== null ? p.advanced.avgDecisionSec + ' s' : '-'],
+    ['Button result', p => positionText(p.advanced, 'BTN')],
+    ['Small blind result', p => positionText(p.advanced, 'SB')],
+    ['Big blind result', p => positionText(p.advanced, 'BB')],
+    ['Other positions', p => positionText(p.advanced, 'other')],
+    ['Preflop actions', p => streetActionText(p.advanced, 'preflop')],
+    ['Flop actions', p => streetActionText(p.advanced, 'flop')],
+    ['Turn actions', p => streetActionText(p.advanced, 'turn')],
+    ['River actions', p => streetActionText(p.advanced, 'river')],
     ['Win % when played', p => pctOf(p.winsPlayed, p.played)],
     ['Net total', p => (p.net > 0 ? '+' : '') + amt(p.net), p => p.net],
     ['Per hour', p => p.hourly === null ? '-' : (p.hourly > 0 ? '+' : '') + amt(p.hourly), p => p.hourly],
@@ -6899,6 +7091,7 @@ function afterRenderMulti() {
   autoMuck(d);
   if (key && key !== lastTurnKey && turnSeat === me && me !== null) {
     if (navigator.vibrate) { try { navigator.vibrate(200); } catch (e) { /* not supported */ } }
+    playTurnSound();
     document.title = '▶ Your turn · Cash game';
   } else if (!((d.phase === 'betting' || d.phase === 'show') && turnSeat === me)) document.title = 'Poker Score V3 Test · ' + (d.dealt ? 'Dealt cards' : 'Cash game');
   lastTurnKey = key;
@@ -6918,7 +7111,7 @@ function afterRenderMulti() {
       }
     }
   }
-  if (game.autoDeal && canControl() && d.phase === 'idle' && game.lastResult && autoDealFor !== game.handNo) {
+  if (game.autoDeal && !game.sessionPaused && canControl() && d.phase === 'idle' && game.lastResult && autoDealFor !== game.handNo) {
     autoDealFor = game.handNo;
     const at = game.handNo;
     const go = () => { if (!(game && !game.hand && game.handNo === at && !game.ended)) return; const busy = chaosBusyMs(); if (busy) setTimeout(go, busy + 1500); else dealNext(); };
@@ -7120,6 +7313,7 @@ function openMenu() {
     if (control && !game.hand) players('Seating order & dealer', () => { closeModal(); dialogSeating(); });
     if (isMainHost()) players('Make someone co-host', () => dialogCoHost());
     const settings = group('Game settings');
+    if (control && !game.hand) settings(game.sessionPaused ? 'Resume session' : 'Pause session', () => { closeModal(); act('settings', { json: JSON.stringify({ sessionPaused: !game.sessionPaused }) }); }, game.sessionPaused ? 'gold' : 'sec', 'mnuSessionPause');
     if (control) {
       if (game.levelMinutes > 0) {
         const paused = game.timer.pausedAt !== null;
@@ -7130,7 +7324,9 @@ function openMenu() {
     if (control) settings(game.money ? 'Chip value: ' + nfmt(game.money.chips) + ' chips = ' + moneyFmt(game.money.amount, game.money) : 'Chip value (settle in money)', () => dialogMoney(), 'sec', 'mnuMoney');
     settings('Show amounts as ' + (bbMode ? 'chips' : 'big blinds'), () => { closeModal(); toggleBB(); });
     const mine = group('Me');
+    mine('Turn sound: ' + (turnSoundOn() ? 'On' : 'Off'), () => { if (turnSoundOn()) localStorage.setItem(TURN_SOUND_KEY, '0'); else { localStorage.setItem(TURN_SOUND_KEY, '1'); unlockTurnSound(); } closeModal(); render(); }, 'sec', 'mnuTurnSound');
     if (E.describe(game).dealt) mine('How my cards turn up…', () => dialogPeek(), 'sec', 'mnuPeek');
+    if (E.describe(game).dealt && privateHistory().length) mine('Clear my private-card history on this phone', () => { if (confirm('Clear your locally saved private cards from this phone?')) { closeModal(); clearPrivateHistory(); } }, 'sec', 'mnuClearPrivate');
     if (game.dealt && game.v8) mine('All-in Show: ' + ALLIN_STYLES[allInStyle()] + ' · ' + CHAOS_NAMES[chaosPick()] + (localStorage.getItem(CHAOS_MUTE) === '1' ? ' · muted' : '') + '…', () => dialogChaosPhone(), 'sec', 'mnuChaos');
     const myRailGrant = Object.entries(rail.grants).find(([, playerUid]) => playerUid === myUid());
     if (myRailGrant) mine('Stop sharing cards with ' + railDisplayName(myRailGrant[0]), () => { closeModal(); revokeRailGrant(myRailGrant[0]); }, 'sec', 'mnuStopRail');
@@ -7519,7 +7715,18 @@ function settlementList(ledger) {
   if (!plan.length) box.append(el('div', {}, 'Nobody owes anything.'));
   // in money, the chips are added when the payment is a whole number of chips (otherwise they would be a rounded guess)
   const chipsOfCents = c => { const x = Math.round(c * m.chips / (m.amount * 100) * 1e6) / 1e6; return Number.isInteger(x) ? ' (' + nfmt(x) + ' chips)' : ''; };
-  plan.forEach(x => box.append(el('div', {}, x.from + ' pays ' + x.to + ' ' + (m ? centsFmt(x.cents, m).replace(/^\+/, '') + chipsOfCents(x.cents) : nfmt(x.amount)))));
+  const marks = paymentMarks();
+  plan.forEach(x => {
+    const id = paymentId(x, !!m), paid = marks.has(id), row = el('label', { className: 'paymentrow' });
+    const check = el('input', { type: 'checkbox' }); check.checked = paid; check.onchange = () => setPaymentMark(id, check.checked);
+    const text = x.from + ' pays ' + x.to + ' ' + (m ? centsFmt(x.cents, m).replace(/^\+/, '') + chipsOfCents(x.cents) : nfmt(x.amount));
+    row.append(check, el('span', { className: paid ? 'paid' : '' }, text)); box.append(row);
+  });
+  if (plan.length) {
+    const done = plan.filter(x => marks.has(paymentId(x, !!m))).length;
+    box.append(el('div', { className: 'muted small paymentprogress' }, done + '/' + plan.length + ' payments marked paid'));
+    if (done) { const reset = el('button', { className: 'sec tiny' }, 'Reset payment checks'); reset.onclick = clearPaymentMarks; box.append(reset); }
+  }
   return box;
 }
 

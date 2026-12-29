@@ -320,3 +320,27 @@ body.v3-active-hand .raisebox > .wide { position:sticky; bottom:0; z-index:3; bo
   body.v3-active-hand .seat.tile .tbot { display:none; }
   body.v3-active-hand .pc.big { width:44px; }
 }
+
+.localcards { margin:6px 0; padding:7px; border:1px solid rgba(121,174,247,.3); border-radius:10px; background:rgba(121,174,247,.07); color:#b7d3fb; font-size:12px; }
+
+.historyfilters { margin:0 0 10px; padding:8px; border:1px solid rgba(239,231,201,.12); border-radius:12px; }
+.replaybox { margin:7px 0; padding:9px; border:1px solid rgba(233,189,98,.25); border-radius:12px; background:rgba(233,189,98,.05); }
+.replayhead { display:flex; justify-content:space-between; gap:8px; }
+.replaylabel { margin:5px 0; color:var(--gold); font-size:13px; }
+.replayboard { display:grid; grid-template-columns:24px minmax(0,1fr); align-items:center; gap:3px; }
+.replayboard .boardrow { justify-content:flex-start; margin:2px 0; }
+.replaystacks { display:flex; flex-wrap:wrap; gap:4px 9px; margin:6px 0; color:var(--muted); font-size:11px; }
+.replaynav { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; }
+.replaynav button { min-width:0; }
+
+.paymentrow { display:flex; align-items:center; gap:7px; min-height:38px; padding:4px 0; }
+.paymentrow input { flex:none; width:20px; height:20px; }
+.paymentrow .paid { color:var(--muted); text-decoration:line-through; }
+.paymentprogress { margin:6px 0; }
+.pausedmsg { width:min(100%,540px); margin:7px auto; padding:9px; border:1px solid rgba(233,189,98,.3); border-radius:11px; background:rgba(233,189,98,.07); text-align:center; }
+.syncstatus { position:fixed; z-index:350; top:calc(6px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); max-width:92%; padding:7px 11px; border-radius:999px; background:#182821; color:#f7f4ea; border:1px solid rgba(239,231,201,.16); box-shadow:0 5px 18px rgba(0,0,0,.35); font-size:12px; font-weight:800; text-align:center; }
+.syncstatus.live,.syncstatus.saved { border-color:rgba(111,214,164,.5); color:#9ce6bf; }
+.syncstatus.pending,.syncstatus.connecting { border-color:rgba(233,189,98,.5); color:#ffd886; }
+.syncstatus.reconnecting,.syncstatus.rejected { border-color:rgba(239,117,111,.55); color:#ffb6b0; }
+
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline:3px solid #ffd886; outline-offset:2px; }
