@@ -4683,14 +4683,15 @@ const cardText = c => RANK_TEXT(c >> 2) + PokerOdds.SUITS[c & 3] + '\uFE0E';
 const cardsText = cs => cs.map(cardText).join(' ');
 // c = card id, null = face down, undefined = empty place
 function cardEl(c, size) {
-  const e = el('span', { className: 'pc' + (size ? ' ' + size : '') });
-  if (c === undefined) e.classList.add('empty');
-  else if (c === null) e.classList.add('back');
-  else { e.textContent = cardText(c); if (PokerOdds.isRed(c)) e.classList.add('red'); e.dataset.card = c; }
+  const e = el('span', { className: 'pc' + (size ? ' ' + size : ''), role: 'img' });
+  if (c === undefined) { e.classList.add('empty'); e.setAttribute('aria-label','Empty card slot'); }
+  else if (c === null) { e.classList.add('back'); e.setAttribute('aria-label','Face-down card'); }
+  else { e.textContent = cardText(c); e.setAttribute('aria-label',PokerOdds.cardName(c)); if (PokerOdds.isRed(c)) e.classList.add('red'); e.dataset.card = c; }
   return e;
 }
 function boardRow(board, size, id) {
-  const row = el('div', { className: 'boardrow' });
+  const row = el('div', { className: 'boardrow', role: 'group' });
+  row.setAttribute('aria-label','Community cards');
   if (id) row.id = id;
   for (let i = 0; i < 5; i++) row.append(cardEl(i < board.length ? board[i] : undefined, size));
   return row;
