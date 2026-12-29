@@ -1,0 +1,17 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "games": {
+      "$gid": {
+        ".read": true,
+        ".write": "auth != null && $gid.matches(/^[a-z0-9]{20}$/) && (data.exists() ? data.child('owner').val() === auth.uid : newData.child('owner').val() === auth.uid)",
+        ".validate": "newData.hasChildren(['owner', 'json', 'updatedAt'])",
+        "owner": { ".validate": "newData.isString() && newData.val() === auth.uid" },
+        "json": { ".validate": "newData.isString() && newData.val().length < 200000" },
+        "updatedAt": { ".validate": "newData.isNumber()" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
