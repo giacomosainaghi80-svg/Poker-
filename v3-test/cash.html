@@ -4611,7 +4611,7 @@ async function startMulti(lk) {
 
 // ------------------------------------------------------------ main render
 function render() {
-  document.body.classList.remove('v3-active-hand', 'v3-idle-table');
+  document.body.classList.remove('v3-active-hand', 'v3-raising', 'v3-idle-table');
   if (isMulti()) return renderMulti();
   const r = E.replay(events);
   game = r.state;
@@ -5255,6 +5255,7 @@ function renderGame() {
   const d = chaosMask(E.describe(game));
   const activeHandScreen = ui.tab === 'table' && d.phase !== 'idle' && (!isMulti() || inHandPlayer(d));
   document.body.classList.toggle('v3-active-hand', activeHandScreen);
+  document.body.classList.toggle('v3-raising', activeHandScreen && !!ui.raise);
   document.body.classList.toggle('v3-idle-table', ui.tab === 'table' && d.phase === 'idle');
   setTitle(d.dealt);
   app.replaceChildren();

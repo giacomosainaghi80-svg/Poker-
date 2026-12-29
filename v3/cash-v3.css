@@ -343,6 +343,8 @@ body.v3-active-hand .actgrid {
   padding:5px 0 calc(9px + env(safe-area-inset-bottom));
   background:linear-gradient(180deg,rgba(24,39,32,.96),#07100c 30%);
 }
+
+body.v3-raising #app > .seats { display:none; }
 body.v3-active-hand .raisebox { max-height:52dvh; overflow-y:auto; overscroll-behavior:contain; }
 body.v3-active-hand .raisebox > .wide { position:sticky; bottom:0; z-index:3; box-shadow:0 -8px 16px rgba(0,0,0,.35); }
 @media (max-height:720px) {
