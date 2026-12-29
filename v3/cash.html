@@ -2059,6 +2059,7 @@
       allInHands: 0, allInWins: 0,
       decisionMs: 0, decisions: 0, slowestMs: 0,
       byPosition: { BTN: { hands: 0, bb: 0 }, SB: { hands: 0, bb: 0 }, BB: { hands: 0, bb: 0 }, other: { hands: 0, bb: 0 } },
+      byStreet: Object.fromEntries(STREETS.map(street => [street, { bets: 0, raises: 0, calls: 0, checks: 0, folds: 0 }])),
     };
   }
 
@@ -2110,6 +2111,11 @@
           else if (kind === 'check') p.checks++;
           else if (raises) { if (kind === 'bet') p.bets++; else p.raises++; if (kind === 'allin') p.allInActions++; }
           else { p.calls++; if (kind === 'allin') p.allInActions++; }
+          const streetStats = p.byStreet[STREETS[h.street]];
+          if (kind === 'fold') streetStats.folds++;
+          else if (kind === 'check') streetStats.checks++;
+          else if (raises) { if (kind === 'bet') streetStats.bets++; else streetStats.raises++; }
+          else streetStats.calls++;
           if (h.street === 0) {
             if (kind === 'call' || raises) cur.vpip[seat] = true;
             if (raises) cur.pfr[seat] = true;
@@ -2131,7 +2137,7 @@
       }
       if (before.hand && !st.hand && cur && st.lastResult && st.lastResult.kind === 'void') {
         const res = st.lastResult;                                    // a cancelled hand: listed, but counts for nobody
-        hands.push({ no: cur.no, t: cur.t, button: cur.button, dealer: (cur.players.find(p => p.seat === cur.button) || {}).name || '', pot: 0, sb: cur.sb, bb: cur.bb, straddleSeat: cur.straddleSeat, straddleAmount: cur.straddleAmount || 0,
+        hands.push({ no: cur.no, t: cur.t, button: cur.button, dealer: (cur.players.find(p => p.seat === cur.button) || {}).name || '', pot: 0, sb: cur.sb, bb: cur.bb, sbSeat: cur.sbSeat, bbSeat: cur.bbSeat, straddleSeat: cur.straddleSeat, straddleAmount: cur.straddleAmount || 0,
           players: cur.players, actions: cur.actions, kind: 'void', net: res.net, pots: [], winner: null, seats: res.info.seats, board: res.board || null, cards: {}, names: {} });
         cur = null;
       } else if (before.hand && !st.hand && cur && st.lastResult) {
@@ -2163,7 +2169,7 @@
         const pot = Object.values(info.seats).reduce((a, x) => a + x.total, 0);
         const dealer = (cur.players.find(p => p.seat === cur.button) || {}).name || '';
         hands.push({
-          no: cur.no, t: cur.t, button: cur.button, dealer, pot, sb: cur.sb, bb: cur.bb, straddleSeat: cur.straddleSeat, straddleAmount: cur.straddleAmount || 0, players: cur.players, actions: cur.actions,
+          no: cur.no, t: cur.t, button: cur.button, dealer, pot, sb: cur.sb, bb: cur.bb, sbSeat: cur.sbSeat, bbSeat: cur.bbSeat, straddleSeat: cur.straddleSeat, straddleAmount: cur.straddleAmount || 0, players: cur.players, actions: cur.actions,
           kind: res.kind, net: res.net, pots: res.pots || [], winner: res.winner === undefined ? null : res.winner, seats: info.seats,
           board: res.board || null, boards: res.boards ? res.boards.map(board => board.slice()) : null, runTwice: !!res.runTwice,
           cards: res.cards ? Object.assign({}, res.cards) : null, names: res.names ? Object.assign({}, res.names) : null,
@@ -3862,7 +3868,7 @@ const fmtBB = (n, bb) => (Math.round(n / bb * 10) / 10).toString().replace(/\.0$
 
 let events = (() => { try { const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; } catch { return []; } })();
 let bbMode = localStorage.getItem(BB_KEY) === '1';   // show every amount as big blinds
-const ui = { raise: null, picks: {}, actFor: null, tab: 'table', pre: null, openHand: 'latest', onlyMarked: false };
+const ui = { raise: null, picks: {}, actFor: null, tab: 'table', pre: null, openHand: 'latest', onlyMarked: false, replay: {}, historyFilters: { player: 'all', bookmarked: false, allIn: false, showdown: false, result: 'all', minPot: 0 } };
 let game = null;
 let effNow = { len: 0, last: null };   // effective events after the last render (for the undo shortcut)
 let mode = 'single';                                    // 'single' = one phone, 'multi' = every player on their own phone
@@ -4658,7 +4664,9 @@ function myHole() {
   if (me === null || !conn || !game || !game.hand) return null;
   const p = DL.parsePrivate(conn.myPrivate());
   if (!p || p.h !== game.hand.no || p.s !== me) return null;
-  return E.holeMatches(game, me, p.c, p.k) ? p : null;
+  if (!E.holeMatches(game, me, p.c, p.k)) return null;
+  if (link && link.gid && myUid()) rememberPrivateHand({ table: link.gid, uid: myUid(), hand: p.h, seat: me, cards: p.c.slice() });
+  return p;
 }
 const handScore = (cards, board) => PokerOdds.evalHand(cards.concat(board));
 // All-in run-out pace, kept on the dealing phone: 'tap' (the dealer taps for each card) or seconds between cards.
@@ -6163,6 +6171,19 @@ function renderShowdown(d, box) {
 // ---- Leaderboard tab: totals now, who pays whom, saved results
 const PAST_KEY = 'pokerV3PastGames';
 const MARKS_KEY = 'pokerV3MarkedHands';
+const PRIVATE_HISTORY_KEY = 'pokerV3PrivateHistory';
+function privateHistory() { try { const v = JSON.parse(localStorage.getItem(PRIVATE_HISTORY_KEY)); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+function rememberPrivateHand(record) {
+  if (!record || !record.table || !record.uid || !Array.isArray(record.cards) || record.cards.length !== 2) return;
+  const list = privateHistory().filter(item => !(item.table === record.table && item.uid === record.uid && item.hand === record.hand));
+  list.push(record); localStorage.setItem(PRIVATE_HISTORY_KEY, JSON.stringify(list.slice(-200)));
+}
+function localPrivateForHand(hand) {
+  const table = isMulti() && link ? link.gid : null, uid = myUid();
+  if (!table || !uid) return null;
+  return privateHistory().find(item => item.table === table && item.uid === uid && item.hand === hand) || null;
+}
+function clearPrivateHistory() { localStorage.removeItem(PRIVATE_HISTORY_KEY); toast('Local private-card history cleared from this phone.'); render(); }
 const pastGames = () => { try { const v = JSON.parse(localStorage.getItem(PAST_KEY)); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
 function markedHands() {
   try { const all = JSON.parse(localStorage.getItem(MARKS_KEY)) || {}; return new Set(Array.isArray(all[gameId()]) ? all[gameId()] : []); }
@@ -6272,6 +6293,98 @@ function betStrip(d) {
   c.append(el('b', {}, pname(who.seat)), document.createTextNode(chipsText(who.bet)));
   row.append(c);
   return row;
+}
+
+function replaySnapshots(h) {
+  const stacks = {}, bets = {}, names = {};
+  h.players.forEach(player => { stacks[player.seat] = player.start; bets[player.seat] = 0; names[player.seat] = player.name; });
+  let pot = 0, street = 'preflop';
+  const post = (seat, amount) => { if (seat === null || seat === undefined || !stacks.hasOwnProperty(seat)) return; const paid = Math.min(amount, stacks[seat]); stacks[seat] -= paid; bets[seat] += paid; pot += paid; };
+  post(h.sbSeat, h.sb); post(h.bbSeat, h.bb); if (h.straddleSeat !== null && h.straddleSeat !== undefined) post(h.straddleSeat, h.straddleAmount || 0);
+  const boardFor = value => value === 'flop' ? (h.board || []).slice(0,3) : value === 'turn' ? (h.board || []).slice(0,4) : value === 'river' ? (h.board || []).slice(0,5) : [];
+  const snap = (label, action) => ({ label, action: action || null, street, pot, board: boardFor(street), stacks: Object.assign({}, stacks), bets: Object.assign({}, bets) });
+  const out = [snap('Blinds' + (h.straddleAmount ? ' and straddle' : '') + ' posted')];
+  for (const action of h.actions || []) {
+    if (action.street !== street) { street = action.street; Object.keys(bets).forEach(seat => { bets[seat] = 0; }); }
+    const baseKind = action.kind.replace(' (raise)','');
+    if (!['fold','check'].includes(baseKind)) {
+      const target = Number(action.amount) || 0, delta = Math.max(0, target - (bets[action.seat] || 0));
+      const paid = Math.min(delta, stacks[action.seat] || 0); stacks[action.seat] -= paid; bets[action.seat] += paid; pot += paid;
+    }
+    out.push(snap(action.name + ' ' + (VERB[baseKind] || baseKind) + (action.amount ? ' ' + chipsText(action.amount) : ''), action));
+  }
+  const finalStacks = {};
+  h.players.forEach(player => { finalStacks[player.seat] = player.start + (h.net[player.seat] || 0); });
+  out.push({ label: handWinnerText(h), action: null, street: 'result', pot: 0, board: h.board || [], boards: h.boards || null, stacks: finalStacks, bets: {} });
+  return out;
+}
+
+function handMatchesFilters(h, marks, filters) {
+  const participant = filters.player === 'all' ? null : (h.players || []).find(player => player.name === filters.player);
+  const seat = participant ? participant.seat : null, net = seat === null ? 0 : (h.net[seat] || 0);
+  if (filters.bookmarked && !marks.has(h.no)) return false;
+  if (filters.allIn && !((h.actions || []).some(action => action.kind.startsWith('allin')) || Object.values(h.seats || {}).some(value => value.allIn))) return false;
+  if (filters.showdown && h.kind !== 'showdown') return false;
+  if (Number(filters.minPot) > 0 && h.pot < Number(filters.minPot)) return false;
+  if (filters.player !== 'all' && !participant) return false;
+  if (filters.result === 'won' && (seat === null || net <= 0)) return false;
+  if (filters.result === 'lost' && (seat === null || net >= 0)) return false;
+  return true;
+}
+
+function publicHandText(h) {
+  const lines = ['Poker Score · Hand #' + h.no, handWinnerText(h), 'Blinds ' + chipsText(h.sb) + '/' + chipsText(h.bb) + (h.straddleAmount ? ' · straddle ' + chipsText(h.straddleAmount) : '')];
+  (h.actions || []).forEach(action => lines.push((STREET_LABEL[action.street] || action.street) + ': ' + action.name + ' ' + (VERB[action.kind.replace(' (raise)','')] || action.kind) + (action.amount ? ' ' + chipsText(action.amount) : '')));
+  const boards = h.boards || (h.board ? [h.board] : []);
+  boards.forEach((board,index) => lines.push((boards.length > 1 ? 'Board ' + (index+1) : 'Board') + ': ' + board.map(cardText).join(' ')));
+  Object.keys(h.cards || {}).forEach(seat => lines.push((h.players.find(player => player.seat === Number(seat)) || {name:'?'}).name + ': ' + h.cards[seat].map(cardText).join(' ')));
+  return lines.join('\n');
+}
+
+async function sharePublicHand(h) {
+  const text = publicHandText(h);
+  if (navigator.share) { try { await navigator.share({ title: 'Poker hand #' + h.no, text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); toast('Public hand summary copied.'); }
+  catch (e) { prompt('Copy this public hand summary:', text); }
+}
+
+function replayPanel(h) {
+  const snapshots = replaySnapshots(h), current = Math.max(0, Math.min(snapshots.length - 1, ui.replay[h.no] === undefined ? snapshots.length - 1 : ui.replay[h.no]));
+  ui.replay[h.no] = current;
+  const state = snapshots[current], box = el('div', { className: 'replaybox', id: 'replay' + h.no });
+  const head = el('div', { className: 'replayhead' });
+  head.append(el('b', {}, 'Action replay ' + (current + 1) + '/' + snapshots.length), el('span', { className: 'muted' }, 'Pot ' + chipsText(state.pot)));
+  box.append(head, el('div', { className: 'replaylabel' }, state.label));
+  if (state.boards) state.boards.forEach((board,index) => { const row=el('div',{className:'replayboard'}); row.append(el('span',{className:'muted small'},'B'+(index+1)),boardRow(board,'sm'));box.append(row); });
+  else if (state.board && state.board.length) box.append(boardRow(state.board, 'sm'));
+  const stacks = el('div', { className: 'replaystacks' });
+  h.players.forEach(player => stacks.append(el('span', {}, player.name + ' ' + chipsText(state.stacks[player.seat] || 0))));
+  box.append(stacks);
+  const nav = el('div', { className: 'replaynav' });
+  const move = (label,index) => { const b=el('button',{className:'sec tiny',disabled:index===current},label); b.onclick=()=>{ui.replay[h.no]=index;render();};nav.append(b); };
+  move('⏮',0); move('‹',Math.max(0,current-1)); move('›',Math.min(snapshots.length-1,current+1)); move('⏭',snapshots.length-1);
+  box.append(nav);
+  return box;
+}
+
+function historyFilterControls(s, marks) {
+  const filters = ui.historyFilters, box = el('details', { className: 'more historyfilters', id: 'historyFilters' });
+
+  const active = (filters.player !== 'all') + filters.bookmarked + filters.allIn + filters.showdown + (filters.result !== 'all') + (Number(filters.minPot) > 0);
+  box.append(el('summary', {}, active ? active + ' active history filter' + (active === 1 ? '' : 's') : 'Filter hands'));
+  const player = el('select', { id: 'filterPlayer', style: 'width:100%;margin-bottom:6px' });
+  player.append(el('option', { value: 'all' }, 'All players'));
+  const seen = new Set();
+  s.hands.flatMap(hand => hand.players).forEach(item => { if (seen.has(item.name)) return; seen.add(item.name); player.append(el('option', { value: item.name }, item.name)); });
+  player.value = String(filters.player); player.onchange = () => { filters.player = player.value; render(); };
+  box.append(player);
+  const checks = [['bookmarked','Bookmarked only'],['allIn','All-in hands'],['showdown','Showdowns only']];
+  checks.forEach(([key,label]) => { const l=el('label',{className:'muted',style:'display:block;margin:6px 0'}), input=el('input',{type:'checkbox'}); input.checked=!!filters[key]; input.onchange=()=>{filters[key]=input.checked;render();}; l.append(input,document.createTextNode(label)); box.append(l); });
+  const result = el('select', { id: 'filterResult', style: 'width:100%;margin:6px 0' });
+  [['all','Any result'],['won','Selected player won'],['lost','Selected player lost']].forEach(([value,label])=>result.append(el('option',{value},label))); result.value=filters.result; result.onchange=()=>{filters.result=result.value;render();}; box.append(result);
+  const pot=el('input',{id:'filterMinPot',type:'number',inputMode:'numeric',min:0,placeholder:'Minimum pot',style:'width:100%;margin-bottom:6px'}); pot.value=filters.minPot||''; pot.onchange=()=>{filters.minPot=Math.max(0,Number(pot.value)||0);render();}; box.append(pot);
+  const reset=el('button',{className:'sec wide'},'Reset all filters'); reset.onclick=()=>{ui.historyFilters={player:'all',bookmarked:false,allIn:false,showdown:false,result:'all',minPot:0};render();}; box.append(reset);
+  return box;
 }
 function roundLine(d) {
   const row = el('div', { className: 'rounds', id: 'roundLine' });
@@ -6457,9 +6570,7 @@ function handHistoryCard(s) {
   card.append(el('h2', {}, 'Hand history'));
   if (!s.hands.length) { card.append(el('div', { className: 'muted' }, 'Finished hands appear here.')); return card; }
   const marks = markedHands();
-  const markFilter = el('button', { className: ui.onlyMarked ? 'gold tiny' : 'sec tiny', id: 'btnMarkedOnly', style: 'margin-bottom:8px' }, ui.onlyMarked ? '★ Showing bookmarked hands' : '☆ Show bookmarked only');
-  markFilter.onclick = () => { ui.onlyMarked = !ui.onlyMarked; render(); };
-  card.append(markFilter);
+  card.append(historyFilterControls(s, marks));
   const hl = highlights(s);
   if (hl.length) {
     const box = el('div', { className: 'highlights', id: 'highlights' });
@@ -6468,8 +6579,8 @@ function handHistoryCard(s) {
   }
   const latest = s.hands[s.hands.length - 1].no;
   const me = mySeat();
-  const reviewHands = s.hands.filter(h => !ui.onlyMarked || marks.has(h.no));
-  if (!reviewHands.length) card.append(el('div', { className: 'muted small' }, 'No bookmarked hands yet. Open a hand and tap Mark hand.'));
+  const reviewHands = s.hands.filter(h => handMatchesFilters(h, marks, ui.historyFilters));
+  if (!reviewHands.length) card.append(el('div', { className: 'muted small' }, 'No hands match the active filters.'));
   reviewHands.slice().reverse().slice(0, 50).forEach(h => {
     const open = ui.openHand === h.no || (ui.openHand === 'latest' && h.no === latest);
     const box = el('div', { className: 'hand' + (open ? ' open' : '') });
@@ -6486,6 +6597,17 @@ function handHistoryCard(s) {
       const mark = el('button', { className: marks.has(h.no) ? 'gold tiny' : 'sec tiny', style: 'margin-bottom:7px' }, marks.has(h.no) ? '★ Bookmarked' : '☆ Mark hand');
       mark.onclick = () => toggleMarkedHand(h.no);
       body.append(mark);
+      const shareHand = el('button', { className: 'sec tiny', style: 'margin:0 0 7px 6px' }, 'Share hand');
+      shareHand.onclick = () => sharePublicHand(h);
+      body.append(shareHand);
+      const localCards = localPrivateForHand(h.no);
+      if (localCards) {
+        const mine = el('div', { className: 'localcards' });
+        mine.append(el('b', {}, 'Your private cards · this phone only '));
+        localCards.cards.forEach(card => mine.append(cardEl(card, 'sm')));
+        body.append(mine);
+      }
+      body.append(replayPanel(h));
       h.actions.forEach(a => {
         if (a.street !== street) {
           street = a.street;
@@ -6591,6 +6713,8 @@ function perPlayerStats(s) {
 }
 const pctOf = (a, b) => (b ? Math.round(a / b * 100) + '%' : '-');
 const amt = v => (v === null ? '-' : chipsText(Math.round(v)));
+const positionText = (advanced, position) => { const p = advanced && advanced.byPosition && advanced.byPosition[position]; if (!p || !p.hands) return '-'; const value = Math.round(p.bb / p.hands * 100) / 100; return (value > 0 ? '+' : '') + value + ' BB/hand · ' + p.hands + ' hands'; };
+const streetActionText = (advanced, street) => { const s = advanced && advanced.byStreet && advanced.byStreet[street]; return s ? 'B ' + s.bets + ' · R ' + s.raises + ' · C ' + s.calls + ' · X ' + s.checks + ' · F ' + s.folds : '-'; };
 function renderStatsTab() {
   const s = currentStats();
   const c = el('div', { className: 'card' });
@@ -6624,6 +6748,14 @@ function renderStatsTab() {
     ['Aggression factor', p => p.advanced && p.advanced.aggFactor !== null ? String(p.advanced.aggFactor) : '-'],
     ['BB / 100 hands', p => p.advanced && p.advanced.bbPer100 !== null ? (p.advanced.bbPer100 > 0 ? '+' : '') + p.advanced.bbPer100 : '-'],
     ['Avg decision', p => p.advanced && p.advanced.avgDecisionSec !== null ? p.advanced.avgDecisionSec + ' s' : '-'],
+    ['Button result', p => positionText(p.advanced, 'BTN')],
+    ['Small blind result', p => positionText(p.advanced, 'SB')],
+    ['Big blind result', p => positionText(p.advanced, 'BB')],
+    ['Other positions', p => positionText(p.advanced, 'other')],
+    ['Preflop actions', p => streetActionText(p.advanced, 'preflop')],
+    ['Flop actions', p => streetActionText(p.advanced, 'flop')],
+    ['Turn actions', p => streetActionText(p.advanced, 'turn')],
+    ['River actions', p => streetActionText(p.advanced, 'river')],
     ['Win % when played', p => pctOf(p.winsPlayed, p.played)],
     ['Net total', p => (p.net > 0 ? '+' : '') + amt(p.net), p => p.net],
     ['Per hour', p => p.hourly === null ? '-' : (p.hourly > 0 ? '+' : '') + amt(p.hourly), p => p.hourly],
@@ -7127,6 +7259,7 @@ function openMenu() {
     settings('Show amounts as ' + (bbMode ? 'chips' : 'big blinds'), () => { closeModal(); toggleBB(); });
     const mine = group('Me');
     if (E.describe(game).dealt) mine('How my cards turn up…', () => dialogPeek(), 'sec', 'mnuPeek');
+    if (E.describe(game).dealt && privateHistory().length) mine('Clear my private-card history on this phone', () => { if (confirm('Clear your locally saved private cards from this phone?')) { closeModal(); clearPrivateHistory(); } }, 'sec', 'mnuClearPrivate');
     if (game.dealt && game.v8) mine('All-in Show: ' + ALLIN_STYLES[allInStyle()] + ' · ' + CHAOS_NAMES[chaosPick()] + (localStorage.getItem(CHAOS_MUTE) === '1' ? ' · muted' : '') + '…', () => dialogChaosPhone(), 'sec', 'mnuChaos');
     const myRailGrant = Object.entries(rail.grants).find(([, playerUid]) => playerUid === myUid());
     if (myRailGrant) mine('Stop sharing cards with ' + railDisplayName(myRailGrant[0]), () => { closeModal(); revokeRailGrant(myRailGrant[0]); }, 'sec', 'mnuStopRail');

@@ -76,7 +76,7 @@ test('functional V3 exposes advanced statistics and bookmarked hand review', asy
     assert.match(cash, new RegExp(metric.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
   assert.match(cash, /pokerV3MarkedHands/);
-  assert.match(cash, /Showing bookmarked hands/);
+  assert.match(cash, /Bookmarked only/);
   assert.match(cash, /Mark hand/);
 });
 
@@ -214,4 +214,42 @@ test('failed table cleanup cannot create an orphaned replacement table', async (
   assert.match(cash, /Try again before creating another table/);
   assert.doesNotMatch(cash, /someone else is hosting it\)\. Creating a new one/);
   assert.match(cash, /localStorage\.removeItem\(LAST_TABLE_KEY\)/);
+});
+
+test('Stage 4 hand review provides replay, combined filters, and public sharing', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /function replaySnapshots/);
+  assert.match(cash, /Action replay/);
+  assert.match(cash, /move\('⏮',0\)/);
+  assert.match(cash, /function historyFilterControls/);
+  for (const term of ['Bookmarked only','All-in hands','Showdowns only','Minimum pot','Reset all filters']) assert.match(cash,new RegExp(term));
+  assert.match(cash, /function sharePublicHand/);
+  assert.match(cash, /Public hand summary copied/);
+});
+
+test('public hand sharing excludes local private-card history', async () => {
+  const cash = await text('cash.html');
+  const start=cash.indexOf('function publicHandText');
+  const end=cash.indexOf('async function sharePublicHand',start);
+  const body=cash.slice(start,end);
+  assert.match(body,/h\.cards/);
+  assert.doesNotMatch(body,/localPrivate|privateHistory|PRIVATE_HISTORY_KEY/);
+});
+
+test('local private-card history is verified, identity-scoped, capped, clearable, and never written to Firebase', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash,/pokerV3PrivateHistory/);
+  assert.match(cash,/E\.holeMatches/);
+  assert.match(cash,/table: link\.gid, uid: myUid\(\)/);
+  assert.match(cash,/slice\(-200\)/);
+  assert.match(cash,/Clear my private-card history on this phone/);
+  assert.match(cash,/Your private cards · this phone only/);
+  assert.doesNotMatch(cash,/v3\/privateHistory/);
+});
+
+test('analytics UI exposes position and street action breakdowns', async () => {
+  const cash = await text('cash.html');
+  for (const label of ['Button result','Small blind result','Big blind result','Other positions','Preflop actions','Flop actions','Turn actions','River actions']) assert.match(cash,new RegExp(label));
+  assert.match(cash,/BB\/hand/);
+  assert.match(cash,/streetActionText/);
 });
