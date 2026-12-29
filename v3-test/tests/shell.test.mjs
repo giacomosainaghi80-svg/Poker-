@@ -8,9 +8,9 @@ const text = async path => readFile(new URL(path, ROOT), 'utf8');
 test('V3 has every public runtime asset', async () => {
   const required = [
     'index.html', 'cash.html', 'point.html',
-    'styles.css', 'cash-v3.css', 'point-v3.css', 'all-in-show.css', 'manifest.webmanifest', 'sw.js',
+    'styles.css', 'cash-v3.css', 'point-v3.css', 'manifest.webmanifest', 'sw.js',
     'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
-    'src/register-sw.js', 'src/home.js', 'src/lib.js', 'src/all-in-show.js',
+    'src/register-sw.js', 'src/home.js', 'src/lib.js',
     'src/core/odds.js', 'src/core/engine.js', 'src/core/dealer.js', 'src/core/stats.js', 'src/core/sync.js',
   ];
   for (const file of required) {
@@ -30,7 +30,7 @@ test('live active-hand layout is constrained to the dynamic viewport', async () 
 });
 
 test('V3 public runtime does not reuse a V2 local-storage namespace', async () => {
-  const sources = await Promise.all([text('src/home.js'), text('src/all-in-show.js'), text('sw.js')]);
+  const sources = await Promise.all([text('src/home.js'), text('sw.js')]);
   assert.doesNotMatch(sources.join('\n'), /pokerV2|pokerScoreV2/);
 });
 

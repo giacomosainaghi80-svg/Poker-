@@ -1,0 +1,99 @@
+# V3 All-in Show specification
+
+## Mental model
+
+All-in Show is one presentation system controlled only by intensity:
+
+- Off
+- Mild (default)
+- Spicy
+- Acid Trip
+
+Christmas is an optional theme applied to the selected intensity. It is not an intensity level.
+
+Presentation is local and never changes game state. Every phone derives its schedule from shared server-timestamped hand events. Under normal connectivity, phones should finish within two seconds of one another unless somebody skips or fast-forwards locally.
+
+## Eligibility
+
+All-in Show requires an all-in or a state where no further betting is possible.
+
+Pot significance is:
+
+```text
+pot / median total buy-in of players still in the hand
+```
+
+This raises the trigger threshold naturally after rebuys.
+
+- Mild: significance at least 1.0
+- Spicy: significance at least 0.5
+- Acid Trip: any meaningful all-in
+
+## Mild
+
+Mild is a polished card-room presentation for important all-ins.
+
+- Only premium and special starting hands receive full introductions.
+- Other hands turn up cleanly with a short stamp or no intro.
+- River suspense runs only while more than one player can still win.
+- River, showdown, and final result form one sequence.
+- Average major moment: roughly 2–3 seconds.
+- Complete sequence cap: 10 seconds.
+- Visuals use textured felt, controlled light, depth, restrained particles, and accurate facts.
+
+## Spicy
+
+Spicy uses the same poker logic with more opportunities and stronger treatment.
+
+- More named hands receive introductions.
+- More color, movement, particles, jokes, and full-screen moments.
+- Importance still controls the largest treatment.
+- Complete sequence cap: 16 seconds.
+
+## Acid Trip
+
+Acid Trip is intentionally unserious and easy to trigger.
+
+- Surreal transitions, chromatic separation, flips, zooms, kaleidoscope, and dense effects are allowed.
+- Poker cards, suits, numbers, and required controls remain readable.
+- Importance still reserves the rarest treatment.
+- Complete sequence cap: 25 seconds.
+
+## Importance and rare moments
+
+Importance combines:
+
+- Pot significance
+- Equity swing
+- Final-hand rarity
+- Number of players
+- Repeated personal/session stories
+
+The largest effects are reserved for high importance. A small hidden catalog of rare moments may unlock for exceptional combinations. The catalog is intentionally not listed in user-facing settings.
+
+## Personal statistics
+
+Local per-table history may produce accurate player-specific callbacks, including:
+
+- The same opponent rivering a player repeatedly
+- Repeated all-in losses after leading on the turn
+- Win streaks, revenge, coolers, and unusually large pots
+
+These statistics remain local to the phone and are not added to shared Firebase history.
+
+## River and showdown
+
+- Do not hold the river when only one player can win.
+- Do not create fake suspense for a drawing-dead hand.
+- If hands are shown at the river, merge card presentation into the showdown.
+- A winner change on the river may receive stronger treatment.
+- Final facts use only calculated odds, outs, hand rarity, pot size, and session statistics.
+
+## Controls and safety
+
+- Skip is always visible during a presentation.
+- Mild also supports tap-to-fast-forward away from interactive controls.
+- Skip affects only that phone.
+- A required poker decision clears visual obstruction immediately.
+- Reduced-motion and low-performance fallbacks keep information while reducing effects.
+- Turn sound defaults on; every phone may mute All-in Show sound independently.

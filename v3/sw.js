@@ -1,4 +1,4 @@
-const CACHE = 'poker-score-v3-shell-26';
+const CACHE = 'poker-score-v3-shell-27';
 const SHELL = [
   './',
   './index.html',
@@ -7,7 +7,6 @@ const SHELL = [
   './styles.css',
   './cash-v3.css',
   './point-v3.css',
-  './all-in-show.css',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png',
@@ -15,7 +14,6 @@ const SHELL = [
   './src/register-sw.js',
   './src/home.js',
   './src/lib.js',
-  './src/all-in-show.js',
   './src/core/odds.js',
   './src/core/engine.js',
   './src/core/dealer.js',

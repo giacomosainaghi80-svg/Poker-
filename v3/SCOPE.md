@@ -54,15 +54,20 @@
 
 ### All-in Show
 
-- Preserve the playful V2 mentality while replacing its visual system.
-- Levels: Off, Mild, Spicy, Acid trip, and Christmas.
-- Mild is the default unless changed during implementation review.
-- Per-phone intensity and sound controls.
-- Tap or explicit Skip always ends the local presentation.
-- Situation-aware moments include coolers, one-outers, runner-runner results, drawing dead, chopped pots, aces cracked, hero calls, revenge, streaks, and large-pot wins.
-- Main and side pots are presented separately and accurately.
-- Animations are display-only and never control game progression or synchronization.
-- Spectator screens may use a longer broadcast presentation than player screens.
+- One intensity model: Off, Mild, Spicy, and Acid Trip. Mild is the default.
+- Christmas is an optional theme applied to any intensity, not a separate level.
+- Mild requires an all-in pot worth at least the median total buy-in of players still involved; Spicy uses half that threshold; Acid Trip may trigger on any meaningful all-in.
+- More rebuys increase the median buy-in and therefore the pot required to trigger Mild or Spicy.
+- Premium-hand intros, river suspense, and showdown are one integrated timeline. Do not hold a river when only one player can still win.
+- Importance combines pot significance, equity swing, hand rarity, player count, and recurring local session stories.
+- The largest treatments are reserved for genuinely exceptional moments; a hidden rare-moment catalog preserves surprise.
+- Local per-table facts may reference repeated river losses, all-ins lost while ahead, streaks, revenge, coolers, and large pots.
+- Per-phone intensity and sound controls may lower or disable the table presentation.
+- An explicit Skip control is always available; Mild also supports tap-to-fast-forward.
+- Presentation is local and never controls game state. Shared event timestamps keep normal timelines within two seconds unless a phone skips or fast-forwards.
+- Complete sequence caps are 10 seconds for Mild, 16 for Spicy, and 25 for Acid Trip.
+- Required poker decisions clear obstructive effects immediately. Reduced-motion and performance fallback retain poker information.
+- Main and side pots, odds, cards, and facts remain mathematically accurate.
 
 ### Statistics and review
 

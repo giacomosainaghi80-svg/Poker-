@@ -538,7 +538,6 @@
   .banner.err { background:#7f1d1d; }
 </style>
 <link rel="stylesheet" href="cash-v3.css">
-<link rel="stylesheet" href="all-in-show.css">
 </head>
 <body>
 <div class="topbar" id="subtitle"><a href="./">← Games</a><span class="title">♠ Cash game</span></div>
@@ -547,7 +546,6 @@
 <div class="version-switch" id="cashVersion"><strong>Version 3</strong><span aria-hidden="true"> · </span><a id="v2CashLink" href="../v2/cash.html">Open V2</a></div>
 <div id="modal" class="modal hidden"><div class="box" id="modalBox"></div></div>
 <div id="toast" class="toast hidden"></div>
-<div id="v3ShowRoot"></div>
 
 <script>
 // ---- odds.js
@@ -916,6 +914,9 @@
     if (!isInt(cfg.sb) || cfg.sb < 1) throw new Error('small blind must be a whole number of at least 1');
     if (!isInt(cfg.startChips) || cfg.startChips < 1) throw new Error('starting chips must be a whole number of at least 1');
     const levelMinutes = cfg.levelMinutes > 0 ? cfg.levelMinutes : 0;
+    const legacyChristmas = (cfg.engineVersion || 0) >= 9 && cfg.chaos === 4;
+    const chaos = (cfg.engineVersion || 0) >= 8 && isInt(cfg.chaos) && cfg.chaos >= 0 && cfg.chaos <= 3 ? cfg.chaos : legacyChristmas ? 1 : 0;
+    const chaosTheme = cfg.chaosTheme === 'xmas' || legacyChristmas ? 'xmas' : null;
     return {
       v: VERSION, multi: true, host: cfg.host, coHost: null, startChips: cfg.startChips,
       turnClock: isInt(cfg.turnClock) && cfg.turnClock > 0 && cfg.turnClock <= 600 ? cfg.turnClock : 0,
@@ -923,7 +924,7 @@
       keepStack: (cfg.engineVersion || 0) >= 6,   // a player who left and sits down again gets their old stack back
       v7: (cfg.engineVersion || 0) >= 7, rebuyChoice: (cfg.engineVersion || 0) >= 7 && !!cfg.rebuyChoice, money: moneyOf(cfg.money),
       v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, v13: (cfg.engineVersion || 0) >= 13, straddleAllowed: (cfg.engineVersion || 0) >= 13 && !!cfg.straddleAllowed, nextStraddle: null, runTwiceAllowed: (cfg.engineVersion || 0) >= 12 && cfg.runTwiceAllowed !== false, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false, autoCoHost: (cfg.engineVersion || 0) >= 8 && !!cfg.autoCoHost,
-      chaos: (cfg.engineVersion || 0) >= 8 && isInt(cfg.chaos) && cfg.chaos >= 0 && cfg.chaos <= ((cfg.engineVersion || 0) >= 9 ? 4 : 3) ? cfg.chaos : 0, showdown: (cfg.engineVersion || 0) >= 8 && SHOWDOWNS.includes(cfg.showdown) ? cfg.showdown : 'choose',
+      chaos, chaosTheme, showdown: (cfg.engineVersion || 0) >= 8 && SHOWDOWNS.includes(cfg.showdown) ? cfg.showdown : 'choose',
       dealt: !!cfg.dealt, hints: cfg.hints !== false,
       voidMinutes: isInt(cfg.voidMinutes) && cfg.voidMinutes > 0 && cfg.voidMinutes <= 60 ? cfg.voidMinutes : 0,
       players: Array.from({ length: MAX_PLAYERS }, (_, i) => ({ seat: i, name: '', chips: 0, buyIn: 0, status: 'empty', uid: null, sittingOut: false })),
@@ -1840,7 +1841,12 @@
         if (o.turnClock !== undefined) { if (!isInt(o.turnClock) || o.turnClock < 0 || o.turnClock > 600) return fail('turn clock must be 0 to 600 seconds'); st.turnClock = o.turnClock; }
         if (o.autoDeal !== undefined) st.autoDeal = !!o.autoDeal;
         if (o.hints !== undefined) st.hints = !!o.hints;
-        if (o.chaos !== undefined) { if (!st.v8) return fail('this table was created with an older version'); if (!isInt(o.chaos) || o.chaos < 0 || o.chaos > (st.v9 ? 4 : 3)) return fail('chaos is 0 to ' + (st.v9 ? 4 : 3)); st.chaos = o.chaos; }   // 4 = Christmas (engine 9)
+        if (o.chaos !== undefined) {
+          if (!st.v8) return fail('this table was created with an older version');
+          if (o.chaos === 4 && st.v9) { st.chaos = 1; st.chaosTheme = 'xmas'; }
+          else { if (!isInt(o.chaos) || o.chaos < 0 || o.chaos > 3) return fail('All-in Show intensity is 0 to 3'); st.chaos = o.chaos; }
+        }
+        if (o.chaosTheme !== undefined) { if (!st.v8) return fail('this table was created with an older version'); if (o.chaosTheme !== null && o.chaosTheme !== '' && o.chaosTheme !== 'xmas') return fail('unknown All-in Show theme'); st.chaosTheme = o.chaosTheme === 'xmas' ? 'xmas' : null; }
         if (o.autoCoHost !== undefined) { if (!st.v8) return fail('this table was created with an older version'); st.autoCoHost = !!o.autoCoHost; }
         if (o.money !== undefined) st.money = moneyOf(o.money);
         if (o.rebuyChoice !== undefined) { if (!st.v7) return fail('this table was created with an older version'); st.rebuyChoice = !!o.rebuyChoice; }
@@ -1939,7 +1945,7 @@
       lastAction: h && h.lastAction ? h.lastAction : null, requests: st.requests || [],
       nextButton: h ? null : nextButtonOf(st),
       dealt: !!st.dealt, hints: st.hints !== false, voidMinutes: st.voidMinutes || 0,
-      resets: st.resets || [], payouts: st.payouts || [], v8: !!st.v8, v9: !!st.v9, v10: !!st.v10, v11: !!st.v11, v12: !!st.v12, v13: !!st.v13, straddleAllowed: !!st.straddleAllowed, nextStraddle: st.nextStraddle ? clone(st.nextStraddle) : null, nextUtgSeat: h ? null : nextHandPositions(st).utgSeat, straddleSeat: h ? h.straddleSeat : null, straddleAmount: h ? h.straddleAmount : 0, runTwiceAllowed: !!st.runTwiceAllowed, runTwice: h && h.runTwice ? clone(h.runTwice) : null, sbSteps: !!st.sbSteps, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0,
+      resets: st.resets || [], payouts: st.payouts || [], v8: !!st.v8, v9: !!st.v9, v10: !!st.v10, v11: !!st.v11, v12: !!st.v12, v13: !!st.v13, straddleAllowed: !!st.straddleAllowed, nextStraddle: st.nextStraddle ? clone(st.nextStraddle) : null, nextUtgSeat: h ? null : nextHandPositions(st).utgSeat, straddleSeat: h ? h.straddleSeat : null, straddleAmount: h ? h.straddleAmount : 0, runTwiceAllowed: !!st.runTwiceAllowed, runTwice: h && h.runTwice ? clone(h.runTwice) : null, sbSteps: !!st.sbSteps, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0, chaosTheme: st.chaosTheme || null,
       showdown: st.showdown || 'choose', handShowdown: h && h.showdown ? h.showdown : null,
       board: h && h.board ? h.board.slice() : [], boards: h && h.boards ? h.boards.map(board => board.slice()) : null, dealRun: h && Number.isInteger(h.dealRun) ? h.dealRun : 0, cards: h && h.cards ? clone(h.cards) : {}, mucked: h && h.mucked ? clone(h.mucked) : {},
       showTurn: h && h.phase === 'show' ? h.showTurn : null, dealer: h && h.dealer ? h.dealer : null, dealerLocked: !!(h && h.dealerLocked), fallback: h && h.fallback ? clone(h.fallback) : null,
@@ -2816,6 +2822,7 @@
     }
     // one more line: tonight's numbers or a true fact about this app
     const extra = [], N = r.night;
+    if (Array.isArray(r.personal)) extra.push(...r.personal);
     if (N && N.hands >= 3) {
       if (N.wins >= 2) extra.push(fill(tmpl(['{n} has won {k} of {t} hands tonight. Suspicious.', '{k} pots out of {t} for {n} tonight. Someone check the sleeves.']), { n: who, k: N.wins, t: N.hands }));
       if (N.allins >= 2) extra.push(fill(tmpl(['All-in number {k} tonight for {n}. Commitment issues: none.', '{n}: {k} all-ins tonight. The fold button misses {obj}.']), { n: who, k: N.allins, obj: V.obj }));
@@ -2873,6 +2880,7 @@
     shownot: ['{name}: {hand}. Not enough. Embarrassing.', '{name} showed {hand}. Why though.', '{name}: {hand}. Should have mucked, bestie.'],
     muck: ['{name} mucked. Coward\'s way out. Smart though.', '{name} threw them away. We\'ll never know (it was trash).'],
     famous: ['{line}'],
+    rare: ['{title}. {name} found something the table does not show often.', '{title}. Save this one; the deck may never do it again.', '{name} just unlocked {title}. Nobody knows what the next one is.'],
     final: ['{line}'],
     made: ['{line}'],
     premium: ['{name} has a premium hand. Act natural. Everyone can see your face.'],
@@ -2984,7 +2992,8 @@
         if (loser !== undefined && last[loser] >= 0.8) out.push({ type: 'badbeat', seat: loser, loser: name(loser), pct: last[loser], me: loser === now.me, winner: w });
       }
       // what the winner won with, and how unlikely it was
-      if (Number.isInteger(r.cat)) out.push({ type: 'final', seat: w, name: w === now.me ? 'You' : name(w), tier: FINAL[Math.min(9, r.cat)], cat: r.cat, me: w === now.me, cards: r.cards ? r.cards[w] : null, bigPot: !!r.bigPot });
+      if (Number.isInteger(r.cat)) out.push({ type: 'final', seat: w, name: w === now.me ? 'You' : name(w), tier: FINAL[Math.min(9, r.cat)], cat: r.cat, me: w === now.me, cards: r.cards ? r.cards[w] : null, bigPot: !!r.bigPot, importance: r.importance || 0, rare: !!r.rare });
+      if (r.rare && r.rareTitle) out.push({ type: 'rare', title: r.rareTitle, name: w === now.me ? 'You' : name(w), importance: r.importance || 0 });
       if (r.eqTurn && r.eqTurn[w] !== undefined && r.eqTurn[w] < 0.5 && !r.split) out.push({ type: 'rivered', seat: w, name: name(w), pct: r.eqTurn[w] });
       if (r.eqStart && r.eqStart[w] !== undefined && r.eqStart[w] < 0.25 && !r.split) out.push({ type: 'fromdead', seat: w, name: name(w), pct: r.eqStart[w] });
       if (!r.split) { const lines = facts(r, w, name, now.me); if (lines.length) out.push({ type: 'facts', lines }); }
@@ -3296,11 +3305,13 @@
     const L = lvl === undefined ? level : lvl;
     if (theme === 'xmas' && L >= 1) { /* Christmas: always a show */ }
     else if (L < 1) { nextRiver = { key: 'flip', text: 'The river…', burst: ['✨'] }; return 2000; }
-    const pool = RIVERS.concat(ACID_RIVERS);
+    const mildKeys = new Set(['chest', 'letter', 'magic']);
+    const spicyExtra = new Set(['wheel', 'curtain', 'crystal', 'gacha']);
+    const pool = L === 1 ? RIVERS.filter(item => mildKeys.has(item.key)) : L === 2 ? RIVERS.concat(ACID_RIVERS.filter(item => spicyExtra.has(item.key))) : RIVERS.concat(ACID_RIVERS);
     let v; do { v = theme === 'xmas' && Math.random() < 0.5 ? PRESENT_SHOW : pool[Math.floor(Math.random() * pool.length)]; } while (v.key === lastRiver && pool.length > 1);
     lastRiver = v.key; nextRiver = v;
-    if (notAllIn) return v.ms ? v.ms - (L >= 3 ? 800 : 1400) : (L >= 3 ? 3000 : 1600);   // normal hands: quicker, so the betting flows
-    return v.ms ? v.ms - (L >= 3 ? 0 : 600) : (L >= 3 ? 4200 : 3400);   // Mild shows run as long as Spicy ones
+    const base = v.ms || (L === 1 ? 2300 : L === 2 ? 3400 : 4600);
+    return notAllIn ? Math.max(1200, base - (L === 3 ? 900 : 700)) : base;
   }
   const el = (cls, text, parent) => { const d = document.createElement('div'); d.className = cls; if (text) d.textContent = text; if (parent) parent.append(d); return d; };
   const redOf = c => (c & 3) === 1 || (c & 3) === 2;
@@ -3479,17 +3490,17 @@
 
   // ------------------------------------------------------------------ the show: one reaction per moment, scaled by level
   const pctOf = x => Math.round(x * 100) + '%';
-  const takeover = m => (level === 3 ? true : level === 2 ? !!m.bigPot : m.cat >= 6);   // Acid every showdown, Spicy big pots, Mild full house+
+  const takeover = m => level === 3 ? (m.importance || 0) >= 35 : level === 2 ? (m.importance || 0) >= 60 : (m.importance || 0) >= 80 && m.cat >= 5;
   function play(moments, ctx) {
     if (!level || !moments.length) return;
     const lines = (k, v) => bubble(fill(pick(LINES[k]), v || {}));
     const n = k => Math.round(k * [0, 1.4, 2.6, 4][level]);
     let spoke = false;
     // jokes only once the hand is over (owner: less text during the hand)
-    const END = ['final', 'made', 'youwin', 'youlose', 'win', 'badbeat', 'chop', 'famouswin', 'cracked', 'kingsaces', 'rivered', 'fromdead', 'cooler', 'onfire', 'revenge', 'hero'];
+    const END = ['final', 'rare', 'made', 'youwin', 'youlose', 'win', 'badbeat', 'chop', 'famouswin', 'cracked', 'kingsaces', 'rivered', 'fromdead', 'cooler', 'onfire', 'revenge', 'hero'];
     const say = (k, v) => { if (!spoke && END.includes(k)) { if (theme === 'xmas' && v && v.name && Math.random() < 0.6) bubble(fill(pick(XMAS_LINES), v)); else lines(k, v); spoke = true; } };
     // Mild: emoji only when something crazy happens (plus the intros, the river show and the showdown)
-    const CRAZY = ['comeback', 'suckout', 'rise', 'worstup', 'badbeat', 'rivered', 'fromdead', 'cooler', 'cracked', 'kingsaces', 'famouswin', 'hero', 'revenge', 'onfire'];
+    const CRAZY = ['comeback', 'suckout', 'rise', 'worstup', 'badbeat', 'rivered', 'fromdead', 'cooler', 'cracked', 'kingsaces', 'famouswin', 'hero', 'revenge', 'onfire', 'rare'];
     setTimeout(() => { handEmoji = false; }, 0);
     for (const m of moments) {
       if (level === 1) handEmoji = CRAZY.includes(m.type);
@@ -3581,6 +3592,14 @@
           if (pw >= 7) { shake(2); flash('rgba(255,255,255,.4)'); } else if (pw >= 4) shake(1);
           sound(pw <= 1 ? 'sad' : pw <= 3 ? 'coin' : pw >= 8 ? 'airhorn' : 'fanfare'); if (pw >= 9) sound('boom');
           spoke = false; say('final', { line: fill(pick(t.lines), { name: m.name }) });
+          break;
+        }
+        case 'rare': {
+          hype(m.title); stamp(m.title, '#facc15', true); sound('fanfare'); sound('boom'); pop('#facc15', 10);
+          burst(['✨', '💎', '🃏', '🔐', '🌌'], n(24));
+          if (level >= 2) { diag(m.title); huePulse(); flash('rgba(250,204,21,.36)'); }
+          if (level >= 3) { kaleido(3200); spiral(['✨', '💎', '🃏']); zoom(5); document.body.classList.add('cx-chroma'); setTimeout(() => document.body.classList.remove('cx-chroma'), 2600); }
+          spoke = false; say('rare', { title: m.title, name: m.name });
           break;
         }
         case 'rivered': stamp('RIVERED!', '#a855f7', true); rain(['🌊', '🛶', '🎣', '🤿'], n(20)); sound('airhorn'); if (level >= 2) diag('RIVERED');
@@ -3692,15 +3711,14 @@
   function setBubbleLow(on) { bubbleLow = !!on; }
 
   // how long a hand's turn-up lasts on each phone (ms): plain hand, lower pair, the ducks, other famous or top-5% hands
-  const INTRO_MS = 4500, SPICY_MS = 3000;
-  // Mild: the full-screen intro only for the main hands and the owner's own (the rest get a stamp)
-  const MILD_INTRO = new Set(['AA', 'KK', 'QQ', 'JJ', 'TT', '99', '88', '77', '66', '55', '44', '33', '22', 'K9', 'K8', 'AK', 'AKs', '72', 'J5h', 'JTs', '69']);
-  const shortIntro = (f, lvl) => (lvl === 1 ? !MILD_INTRO.has(f.key) : !!f.simple);   // a stamp instead of the full-screen intro
+  const INTRO_MS = [0, 2500, 3400, 4800];
+  const MILD_INTRO = new Set(['AA', 'KK', 'QQ', 'JJ', 'TT', 'AK', 'AKs', 'J5h', 'JTs']);
+  const shortIntro = (f, lvl) => (lvl === 1 ? !MILD_INTRO.has(f.key) : !!f.simple);
   function introMs(cards, level) {
     const f = famous(cards);
-    if (f && shortIntro(f, level)) return level === 1 ? 1800 : 2400;
-    if (f || (tierOf(cards) === 10 && level >= 3)) return INTRO_MS + 300;          // every full-screen hand intro: 4.5 s   // the full-screen intro, then a beat
-    return level === 1 ? 1000 : 1400;
+    if (f && shortIntro(f, level)) return level === 1 ? 900 : level === 2 ? 1500 : 2100;
+    if (f || (tierOf(cards) === 10 && level >= 3)) return INTRO_MS[level] + 250;
+    return level === 1 ? 700 : level === 2 ? 1100 : 1600;
   }
   function clearCover() {
     busyEnd = 0;
@@ -4033,14 +4051,16 @@ let setup = (() => {
       s.voidOn = !!s.voidOn;
       if (!(s.voidMins >= 1)) s.voidMins = 3;
       if (!E.SHOWDOWNS.includes(s.showdown)) s.showdown = 'choose';
+      if (s.chaos === 4) { s.chaos = 1; s.chaosTheme = 'xmas'; }
       if (!(Number.isInteger(s.chaos) && s.chaos >= 0 && s.chaos <= 3)) s.chaos = 1;
+      if (s.chaosTheme !== 'xmas') s.chaosTheme = null;
       if (s.runTwiceAllowed === undefined) s.runTwiceAllowed = true;
       if (s.straddleAllowed === undefined) s.straddleAllowed = false;
       return s;
     }
   } catch (e) { /* use defaults */ }
   return { where: 'multi', chips: 1000, sb: 10, timerOn: false, minutes: 15, clockOn: false, clockSecs: 45, hostName: '', hints: true, voidOn: false, voidMins: 3, rebuyChoice: false, money: null, showdown: 'choose',
-    players: [1, 2, 3].map(() => ({ uid: ++uid, name: '', chips: 1000 })), chaos: 1, runTwiceAllowed: true, straddleAllowed: false };
+    players: [1, 2, 3].map(() => ({ uid: ++uid, name: '', chips: 1000 })), chaos: 1, chaosTheme: null, runTwiceAllowed: true, straddleAllowed: false };
 })();
 const saveSetup = () => localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
 
@@ -4176,7 +4196,8 @@ function renderSetup() {
   if (DEALT_PAGE) {
     const pace = runPace();
     summary.push('all-in ' + (pace === 'tap' ? 'tap per card' : pace + ' s per card'), setup.runTwiceAllowed !== false ? 'run twice allowed' : 'run once only', SHOWDOWN_SHORT[setup.showdown] || SHOWDOWN_SHORT.choose, setup.hints !== false ? 'hints on' : 'hints off');
-    if (setup.chaos) summary.push('chaos: ' + CHAOS_NAMES[setup.chaos].toLowerCase());
+    if (setup.chaos) summary.push('All-in Show: ' + CHAOS_NAMES[setup.chaos].toLowerCase());
+    if (setup.chaosTheme === 'xmas') summary.push('Christmas theme');
   }
   const more = el('details', { className: 'more', id: 'moreOptions' });
   more.open = !!ui.setupMore;
@@ -4193,11 +4214,12 @@ function renderSetup() {
     showdownRow(more, 'inShowdown', setup.showdown, v => { setup.showdown = v; saveSetup(); renderSetup(); });
     check(more, 'inRunTwice', setup.runTwiceAllowed !== false, 'Allow players to request Run it twice after an all-in', on => { setup.runTwiceAllowed = on; saveSetup(); renderSetup(); });
     const cr = el('div', { style: 'margin:8px 0' });
-    cr.append(el('label', { className: 'muted', htmlFor: 'inChaos', style: 'display:block;margin-bottom:4px' }, 'Chaotic all-ins 🤪'));
+    cr.append(el('label', { className: 'muted', htmlFor: 'inChaos', style: 'display:block;margin-bottom:4px' }, 'All-in Show intensity'));
     const cs = chaosSelect('inChaos', setup.chaos || 0);
     cs.onchange = () => { setup.chaos = Number(cs.value); saveSetup(); renderSetup(); };
-    cr.append(cs, el('div', { className: 'muted small', id: 'inChaosHelp', style: 'margin-top:4px' }, setup.chaos ? CHAOS_HELP[setup.chaos] + ' Each phone can turn it down or mute it.' : 'Silly effects, sounds and roasts during all-ins and river showdowns.'));
+    cr.append(cs, el('div', { className: 'muted small', id: 'inChaosHelp', style: 'margin-top:4px' }, setup.chaos ? CHAOS_HELP[setup.chaos] + ' Each phone can lower it or mute sound.' : 'Normal cards and results, without special presentation.'));
     more.append(cr);
+    check(more, 'inChaosChristmas', setup.chaosTheme === 'xmas', 'Christmas theme (uses the selected intensity)', on => { setup.chaosTheme = on ? 'xmas' : null; saveSetup(); renderSetup(); });
     check(more, 'inHints', setup.hints !== false, 'Show players what they have ("Pair of eights")', on => { setup.hints = on; saveSetup(); renderSetup(); });
     if (setup.clockOn) numberRow(more, 'Cancel a hand after the dealer is gone (minutes)', 'inVoidMins', setup.voidMins, v => { setup.voidMins = v; saveSetup(); });
   }
@@ -4340,7 +4362,7 @@ async function createTable(force) {
     }
     if (DEALT_PAGE && setup.clockOn && !(Number.isInteger(setup.voidMins) && setup.voidMins >= 1 && setup.voidMins <= 60)) throw new Error('The cancel time must be 1 to 60 minutes.');
     const config = { sb, startChips: chips, levelMinutes: setup.timerOn ? setup.minutes : 0, turnClock: setup.clockOn ? setup.clockSecs : 0, engineVersion: E.VERSION, straddleAllowed: !!setup.straddleAllowed, runTwiceAllowed: DEALT_PAGE && setup.runTwiceAllowed !== false, money: setup.money || null, sbSteps: setup.sbSteps !== false, rebuyChoice: !!setup.rebuyChoice, autoCoHost: !!setup.autoCoHost };
-    if (DEALT_PAGE) Object.assign(config, { dealt: true, runTwiceAllowed: setup.runTwiceAllowed !== false, chaos: setup.chaos || 0, showdown: setup.showdown || 'choose', hints: setup.hints !== false, voidMinutes: setup.clockOn ? (setup.voidMins || 2) : 0 });
+    if (DEALT_PAGE) Object.assign(config, { dealt: true, runTwiceAllowed: setup.runTwiceAllowed !== false, chaos: setup.chaos || 0, chaosTheme: setup.chaosTheme === 'xmas' ? 'xmas' : null, showdown: setup.showdown || 'choose', hints: setup.hints !== false, voidMinutes: setup.clockOn ? (setup.voidMins || 2) : 0 });
     const t = await SY.createTable(fb.be, config);
     const name = creatorName || 'You';
     autoClaim = name; localStorage.setItem(NAME_KEY, name);
@@ -4663,49 +4685,6 @@ function v3CardCode(card) {
   return ranks[card >> 2] + suits[card & 3];
 }
 
-function maybeV3AllInShow(d) {
-  const r = game && game.lastResult;
-  const showLevel = chaosPick();
-  if (!r || d.phase !== 'idle' || !game.dealt || showLevel <= 0 || allInStyle() === 'classic' || !window.PokerAllInShow) return;
-  if (ui.v3WatchedHand !== r.hand || ui.v3ShowHand === r.hand || r.kind !== 'showdown' || !r.info) return;
-  const allIn = Object.values(r.info.seats || {}).some(seat => seat.allIn);
-  const shownSeats = Object.keys(r.cards || {}).map(Number).filter(seat => r.cards[seat] && r.cards[seat].length === 2);
-  const boards = r.boards && r.boards.length === 2 ? r.boards : [r.board];
-  if (!allIn || shownSeats.length < 2 || boards.some(board => !board || board.length !== 5)) return;
-  ui.v3ShowHand = r.hand;
-  const totalPot = Object.values(r.info.seats).reduce((sum, seat) => sum + seat.total, 0);
-  const winners = new Set(), paid = {};
-  (r.pots || []).filter(pot => !pot.uncalled).forEach(pot => Object.keys(pot.shares || {}).forEach(seat => { winners.add(Number(seat)); paid[seat] = (paid[seat] || 0) + pot.shares[seat]; }));
-  let equity;
-  if (r.runTwice) equity = shownSeats.map(seat => totalPot ? (paid[seat] || 0) / totalPot : 0);
-  else equity = PokerOdds.runout(shownSeats.map(seat => r.cards[seat]), r.board.slice(0, 4)).eq;
-  const winnerNames = [...winners].map(pname);
-  const winnerEquity = Math.min(...shownSeats.filter(seat => winners.has(seat)).map(seat => equity[shownSeats.indexOf(seat)]));
-  const moment = r.runTwice ? (winners.size === 1 ? 'Scoop' : 'Split boards') : winners.size > 1 ? 'Chopped pot' : winnerEquity < .25 ? 'Rivered' : 'All-in result';
-
-  const winner = [...winners][0];
-  const handName = winner !== undefined && r.names && r.names[winner] ? lowerFirst(r.names[winner]) : 'the best hand';
-  const labels = ['Off', 'Mild', 'Spicy', 'Acid trip', 'Christmas'];
-  const data = {
-    pot: totalPot,
-    boards: boards.map(board => board.map(v3CardCode)),
-    board: boards[0].map(v3CardCode),
-    moment,
-    levelLabel: labels[showLevel] || 'All-in',
-    description: r.runTwice ? (winners.size === 1 ? winnerNames[0] + ' won both boards.' : winnerNames.join(' & ') + ' shared the two boards.') : winnerNames.join(' & ') + (winners.size > 1 ? ' split the pot.' : ' won with ' + handName + '.'),
-    players: shownSeats.map((seat, index) => ({
-      name: pname(seat),
-      cards: r.cards[seat].map(v3CardCode),
-      equity: Math.round(equity[index] * 100),
-      hand: r.runTwice && r.boardNames ? 'B1 ' + r.boardNames[0][seat] + ' · B2 ' + r.boardNames[1][seat] : (r.names && r.names[seat] ? r.names[seat] : PokerOdds.handName(r.cards[seat].concat(r.board))),
-      winner: winners.has(seat),
-    })),
-  };
-  setTimeout(() => {
-    const root = document.getElementById('v3ShowRoot');
-    if (root && game && game.lastResult && game.lastResult.hand === r.hand) window.PokerAllInShow.showAllIn(root, data);
-  }, 80);
-}
 
 const TURN_SOUND_KEY = 'pokerV3TurnSound';
 const turnSoundOn = () => localStorage.getItem(TURN_SOUND_KEY) !== '0';
@@ -4945,59 +4924,93 @@ function tabLocked(k, d) {
 // The table chooses the level; each phone can turn it down (Menu > Me) and mute it. Shown hands of other players stay face
 // down for a few seconds of suspense on this phone (5 s at a river showdown, 3.5 s when all-in hands are turned up),
 // then the effects react to what the cards mean. Display only: the game itself never waits.
-const CHAOS_PHONE = 'pokerV3ChaosPhone', CHAOS_MUTE = 'pokerV3ChaosMute', ALLIN_STYLE = 'pokerV3AllInStyle';
-const ALLIN_STYLES = { classic: 'Classic V2 chaos', broadcast: 'V3 broadcast', crazy: 'V3 crazy remix' };
-const allInStyle = () => ALLIN_STYLES[localStorage.getItem(ALLIN_STYLE)] ? localStorage.getItem(ALLIN_STYLE) : 'broadcast';
-const CHAOS_NAMES = ['Off', 'Mild', 'Spicy', 'Acid trip 🍄', 'Christmas 🎄'];
-// hand-strength colours (spicy and acid): worst 5% rainy grey, then navy, blue, teal, green, lime, yellow, orange, red, magenta, top 5% gold
-const CHAOS_HELP = ['', 'Stamps, emoji, sounds, shakes, cartoon emotes and roasts.', 'Much more: words popping up, diagonal banners, colour flashes, emoji everywhere.', 'Everything at once, the whole screen tripping. The numbers stay readable, your sanity does not.', 'Mild, dressed for Christmas: snow, presents, Santa, lumps of coal.'];
-// this phone's choice or the table's: 0 off, 1 mild, 2 spicy, 3 acid trip, 4 Christmas
+const CHAOS_PHONE = 'pokerV3ChaosPhone', CHAOS_MUTE = 'pokerV3ChaosMute';
+const CHAOS_NAMES = ['Off', 'Mild', 'Spicy', 'Acid trip 🍄'];
+const CHAOS_HELP = [
+  '',
+  'Important all-ins only: polished card reveals, short premium-hand intros, river tension and concise showdown moments.',
+  'More all-ins, more named hands, stronger colour, motion, jokes and longer reveals while the table stays playable.',
+  'Easy to trigger and intentionally ridiculous: surreal transformations, dense effects and the largest reactions.'
+];
 function chaosPick() {
   if (!isMulti() || !game || !game.dealt || !game.v8) return 0;
   const ph = localStorage.getItem(CHAOS_PHONE);
-  return /^[0-4]$/.test(ph || '') ? Number(ph) : (game.chaos || 0);
+  if (ph === '4') return 1;   // migrate the old per-phone Christmas mode to Mild; theme is now table-wide
+  return /^[0-3]$/.test(ph || '') ? Number(ph) : Math.max(0, Math.min(3, game.chaos || 0));
 }
-// how strong the effects are (Christmas plays at the Mild level with its own theme)
-function chaosLevel() { const k = chaosPick(); return k === 4 ? 1 : k; }
+function chaosTheme() { return game && game.chaosTheme === 'xmas' ? 'xmas' : null; }
+function chaosLevel() { return Number.isInteger(ui.cxEffectiveLevel) ? ui.cxEffectiveLevel : chaosPick(); }
 // how long this phone's show still runs (turn-ups, river show, showdown takeover): the next hand waits for it
 // how long the other phones show the end of the last hand, at the table's level: lead-in, each shown hand's turn-up,
 // the river show of an all-in and the showdown animation (counted from when the hand ended)
 function tableShowMs() {
   const r = game && game.lastResult;
   // the first look at this result = when the hand ended; the table's chaos level then is the one the other phones played
-  if (r && ui.tsHand !== r.hand) { ui.tsHand = r.hand; ui.tsAt = Date.now(); ui.tsLevel = game.chaos ? (game.chaos === 4 ? 1 : game.chaos) : 0; }
+  if (r && ui.tsHand !== r.hand) { ui.tsHand = r.hand; ui.tsAt = game.now || chaosNow(); ui.tsLevel = Math.max(0, Math.min(3, game.chaos || 0)); }
   const L0 = ui.tsLevel || 0;
   if (!L0 || !r || r.kind !== 'showdown') return 0;
   const shown = Object.values(r.cards || {}).filter(c => c && c.length === 2);
   let ms = 2000 * (L0 === 1 ? 0.6 : 1) + shown.reduce((a, c) => a + CX.introMs(c, L0), 0);
   if (r.info && r.info.runout) ms += L0 >= 3 ? 5200 : 4600;
   ms += L0 >= 3 ? 4500 : 3000;
-  return Math.max(0, ms + 800 - (Date.now() - ui.tsAt));
+  const remaining = Math.max(0, ms + 800 - (chaosNow() - ui.tsAt));
+  return Math.min([0, 10000, 16000, 25000][L0] || 0, remaining);
 }
 // owner 2026-12-27: after the show on this phone is over, 2 s and the next hand can be dealt
 const CHAOS_AFTER_MS = 2000;
 function chaosBusyMs() {
   if (!ui.cx || !chaosLevel() || !game || !game.lastResult) return 0;
-  const now = Date.now(), cx = ui.cx;
+  const now = chaosNow(), cx = ui.cx;
   const own = Math.max(0, CX.busyMs(), (cx.riverUntil || 0) - now, ...Object.values(cx.hold).map(t => t - now));
   const hand = game.lastResult.hand;
   if (!ui.cxQuiet || ui.cxQuiet.hand !== hand) ui.cxQuiet = { hand, end: ui.idleSince || now };   // the hand ended
   if (own > 0) ui.cxQuiet.end = Math.max(ui.cxQuiet.end, now + own);                            // or this phone's show ends later
   return Math.max(0, ui.cxQuiet.end + CHAOS_AFTER_MS - now);
 }
-const chaosHolding = () => !!(ui.cx && (Object.values(ui.cx.hold).some(t => t > Date.now()) || ui.cx.riverUntil > Date.now()));
+const chaosHolding = () => !!(ui.cx && (Object.values(ui.cx.hold).some(t => t > chaosNow()) || ui.cx.riverUntil > chaosNow()));
+function chaosRelevance(d) {
+  const r = game && game.lastResult;
+  const idleResult = d.phase === 'idle' && r && r.info ? r : null;
+  const seats = idleResult ? idleResult.info.order.filter(seat => !(idleResult.info.seats[seat] || {}).folded) : d.players.filter(player => player.inHand && !player.folded).map(player => player.seat);
+  const allIn = idleResult ? !!idleResult.info.runout || seats.some(seat => (idleResult.info.seats[seat] || {}).allIn) : !!d.runout || d.players.some(player => player.inHand && !player.folded && player.allIn);
+  const pot = idleResult ? (idleResult.pots || []).reduce((sum, item) => sum + (item.amount || 0), 0) : d.pot || 0;
+  const invested = seats.map(seat => Math.max(game.startChips || 1, (game.players[seat] && game.players[seat].buyIn) || 0)).sort((a, b) => a - b);
+  const median = invested.length ? invested.length % 2 ? invested[(invested.length - 1) / 2] : (invested[invested.length / 2 - 1] + invested[invested.length / 2]) / 2 : game.startChips || 1;
+  return { allIn, pot, baseline: median, significance: median > 0 ? pot / median : 0, seats };
+}
+function effectiveChaosLevel(d) {
+  const selected = chaosPick(), relevance = chaosRelevance(d);
+  ui.cxRelevance = relevance;
+  if (!selected || !relevance.allIn) return 0;
+  if (selected === 1) return relevance.significance >= 1 ? 1 : 0;
+  if (selected === 2) return relevance.significance >= 0.5 ? 2 : 0;
+  return 3;
+}
+const chaosNow = () => nowMs();
+const CHAOS_STORIES_KEY = 'pokerV3ChaosStories';
+function chaosPersonalState() {
+  const table = link && link.gid ? link.gid : gameId();
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHAOS_STORIES_KEY));
+    if (saved && saved.table === table && saved.aheadLosses && saved.riverPairs) return saved;
+  } catch (e) { /* start fresh */ }
+  return { table, aheadLosses: {}, riverPairs: {} };
+}
+function saveChaosPersonal(state) {
+  try { localStorage.setItem(CHAOS_STORIES_KEY, JSON.stringify(state)); } catch (e) { /* optional local history */ }
+}
 function chaosMask(d) {
-  const lvl = chaosLevel();
-  if (window.PokerAllInShow && allInStyle() === 'broadcast') { CX.setLevel(0); ui.cx = null; CX.ambient(false); return d; }
-  CX.setLevel(lvl); CX.setTheme(chaosPick() === 4 ? 'xmas' : null); CX.setMuted(localStorage.getItem(CHAOS_MUTE) === '1');
-  if (!lvl || !d.dealt) { ui.cx = null; CX.ambient(false); return d; }
+  const lvl = effectiveChaosLevel(d);
+  ui.cxEffectiveLevel = lvl;
+  CX.setLevel(lvl); CX.setTheme(chaosTheme()); CX.setMuted(localStorage.getItem(CHAOS_MUTE) === '1');
+  if (!lvl || !d.dealt) { ui.cx = null; ui.cxEffectiveLevel = 0; CX.ambient(false); syncChaosSkipButton(false); return d; }
   const myMove = (d.phase === 'betting' && d.toAct === mySeat()) || (d.phase === 'show' && d.showTurn === mySeat());   // a decision on this phone: nothing moves
-  if (myMove && !(ui.cx && ui.cx.riverLive && ui.cx.riverUntil > Date.now())) { CX.clearCover(); CX.ambient(false); }
+  if (myMove && !(ui.cx && ui.cx.riverLive && ui.cx.riverUntil > chaosNow())) { CX.clearCover(); CX.ambient(false); }
   const r = game.lastResult, idle = d.phase === 'idle';
   const hand = idle ? (r && r.hand) || d.handNo : d.handNo;
   const real = idle ? (r && r.hand === hand && r.cards ? r.cards : {}) : d.cards;
   const shownNow = Object.keys(real).map(Number);
-  const me = mySeat(), now = Date.now();
+  const me = mySeat(), now = chaosNow();
   if (ui.cx && ui.cx.hand !== hand && !idle) { CX.clearCover(); CX.skip(true); }   // a new hand: the last hand's show stops at once
   if (!ui.cx || ui.cx.hand !== hand) ui.cx = { hand, seen: new Set(shownNow), hold: {}, prev: null, lastPhase: d.phase, lastRunout: !!d.runout, queueEnd: 0, boardSeen: idle ? 0 : d.board.length, riverUntil: 0 };
   const cx = ui.cx;
@@ -5007,7 +5020,7 @@ function chaosMask(d) {
     const river = d.phase === 'show' || (d.phase === 'reveal' && !d.runout) || (idle && (cx.lastPhase === 'show' || (cx.lastPhase === 'reveal' && !cx.lastRunout)));
     const lead = (river ? 4000 : 2000) * (lvl === 1 ? 0.6 : 1);
     const order = seatOrder(d.players.filter(p => fresh.includes(p.seat))).map(p => p.seat);
-    let t = Math.max(now + lead, cx.queueEnd || 0);
+    let t = Math.max(now, (game.now || now) + lead, cx.queueEnd || 0);
     const first = t;
     order.forEach(s => {
       cx.seen.add(s); cx.hold[s] = t;
@@ -5031,12 +5044,13 @@ function chaosMask(d) {
   }
   // the river of an all-in run-out: this phone keeps it face down for a short show (one of 7, rotating), then turns it up
   const r0 = game.lastResult;
-  if (idle && r0 && r0.hand === hand && r0.info && r0.info.runout && r0.board && r0.board.length === 5 && cx.boardSeen === 4 && !cx.riverUntil) {
+  const riverUncertain = !cx.eqTurn || Object.values(cx.eqTurn).filter(value => value > 0.001).length > 1;
+  if (idle && riverUncertain && r0 && r0.hand === hand && r0.info && r0.info.runout && r0.board && r0.board.length === 5 && cx.boardSeen === 4 && !cx.riverUntil) {
     // the best hand shown at the end (Mild gets a river show only for a full house or better)
     let best = -1; Object.keys(r0.cards || {}).forEach(k => { const h = r0.cards[k]; if (h && h.length === 2) best = Math.max(best, PokerOdds.category(PokerOdds.evalHand(h.concat(r0.board)))); });
-    const ms = CX.riverMs(lvl, best), start = Math.max(now, cx.queueEnd || 0);
+    const ms = CX.riverMs(lvl, best), start = Math.max(game.now || now, cx.queueEnd || 0);
     cx.riverUntil = start + ms;
-    const c = r0.board[4], go = () => CX.river({ text: PokerOdds.cardName(c), red: PokerOdds.isRed(c), c, outs: cx.outsTurn || [] }, ms);
+    const c = r0.board[4], go = () => CX.river({ text: PokerOdds.cardName(c), red: PokerOdds.isRed(c), c, outs: cx.outsTurn || [] }, Math.max(400, cx.riverUntil - chaosNow()));
     if (start > now) setTimeout(go, start - now); else go();
     setTimeout(render, cx.riverUntil - now + 30);
   }
@@ -5048,7 +5062,8 @@ function chaosMask(d) {
   if (!idle) cx.watched = true;                                      // this phone saw the hand being played
   const showRes = cx.watched && idle && r0 && r0.hand === hand && r0.kind === 'showdown' && r0.info && r0.board && r0.board.length === 5;
   if (showRes && !cx.showSince) cx.showSince = now;
-  const showHeld = showRes && !riverHeld && now - cx.showSince < 20000 && (held.length > 0 || CX.busyMs() > 0 || cx.finalFor !== hand);
+  const showCap = [0, 10000, 16000, 25000][lvl] || 0;
+  const showHeld = showRes && !riverHeld && now - cx.showSince < showCap && (held.length > 0 || CX.busyMs() > 0 || cx.finalFor !== hand);
   if (!held.length && !riverHeld && !liveRiverHeld && !showHeld) return d;
   let m = Object.assign({}, d, { cards: Object.assign({}, d.cards), chaosHold: held });
   if (liveRiverHeld) m = Object.assign(m, { board: d.board.slice(0, 4), chaosRiverWait: cx.riverUntil });   // the river is still face down here; the buttons wait
@@ -5069,13 +5084,31 @@ function chaosMask(d) {
   if (idle && !riverHeld && (held.length || !showHeld)) m.resultHeld = true;
   return m;
 }
-// Tap to skip on this phone, on Mild only: it skips the turn-ups and the river show.
+function skipChaosPresentation() {
+  const cx = ui.cx, now = chaosNow();
+  if (cx) {
+    Object.keys(cx.hold || {}).forEach(key => { cx.hold[key] = now; });
+    cx.queueEnd = now; cx.riverUntil = now; cx.skipUntil = now + 1500;
+  }
+  CX.skip(true); CX.clearCover(); CX.ambient(false); syncChaosSkipButton(false); render();
+}
+function syncChaosSkipButton(force) {
+  let button = document.getElementById('chaosSkipButton');
+  const active = force !== undefined ? force : !!(ui.cx && chaosLevel() && (chaosHolding() || CX.busyMs() > 0));
+  if (!active) { if (button) button.remove(); return; }
+  if (!button) {
+    button = el('button', { id: 'chaosSkipButton', className: 'chaosskip', type: 'button' }, 'Skip');
+    button.onclick = skipChaosPresentation;
+    document.body.append(button);
+  }
+}
+// Tap to fast-forward on Mild; every intensity also has the explicit Skip button.
 // A tap on a button still does what the button does and skips nothing.
 document.addEventListener('pointerdown', e => {
   const cx = ui.cx, lvl = chaosLevel();
   if (!cx || lvl !== 1) return;
   if (e.target && e.target.closest && e.target.closest('button, input, select, textarea, a, label, .modal')) return;
-  const now = Date.now();
+  const now = chaosNow();
   const held = Object.keys(cx.hold).some(k => cx.hold[k] > now);
   const river = lvl === 1 && cx.riverUntil > now;
   if (!held && !river) return;
@@ -5093,9 +5126,27 @@ function chaosExtras(r, winners) {
   if (cx.extras && cx.extras.hand === r.hand) return cx.extras.v;
   const w = winners[0], board = r.board || [], cards = r.cards || {};
   const catOf = s => { if (!cards[s] || board.length < 5) return null; const sc = PokerOdds.evalHand(cards[s].concat(board)); return PokerOdds.handName(cards[s].concat(board)) === 'Royal flush' ? 9 : PokerOdds.category(sc); };
-  const v = { cat: catOf(w), eqStart: cx.eqStart || null, eqTurn: cx.eqTurn || null, cooler: null, streak: 0, revenge: null, hero: false };
+  const v = { cat: catOf(w), eqStart: cx.eqStart || null, eqTurn: cx.eqTurn || null, cooler: null, streak: 0, revenge: null, hero: false, personal: [] };
   const inHand = r.info ? r.info.order.filter(s => !(r.info.seats[s] || {}).folded) : [];
   const losers = inHand.filter(s => !winners.includes(s));
+  const relevance = ui.cxRelevance || { significance: 0 };
+  const swing = v.eqTurn && v.eqTurn[w] !== undefined ? Math.max(0, 0.5 - v.eqTurn[w]) : 0;
+  v.importance = Math.min(100, Math.round(Math.min(40, relevance.significance * 25) + Math.min(30, swing * 75) + Math.min(25, (v.cat || 0) * 3.5) + Math.min(5, Math.max(0, inHand.length - 2) * 2.5)));
+  const personal = chaosPersonalState();
+  if (v.eqTurn) losers.forEach(loser => {
+    if (v.eqTurn[loser] >= 0.6) {
+      personal.aheadLosses[loser] = (personal.aheadLosses[loser] || 0) + 1;
+      const pair = w + ':' + loser;
+      personal.riverPairs[pair] = (personal.riverPairs[pair] || 0) + 1;
+      const loserName = loser === mySeat() ? 'You' : pname(loser), winnerName = w === mySeat() ? 'You' : pname(w);
+      if (personal.riverPairs[pair] >= 2) v.personal.push(winnerName + ' has rivered ' + loserName + ' ' + personal.riverPairs[pair] + ' times tonight. This is becoming personal.');
+      if (personal.aheadLosses[loser] >= 3) v.personal.push(loserName + ' has now lost ' + personal.aheadLosses[loser] + ' all-ins after leading on the turn. The deck remembers.');
+    }
+  });
+  saveChaosPersonal(personal);
+  const rareNames = ['THE VAULT OPENS', 'GLITCH IN THE DECK', 'TABLE LEGEND', 'THE IMPOSSIBLE FILE', 'FOUND: ONE VERY RARE MOMENT'];
+  v.rare = v.importance >= 85 || (v.cat || 0) >= 7 || v.personal.length > 0;
+  if (v.rare) v.rareTitle = rareNames[Math.abs((r.hand || 0) * 17 + Math.round((relevance.significance || 0) * 100)) % rareNames.length];
   const big = losers.filter(s => (catOf(s) || 0) >= 3).sort((a, b) => catOf(b) - catOf(a));
   if (v.cat >= 3 && big.length) v.cooler = big[0];
   // made-hand nicknames for the winner's final hand
@@ -5155,31 +5206,27 @@ function chaosScene(d) {
   const moments = CX.scene(ui.cx.prev, snap);
   ui.cx.prev = snap;
   // hands turned up by a tap to skip come up quietly: no intro, no suspense
-  const shown = ui.cx.skipUntil && Date.now() < ui.cx.skipUntil ? moments.filter(m => !/^(famous|premium|suspense)$/.test(m.type)) : moments;
+  const shown = ui.cx.skipUntil && chaosNow() < ui.cx.skipUntil ? moments.filter(m => !/^(famous|premium|suspense)$/.test(m.type)) : moments;
   CX.play(shown, { cardName: c => PokerOdds.cardName(c) });
+  syncChaosSkipButton();
   CX.ambient((snap.allin || snap.showdown || chaosHolding()) && !(d.phase === 'betting' && d.toAct === mySeat()) && !(d.phase === 'show' && d.showTurn === mySeat()));
 }
 function chaosSelect(id, value) {
   const sel = el('select', { id, style: 'width:100%' });
-  CHAOS_NAMES.forEach((n, i) => { if (i === 4 && game && !game.v9 && id !== 'inChaos') return; const o = el('option', { value: String(i) }, n); if (i === value) o.selected = true; sel.append(o); });
+  CHAOS_NAMES.forEach((n, i) => { const o = el('option', { value: String(i) }, n); if (i === value) o.selected = true; sel.append(o); });
   return sel;
 }
 function dialogChaosPhone() {
   modal('All-in Show on this phone', box => {
-    box.append(el('div', { className: 'mhead' }, 'Presentation'));
-    const styleNow = allInStyle();
-    Object.entries(ALLIN_STYLES).forEach(([key, label]) => {
-      const b = el('button', { className: key === styleNow ? '' : 'sec', style: 'width:100%;margin-bottom:7px' }, (key === styleNow ? '✓ ' : '') + label);
-      b.onclick = () => { localStorage.setItem(ALLIN_STYLE, key); closeModal(); render(); };
-      box.append(b);
-    });
     box.append(el('div', { className: 'mhead' }, 'Intensity'));
     const cur = localStorage.getItem(CHAOS_PHONE) || 'table';
-    [['table', 'As the table (' + CHAOS_NAMES[game.chaos || 0] + ')'], ['0', 'Off'], ['1', 'Mild'], ['2', 'Spicy'], ['3', 'Acid trip 🍄'], ['4', 'Christmas 🎄']].forEach(([k, t]) => {
+    [['table', 'As the table (' + CHAOS_NAMES[Math.max(0, Math.min(3, game.chaos || 0))] + ')'], ['0', 'Off'], ['1', 'Mild'], ['2', 'Spicy'], ['3', 'Acid trip 🍄']].forEach(([k, t]) => {
       const b = el('button', { className: k === cur ? '' : 'sec', id: 'chaos_' + k, style: 'width:100%;margin-bottom:8px' }, t);
       b.onclick = () => { if (k === 'table') localStorage.removeItem(CHAOS_PHONE); else localStorage.setItem(CHAOS_PHONE, k); closeModal(); render(); };
       box.append(b);
     });
+    box.append(el('div', { className: 'muted small', style: 'margin:-2px 0 8px' }, CHAOS_HELP[chaosPick()] || 'Normal presentation.'));
+    if (game.chaosTheme === 'xmas') box.append(el('div', { className: 'muted small', style: 'margin-bottom:8px' }, 'Table theme: Christmas'));
     const l = el('label', { className: 'muted', style: 'display:block;margin:6px 0 4px' });
     const mute = el('input', { type: 'checkbox', id: 'chaosMute' });
     mute.checked = localStorage.getItem(CHAOS_MUTE) === '1';
@@ -5386,11 +5433,6 @@ function lastHandBox(r) {
 
 function renderTable(d) {
   const me = mySeat();
-  if (d.phase !== 'idle') {
-    ui.v3WatchedHand = d.handNo;
-    const showRoot = document.getElementById('v3ShowRoot');
-    if (showRoot && showRoot.childElementCount) showRoot.replaceChildren();
-  }
   if (d.phase === 'idle') { if (ui.idleHand !== d.handNo) { ui.idleHand = d.handNo; ui.idleSince = Date.now(); } } else ui.idleHand = null;
 
   // ---- top row: pot (about 72%) and the rotation dial
@@ -5499,7 +5541,6 @@ function renderTable(d) {
   const bar = renderBar(d);
   if (bar) { const u = undoButton(); if (u) bar.append(u); sheet(bar); app.append(bar); }
   chaosScene(d);
-  maybeV3AllInShow(d);
 }
 
 // Hosting changes: the creator can take it back at any time; a seated player can take over when the host has been away 5 minutes.
@@ -7404,7 +7445,7 @@ function openMenu() {
     mine('Test turn alert (sound + vibration)', () => { closeModal(); testTurnAlert(); }, 'sec', 'mnuTestTurnAlert');
     if (E.describe(game).dealt) mine('How my cards turn up…', () => dialogPeek(), 'sec', 'mnuPeek');
     if (E.describe(game).dealt && privateHistory().length) mine('Clear my private-card history on this phone', () => { if (confirm('Clear your locally saved private cards from this phone?')) { closeModal(); clearPrivateHistory(); } }, 'sec', 'mnuClearPrivate');
-    if (game.dealt && game.v8) mine('All-in Show: ' + ALLIN_STYLES[allInStyle()] + ' · ' + CHAOS_NAMES[chaosPick()] + (localStorage.getItem(CHAOS_MUTE) === '1' ? ' · muted' : '') + '…', () => dialogChaosPhone(), 'sec', 'mnuChaos');
+    if (game.dealt && game.v8) mine('All-in Show: ' + CHAOS_NAMES[chaosPick()] + (game.chaosTheme === 'xmas' ? ' · Christmas' : '') + (localStorage.getItem(CHAOS_MUTE) === '1' ? ' · muted' : '') + '…', () => dialogChaosPhone(), 'sec', 'mnuChaos');
     const myRailGrant = Object.entries(rail.grants).find(([, playerUid]) => playerUid === myUid());
     if (myRailGrant) mine('Stop sharing cards with ' + railDisplayName(myRailGrant[0]), () => { closeModal(); revokeRailGrant(myRailGrant[0]); }, 'sec', 'mnuStopRail');
     if (isMulti() && me !== null) {
@@ -7579,12 +7620,16 @@ function dialogSettings() {
       vMin.value = game.voidMinutes > 0 ? game.voidMinutes : 3;
       box.append(l3, l4, vMin, el('div', { className: 'muted small', style: 'margin:-6px 0 12px' }, 'minutes (for online nights; off = the hand waits)'));
     }
-    let sd = null, cz = null, rt = null, straddle = null;
+    let sd = null, cz = null, ct = null, rt = null, straddle = null;
     if (game.dealt && game.v8) {
-      box.append(el('div', { className: 'muted', style: 'margin-bottom:4px' }, 'Chaotic all-ins 🤪'));
+      box.append(el('div', { className: 'muted', style: 'margin-bottom:4px' }, 'All-in Show intensity'));
       cz = chaosSelect('dlgChaos', game.chaos || 0);
       cz.style.marginBottom = '8px';
       box.append(cz);
+      const lct = el('label', { className: 'muted', style: 'display:block;margin-bottom:12px' });
+      ct = el('input', { type: 'checkbox', id: 'dlgChaosChristmas' }); ct.checked = game.chaosTheme === 'xmas';
+      lct.append(ct, document.createTextNode('Christmas theme'));
+      box.append(lct);
       sd = showdownRow(box, 'dlgShowdown', game.showdown || 'choose');
       if (game.v12) {
         const lrt = el('label', { className: 'muted', style: 'display:block;margin-bottom:12px' });
@@ -7627,6 +7672,7 @@ function dialogSettings() {
       if (ac && ac.checked !== !!game.autoCoHost) o.autoCoHost = ac.checked;
       if (sd && sd.value !== (game.showdown || 'choose')) o.showdown = sd.value;
       if (cz && Number(cz.value) !== (game.chaos || 0)) o.chaos = Number(cz.value);
+      if (ct && ct.checked !== (game.chaosTheme === 'xmas')) o.chaosTheme = ct.checked ? 'xmas' : null;
       if (game.dealt) {
         const m = Number(vMin.value);
         if (vOn.checked && !(Number.isInteger(m) && m >= 1 && m <= 60)) { toast('Enter 1 to 60 minutes.'); return; }
@@ -7897,7 +7943,6 @@ window.addEventListener('hashchange', () => location.reload());
 
 if (link) startMulti(link); else render();
 </script>
-<script type="module" src="src/all-in-show.js"></script>
 <script type="module" src="src/register-sw.js"></script>
 </body>
 </html>

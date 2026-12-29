@@ -80,16 +80,16 @@ test('functional V3 exposes advanced statistics and bookmarked hand review', asy
   assert.match(cash, /Mark hand/);
 });
 
-test('functional All-in Show is driven by verified result cards and exact equity', async () => {
+test('functional All-in Show is driven by verified cards, exact equity, relevance, and real facts', async () => {
   const cash = await text('cash.html');
-  const show = await text('src/all-in-show.js');
-  assert.match(cash, /PokerOdds\.runout\(shownSeats\.map/);
-  assert.match(cash, /r\.pots/);
-  assert.match(cash, /window\.PokerAllInShow\.showAllIn/);
-  assert.match(cash, /ui\.v3WatchedHand !== r\.hand/);
-  assert.match(cash, /showRoot\.replaceChildren\(\)/);
-  assert.match(show, /data\.levelLabel/);
-  assert.doesNotMatch(show, /equity:\s*(?:5|18|82|95)/);
+  assert.match(cash, /function chaosRelevance/);
+  assert.match(cash, /median/);
+  assert.match(cash, /PokerOdds\.runout/);
+  assert.match(cash, /E\.holeMatches/);
+  assert.match(cash, /function facts/);
+  assert.match(cash, /importance/);
+  assert.match(cash, /rareTitle/);
+  assert.doesNotMatch(cash, /equity:\s*(?:5|18|82|95)/);
 });
 
 test('V3 table codes use six unambiguous letters throughout client and rules', async () => {
@@ -105,28 +105,29 @@ test('Balanced layout fills the viewport and centers cards and actions with a th
   const cash = await text('cash.html');
   const css = await text('cash-v3.css');
   assert.match(cash, /const seatCols = n => \(n <= 3 \? 1 : n <= 6 \? 2 : 3\)/);
-  assert.match(css, /#app > \.toprow[\s\S]*flex:\s*1 1 auto/);
+  assert.match(css, /#app > \.toprow[\s\S]*max-height:33dvh/);
   assert.match(css, /\.seats\.cols2,[\s\S]*\.seats\.cols3[\s\S]*grid-auto-rows/);
   assert.match(css, /\.mycards[\s\S]*grid-template-columns:\s*minmax\(68px, 1fr\) auto minmax\(68px, 1fr\)/);
   assert.match(css, /\.actgrid[\s\S]*width:\s*min\(100%, 540px\)/);
 });
 
-test('new All-in Show defaults to Mild and honors the per-phone intensity', async () => {
+test('All-in Show defaults to Mild, gates by pot significance, and honors per-phone intensity', async () => {
   const cash = await text('cash.html');
   assert.match(cash, /chaos:\s*1/);
-  assert.match(cash, /const showLevel = chaosPick\(\)/);
-  assert.match(cash, /levelLabel: labels\[showLevel\]/);
-  assert.match(cash, /if \(window\.PokerAllInShow && allInStyle\(\) === 'broadcast'\) \{ CX\.setLevel\(0\)/);
+  assert.match(cash, /selected === 1[\s\S]*significance >= 1/);
+  assert.match(cash, /selected === 2[\s\S]*significance >= 0\.5/);
+  assert.match(cash, /\['0', 'Off'\], \['1', 'Mild'\], \['2', 'Spicy'\], \['3', 'Acid trip/);
+  assert.match(cash, /chaosTheme/);
+  assert.match(cash, /Christmas theme/);
 });
 
-test('All-in Show preserves Classic V2 effects and offers two V3 presentations', async () => {
+test('All-in Show uses one intensity system with shared timing and an explicit Skip control', async () => {
   const cash = await text('cash.html');
-  assert.match(cash, /Classic V2 chaos/);
-  assert.match(cash, /V3 broadcast/);
-  assert.match(cash, /V3 crazy remix/);
-  assert.match(cash, /allInStyle\(\) === 'classic'/);
-  assert.match(cash, /allInStyle\(\) === 'broadcast'/);
-  assert.match(cash, /ALLIN_STYLE/);
+  assert.doesNotMatch(cash, /Classic V2 chaos|V3 broadcast|V3 crazy remix|ALLIN_STYLE|allInStyle/);
+  assert.match(cash, /game\.now \|\| now/);
+  assert.match(cash, /chaosSkipButton/);
+  assert.match(cash, /\[0, 10000, 16000, 25000\]/);
+  assert.match(cash, /riverUncertain/);
 });
 
 test('functional Run it twice UI votes and deals the engine-selected board', async () => {
@@ -165,14 +166,13 @@ test('Run it twice is enabled by default only for app-dealt tables and remains h
   assert.match(cash, /o\.runTwiceAllowed = rt\.checked/);
 });
 
-test('All-in Show presents both Run-it-twice boards and payout shares', async () => {
+test('All-in Show and history preserve both Run-it-twice boards and probabilities', async () => {
   const cash = await text('cash.html');
-  const show = await text('src/all-in-show.js');
   assert.match(cash, /r\.boards && r\.boards\.length === 2/);
-  assert.match(cash, /paid\[seat\].*pot\.shares/);
-  assert.match(cash, /B1 ' \+ r\.boardNames\[0\]\[seat\]/);
-  assert.match(show, /data\.boards/);
-  assert.match(show, /BOARD \$\{index \+ 1\}/);
+  assert.match(cash, /h\.boards && h\.boards\.length === 2/);
+  assert.match(cash, /Split boards/);
+  assert.match(cash, /runoutInfo/);
+  assert.match(cash, /eqByRun/);
 });
 
 test('functional optional UTG straddles offer 2 BB by default with 3 BB and 4 BB choices', async () => {
@@ -379,4 +379,16 @@ test('stale UI lab is removed from navigation and the PWA shell', async () => {
   const sw = await text('sw.js');
   assert.doesNotMatch(home, /UI lab|prototype\.html/);
   assert.doesNotMatch(sw, /prototype\.html|src\/app\.js|src\/demo-state\.js/);
+});
+
+
+test('All-in Show reserves rare discoveries and personal jokes for real statistical triggers', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /v\.importance = Math\.min\(100/);
+  assert.match(cash, /v\.rare = v\.importance >= 85/);
+  assert.match(cash, /pokerV3ChaosStories/);
+  assert.match(cash, /has rivered .* times tonight/);
+  assert.match(cash, /lost .* all-ins after leading on the turn/);
+  assert.match(cash, /const MILD_INTRO = new Set\(\['AA', 'KK', 'QQ', 'JJ', 'TT', 'AK', 'AKs', 'J5h', 'JTs'\]\)/);
+  assert.match(cash, /riverUncertain/);
 });

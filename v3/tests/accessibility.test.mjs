@@ -16,8 +16,8 @@ test('cards and sync changes expose semantic labels and status announcements',as
 });
 
 test('motion-heavy presentations respect reduced-motion preferences',async()=>{
- const cashCss=await text('cash-v3.css'),showCss=await text('all-in-show.css'),prototypeCss=await text('styles.css');
- assert.match(cashCss,/@media \(prefers-reduced-motion: reduce\)/);assert.match(showCss,/@media \(prefers-reduced-motion:reduce\)/);assert.match(prototypeCss,/@media \(prefers-reduced-motion: reduce\)/);
+ const cashCss=await text('cash-v3.css'),cash=await text('cash.html'),prototypeCss=await text('styles.css');
+ assert.match(cashCss,/@media \(prefers-reduced-motion: reduce\)/);assert.match(cash,/@media \(prefers-reduced-motion:\s*reduce\)/);assert.match(prototypeCss,/@media \(prefers-reduced-motion: reduce\)/);
 });
 
 test('critical poker decisions use text labels rather than color alone',async()=>{
