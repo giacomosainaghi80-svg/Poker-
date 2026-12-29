@@ -52,7 +52,7 @@ test('active-hand functional layout uses the dynamic viewport and hides page scr
   const css = await text('cash-v3.css');
   const cash = await text('cash.html');
   assert.match(cash, /v3-active-hand/);
-  assert.match(css, /body\.v3-active-hand[\s\S]*height:\s*100dvh/);
+  assert.match(css, /body\.v3-active-hand[\s\S]*height:\s*var\(--poker-vh, 100dvh\)/);
   assert.match(css, /body\.v3-active-hand[\s\S]*overflow:\s*hidden/);
   assert.match(css, /#board \.pc[\s\S]*width:\s*min\(52px/);
   assert.match(css, /\.pc\.big[\s\S]*width:\s*clamp\(58px,\s*16vw,\s*68px\)/);
@@ -187,4 +187,31 @@ test('functional optional UTG straddles offer 2 BB by default with 3 BB and 4 BB
   assert.match(cash, /badge str/);
   assert.match(cash, /straddleMeta/);
   assert.match(css, /\.straddlechoices/);
+});
+
+test('table creator must provide a name and is automatically seated as host', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /The person creating the table is the host and takes the first seat/);
+  assert.match(cash, /autoClaim = name/);
+  assert.match(cash, /config = \{ sb, startChips: chips/);
+  assert.match(cash, /host: uid/);
+  assert.doesNotMatch(cash, /empty: you only host/);
+});
+
+test('critical action controls use the visual viewport and remain sticky on short phones', async () => {
+  const css = await text('cash-v3.css');
+  const register = await text('src/register-sw.js');
+  assert.match(register, /visualViewport\.height/);
+  assert.match(register, /--poker-vh/);
+  assert.match(css, /height:\s*var\(--poker-vh, 100dvh\)/);
+  assert.match(css, /#app > \.bar[\s\S]*max-height:min\(56dvh, 430px\)/);
+  assert.match(css, /\.actgrid[\s\S]*position:sticky/);
+  assert.match(css, /\.raisebox > \.wide[\s\S]*position:sticky/);
+});
+
+test('failed table cleanup cannot create an orphaned replacement table', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /Try again before creating another table/);
+  assert.doesNotMatch(cash, /someone else is hosting it\)\. Creating a new one/);
+  assert.match(cash, /localStorage\.removeItem\(LAST_TABLE_KEY\)/);
 });

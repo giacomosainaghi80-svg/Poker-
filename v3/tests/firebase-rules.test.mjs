@@ -74,3 +74,13 @@ test('straddle choices are allowed only through authenticated claimed-player eve
   assert.match(event['.validate'], /straddleNext/);
   assert.match(event['.validate'], /amount/);
 });
+
+test('host cleanup allows absent optional V3 paths', async () => {
+  const rules = JSON.parse(await readFile(RULES_URL, 'utf8')).rules.v3;
+  for (const name of ['claims','private','railRequests','railGrants','railPrivate']) {
+    const write = rules[name].$gid['.write'];
+    assert.match(write, /!newData\.exists\(\)/, name);
+    assert.doesNotMatch(write, /data\.exists\(\) && !newData\.exists\(\)/, name);
+    assert.match(write, /meta\/host|meta'\)\.child\('host/, name);
+  }
+});

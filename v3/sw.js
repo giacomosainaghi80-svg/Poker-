@@ -1,4 +1,4 @@
-const CACHE = 'poker-score-v3-shell-19';
+const CACHE = 'poker-score-v3-shell-21';
 const SHELL = [
   './',
   './index.html',
@@ -45,11 +45,11 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin || !url.pathname.includes('/v3/')) return;
 
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
+    fetch(event.request, { cache: 'no-store' }).then((response) => {
       if (!response.ok || response.type !== 'basic') return response;
       const copy = response.clone();
-      caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+      event.waitUntil(caches.open(CACHE).then((cache) => cache.put(event.request, copy)));
       return response;
-    })),
+    }).catch(() => caches.match(event.request).then((cached) => cached || (event.request.mode === 'navigate' ? caches.match('./index.html') : undefined))),
   );
 });

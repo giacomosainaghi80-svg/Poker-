@@ -86,3 +86,14 @@ test('misclick safeguards and version switches are present', async () => {
   assert.match(app, /href="\.\.\/v2\/"/);
   assert.match(v2, /href="\.\.\/v3\/"/);
 });
+
+test('service worker is network-first online with offline shell fallback and update checks', async () => {
+  const sw = await text('sw.js');
+  const register = await text('src/register-sw.js');
+  assert.match(sw, /fetch\(event\.request, \{ cache: 'no-store' \}\)/);
+  assert.match(sw, /catch\(\(\) => caches\.match/);
+  assert.doesNotMatch(sw, /caches\.match\(event\.request\)\.then\(\(cached\) => cached \|\| fetch/);
+  assert.match(register, /updateViaCache: 'none'/);
+  assert.match(register, /registration\.update\(\)/);
+  assert.match(register, /A new Poker Score version is ready/);
+});
