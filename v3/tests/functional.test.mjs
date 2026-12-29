@@ -299,3 +299,30 @@ test('Rail Mode is revoked on seating and stop deletes shared private cards atom
   assert.match(syncBody, /seated\.has\(spectatorUid\)/);
   assert.match(syncBody, /fb\.be\.revokeRail\(link\.gid, spectatorUid\)/);
 });
+
+
+test('Rail spectator subscribes to private cards only after approval and retries cancelled listeners', async () => {
+  const cash = await text('cash.html');
+  const start = cash.indexOf('function startRail');
+  const stop = cash.indexOf('function stopRailForSeatedSpectator', start);
+  const body = cash.slice(start, stop);
+  assert.match(body, /subscribeMyRailGrant[\s\S]*syncRailPrivateSubscription\(gid\)/);
+  assert.match(body, /function syncRailPrivateSubscription/);
+  assert.match(body, /if \(!rail\.myGrant/);
+  assert.match(body, /value === undefined[\s\S]*setTimeout\(subscribe, 3000\)/);
+  const watchBranch = body.slice(body.indexOf('if (watch)'), body.indexOf('} else {'));
+  assert.doesNotMatch(watchBranch, /subscribeRailPrivate/);
+});
+
+test('large all-in panels scroll internally so the action bar remains reachable', async () => {
+  const css = await text('cash-v3.css');
+  assert.match(css, /#app > \.allin \{[\s\S]*overflow-y:\s*auto/);
+  assert.match(css, /#app > \.seats:not\(\.allin\) \{[\s\S]*flex:\s*0 0 auto/);
+});
+
+test('stable V3 pages are not labeled beta', async () => {
+  const home = await text('src/home.js');
+  const cash = await text('cash.html');
+  const point = await text('point.html');
+  for (const source of [home, cash, point]) assert.doesNotMatch(source, /Version 3 beta/);
+});

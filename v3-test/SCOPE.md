@@ -45,7 +45,7 @@
 - Turn sound and optional haptic notification.
 - Sit out next hand and return next hand.
 - Existing pre-actions, with clear automatic execution and cancellation.
-- Run it twice, disabled by default and configured under advanced Hold'em options.
+- Run it twice, allowed by default for new app-dealt tables and configurable under advanced Hold'em options.
 - Optional UTG straddle, disabled by default and configured under advanced Hold'em options.
 - Session pause and resume.
 - Host succession, co-hosting, reconnect, seat recovery, and action rollback.

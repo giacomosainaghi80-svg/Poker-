@@ -32,7 +32,7 @@ app.innerHTML = `
         <div><h1>Poker Score</h1><p>Run the game. Keep the table moving.</p></div>
       </header>
       <section class="home-heading">
-        <div class="eyebrow">Version 3 beta</div>
+        <div class="eyebrow">Version 3</div>
         <h2>What are you playing with?</h2>
         <p>Texas Hold’em with clearer decisions, safer controls, richer hand review and a phone-first table.</p>
       </section>
@@ -45,7 +45,7 @@ app.innerHTML = `
           </a>
         `).join('')}
       </nav>
-      <p class="home-foot"><strong>Version 3 beta</strong><span aria-hidden="true"> · </span><a href="../v2/">Open stable V2</a><span aria-hidden="true"> · </span><a href="../v3-test/">Open test version</a><span aria-hidden="true"> · </span><a href="prototype.html">Open UI lab</a></p>
+      <p class="home-foot"><strong>Version 3</strong><span aria-hidden="true"> · </span><a href="../v2/">Open stable V2</a><span aria-hidden="true"> · </span><a href="../v3-test/">Open test version</a><span aria-hidden="true"> · </span><a href="prototype.html">Open UI lab</a></p>
     </div>
   </main>
 `;

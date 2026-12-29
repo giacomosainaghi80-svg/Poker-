@@ -146,6 +146,12 @@ body.v3-active-hand #app > .allin {
   margin: 0 0 5px;
   overflow: hidden;
 }
+body.v3-active-hand #app > .allin {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+body.v3-active-hand #app > .allin::-webkit-scrollbar { display: none; }
 body.v3-active-hand .seats.cols2,
 body.v3-active-hand .seats.cols3 { grid-auto-rows: minmax(38px, 1fr); gap: 5px; }
 body.v3-active-hand .seat.tile { padding: 3px 7px; }
@@ -209,7 +215,7 @@ body.v3-active-hand #app > .toprow {
   grid-template-columns: minmax(0, 1fr) 76px;
   border-radius: 42px;
 }
-body.v3-active-hand #app > .seats {
+body.v3-active-hand #app > .seats:not(.allin) {
   flex: 0 0 auto;
   min-height: 0;
 }

@@ -115,7 +115,7 @@ function renderHome() {
             <span class="mode-arrow" aria-hidden="true">›</span>
           </button>
         </div>
-        <p class="home-foot"><strong>Version 3 beta</strong><span aria-hidden="true"> · </span><a href="../v2/">Open stable V2</a></p>
+        <p class="home-foot"><strong>Version 3</strong><span aria-hidden="true"> · </span><a href="../v2/">Open stable V2</a></p>
       </div>
     </main>
   `;

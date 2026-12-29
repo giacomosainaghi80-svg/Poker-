@@ -3901,11 +3901,13 @@ function setSyncStatus(state, message) {
   badge.className = 'syncstatus ' + state; badge.textContent = message || state; badge.classList.remove('hidden');
   if (state === 'live' || state === 'saved') syncUi.timer = setTimeout(() => badge.classList.add('hidden'), 1600);
 }
-const rail = { requests: {}, grants: {}, myRequest: null, myGrant: null, private: null, offs: [], sent: new Map(), seatCleanup: false };
+const rail = { requests: {}, grants: {}, myRequest: null, myGrant: null, private: null, offs: [], sent: new Map(), seatCleanup: false, privateOff: null, privateRetry: null };
 
 function closeRail() {
   rail.offs.splice(0).forEach(off => { try { off(); } catch (e) { /* already closed */ } });
-  Object.assign(rail, { requests: {}, grants: {}, myRequest: null, myGrant: null, private: null, seatCleanup: false });
+  if (rail.privateOff) { try { rail.privateOff(); } catch (e) { /* already closed */ } }
+  clearTimeout(rail.privateRetry);
+  Object.assign(rail, { requests: {}, grants: {}, myRequest: null, myGrant: null, private: null, seatCleanup: false, privateOff: null, privateRetry: null });
   rail.sent.clear();
 }
 
@@ -4363,12 +4365,41 @@ function startRail() {
   const watch = link.mode === 'watch';
   if (watch) {
     rail.offs.push(fb.be.subscribeMyRailRequest(gid, value => { if (value !== undefined) { rail.myRequest = value || null; scheduleRender(); } }));
-    rail.offs.push(fb.be.subscribeMyRailGrant(gid, value => { if (value !== undefined) { rail.myGrant = value || null; scheduleRender(); } }));
-    rail.offs.push(fb.be.subscribeRailPrivate(gid, value => { if (value !== undefined) { rail.private = value || null; scheduleRender(); } }));
+    rail.offs.push(fb.be.subscribeMyRailGrant(gid, value => {
+      if (value === undefined) return;
+      const next = value || null;
+      if (next !== rail.myGrant || (next && !rail.privateOff)) {
+        rail.myGrant = next;
+        syncRailPrivateSubscription(gid);
+      }
+      scheduleRender();
+    }));
   } else {
     rail.offs.push(fb.be.subscribeRailRequests(gid, value => { if (value !== undefined) { rail.requests = value || {}; scheduleRender(); } }));
     rail.offs.push(fb.be.subscribeRailGrants(gid, value => { if (value !== undefined) { rail.grants = value || {}; syncRailPrivate(); scheduleRender(); } }));
   }
+}
+
+function syncRailPrivateSubscription(gid) {
+  clearTimeout(rail.privateRetry);
+  rail.privateRetry = null;
+  if (rail.privateOff) { try { rail.privateOff(); } catch (e) { /* already closed */ } rail.privateOff = null; }
+  rail.private = null;
+  if (!rail.myGrant || !fb || !fb.be || !fb.be.subscribeRailPrivate) return;
+  const subscribe = () => {
+    if (!rail.myGrant) return;
+    if (rail.privateOff) { try { rail.privateOff(); } catch (e) { /* already closed */ } rail.privateOff = null; }
+    rail.privateOff = fb.be.subscribeRailPrivate(gid, value => {
+      if (value === undefined) {
+        clearTimeout(rail.privateRetry);
+        rail.privateRetry = setTimeout(subscribe, 3000);
+        return;
+      }
+      rail.private = value || null;
+      scheduleRender();
+    });
+  };
+  subscribe();
 }
 
 function stopRailForSeatedSpectator() {
