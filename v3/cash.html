@@ -4048,7 +4048,7 @@ function renderSetup() {
     you.append(el('div', { className: 'muted', style: 'margin-bottom:8px' }, DEALT_PAGE
       ? (TEST_MODE ? 'Play hands against the bots to try every feature before a real night.' : 'The app deals the cards. Your phone shuffles, so keep the app open.')
       : 'Create the table and tell everyone its code.'));
-    const name = el('input', { id: 'inHostName', placeholder: TEST_MODE ? 'Your name (optional)' : 'Your name (empty: you only host)', maxLength: 20, style: 'width:100%' });
+    const name = el('input', { id: 'inHostName', placeholder: TEST_MODE ? 'Your name (optional)' : 'Your name', maxLength: 20, style: 'width:100%' });
     name.value = setup.hostName || localStorage.getItem(NAME_KEY) || '';
     name.oninput = () => { setup.hostName = name.value; saveSetup(); };
     you.append(name);
@@ -4223,6 +4223,8 @@ async function loadBackend() {
 
 async function createTable(force) {
   const sb = setup.sb, chips = setup.chips;
+  const creatorName = (setup.hostName || '').trim();
+  if (!TEST_MODE && !creatorName) { toast('Enter your name. The person creating the table is the host and takes the first seat.'); return; }
   if (!Number.isInteger(chips) || chips < 1) { toast('Starting chips must be a whole number of at least 1.'); return; }
   if (!Number.isInteger(sb) || sb < 1) { toast('The small blind must be a whole number of at least 1.'); return; }
   if (setup.timerOn && !(Number.isInteger(setup.minutes) && setup.minutes >= 1)) { toast('Enter the blind timer in whole minutes.'); return; }
@@ -4243,8 +4245,10 @@ async function createTable(force) {
         const fresh = el('button', { className: 'danger', id: 'dlgCloseAndNew' }, 'Close it and create a new table');
         fresh.onclick = async () => {
           closeModal();
-          try { await fb.be.deleteTable(hosted.gid, hosted.code); } catch (e) { toast('Could not close table ' + hosted.code + ' (someone else is hosting it). Creating a new one.'); }
+          try { await fb.be.deleteTable(hosted.gid, hosted.code); }
+          catch (e) { toast('Could not close table ' + hosted.code + ': ' + friendly(e) + ' Try again before creating another table.'); return; }
           localStorage.removeItem(HOSTED_KEY);
+          localStorage.removeItem(LAST_TABLE_KEY);
           createTable(true);
         };
         box.append(back, fresh);
@@ -4255,8 +4259,8 @@ async function createTable(force) {
     const config = { sb, startChips: chips, levelMinutes: setup.timerOn ? setup.minutes : 0, turnClock: setup.clockOn ? setup.clockSecs : 0, engineVersion: E.VERSION, runTwiceAllowed: DEALT_PAGE && setup.runTwiceAllowed !== false, money: setup.money || null, sbSteps: setup.sbSteps !== false, rebuyChoice: !!setup.rebuyChoice, autoCoHost: !!setup.autoCoHost };
     if (DEALT_PAGE) Object.assign(config, { dealt: true, runTwiceAllowed: setup.runTwiceAllowed !== false, chaos: setup.chaos || 0, showdown: setup.showdown || 'choose', hints: setup.hints !== false, voidMinutes: setup.clockOn ? (setup.voidMins || 2) : 0 });
     const t = await SY.createTable(fb.be, config);
-    const name = (setup.hostName || '').trim() || (TEST_MODE ? 'You' : '');
-    if (name) { autoClaim = name; localStorage.setItem(NAME_KEY, name); }
+    const name = creatorName || 'You';
+    autoClaim = name; localStorage.setItem(NAME_KEY, name);
     if (!TEST_MODE) localStorage.setItem(HOSTED_KEY, JSON.stringify({ code: t.code, gid: t.gid }));
     const hash = '#t=' + t.code;
     history.replaceState(null, '', location.pathname + location.search + hash);

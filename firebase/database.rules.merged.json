@@ -204,7 +204,7 @@
       },
       "claims": {
         "$gid": {
-          ".write": "auth != null && data.exists() && !newData.exists() && (root.child('v3/tables').child($gid).child('meta/host').val() === auth.uid || now - root.child('v3/tables').child($gid).child('meta/hostSeen').val() > 43200000)",
+          ".write": "auth != null && !newData.exists() && (root.child('v3/tables').child($gid).child('meta/host').val() === auth.uid || now - root.child('v3/tables').child($gid).child('meta/hostSeen').val() > 43200000)",
           "$uid": {
             ".read": "auth != null && (auth.uid === $uid || root.child('v3/tables').child($gid).child('meta/host').val() === auth.uid)",
             ".write": "auth != null && auth.uid === $uid && ((!data.exists() && newData.val() === root.child('v3/joinCodes').child($gid).val()) || !newData.exists())",
@@ -214,7 +214,7 @@
       },
       "private": {
         "$gid": {
-          ".write": "auth != null && data.exists() && !newData.exists() && (root.child('v3/tables').child($gid).child('meta/host').val() === auth.uid || now - root.child('v3/tables').child($gid).child('meta/hostSeen').val() > 43200000)",
+          ".write": "auth != null && !newData.exists() && (root.child('v3/tables').child($gid).child('meta/host').val() === auth.uid || now - root.child('v3/tables').child($gid).child('meta/hostSeen').val() > 43200000)",
           "$uid": {
             ".read": "auth != null && auth.uid === $uid",
             ".write": "auth != null && (root.child('v3/tables').child($gid).child('meta/host').val() === auth.uid || root.child('v3/tables').child($gid).child('meta/coHost').val() === auth.uid)",
@@ -225,7 +225,7 @@
       "railRequests": {
         "$gid": {
           ".read": "auth != null && (root.child('v3/claims').child($gid).child(auth.uid).exists() || root.child('v3/tables').child($gid).child('meta/host').val() === auth.uid || root.child('v3/tables').child($gid).child('meta/coHost').val() === auth.uid)",
-          ".write": "auth != null && data.exists() && !newData.exists() && (root.child('v3/tables').child($gid).child('meta/host').val() === auth.uid || now - root.child('v3/tables').child($gid).child('meta/hostSeen').val() > 43200000)",
+          ".write": "auth != null && !newData.exists() && (root.child('v3/tables').child($gid).child('meta/host').val() === auth.uid || now - root.child('v3/tables').child($gid).child('meta/hostSeen').val() > 43200000)",
           "$spectatorUid": {
             ".read": "auth != null && (auth.uid === $spectatorUid || data.val() === auth.uid || root.child('v3/tables').child($gid).child('meta/host').val() === auth.uid)",
             ".write": "auth != null && (auth.uid === $spectatorUid || (data.val() === auth.uid && !newData.exists()))",
@@ -236,7 +236,7 @@
       "railGrants": {
         "$gid": {
           ".read": "auth != null && (root.child('v3/claims').child($gid).child(auth.uid).exists() || root.child('v3/tables').child($gid).child('meta/host').val() === auth.uid || root.child('v3/tables').child($gid).child('meta/coHost').val() === auth.uid)",
-          ".write": "auth != null && data.exists() && !newData.exists() && (root.child('v3/tables').child($gid).child('meta/host').val() === auth.uid || now - root.child('v3/tables').child($gid).child('meta/hostSeen').val() > 43200000)",
+          ".write": "auth != null && !newData.exists() && (root.child('v3/tables').child($gid).child('meta/host').val() === auth.uid || now - root.child('v3/tables').child($gid).child('meta/hostSeen').val() > 43200000)",
           "$spectatorUid": {
             ".read": "auth != null && (auth.uid === $spectatorUid || data.val() === auth.uid || root.child('v3/tables').child($gid).child('meta/host').val() === auth.uid)",
             ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid && root.child('v3/railRequests').child($gid).child($spectatorUid).val() === auth.uid) || (data.exists() && !newData.exists() && (data.val() === auth.uid || auth.uid === $spectatorUid)))",
@@ -246,7 +246,7 @@
       },
       "railPrivate": {
         "$gid": {
-          ".write": "auth != null && data.exists() && !newData.exists() && (root.child('v3/tables').child($gid).child('meta/host').val() === auth.uid || now - root.child('v3/tables').child($gid).child('meta/hostSeen').val() > 43200000)",
+          ".write": "auth != null && !newData.exists() && (root.child('v3/tables').child($gid).child('meta/host').val() === auth.uid || now - root.child('v3/tables').child($gid).child('meta/hostSeen').val() > 43200000)",
           "$spectatorUid": {
             ".read": "auth != null && auth.uid === $spectatorUid && root.child('v3/railGrants').child($gid).child($spectatorUid).exists()",
             ".write": "auth != null && root.child('v3/railGrants').child($gid).child($spectatorUid).val() === auth.uid",

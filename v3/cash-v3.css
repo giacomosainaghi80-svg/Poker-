@@ -117,9 +117,7 @@ button:disabled { cursor: wait; }
 /* One active hand occupies one visual viewport. */
 body.v3-active-hand {
   width: min(100%, 620px);
-  height: 100vh;
-  height: 100svh;
-  height: 100dvh;
+  height: var(--poker-vh, 100dvh);
   margin: 0 auto;
   padding: env(safe-area-inset-top) 10px 0;
   overflow: hidden;
@@ -284,3 +282,36 @@ body.v3-active-hand .barhead.oneline { display: flex; width: min(100%, 540px); }
 .votestatus span.yes { border-color:rgba(111,214,164,.45); color:var(--pos); }
 .votestatus span.no { border-color:rgba(239,117,111,.45); color:var(--neg); }
 @media (max-height:720px) { .runboard .pc { width:min(32px,18%); font-size:14px; } .runboards { gap:1px; } }
+
+/* Action controls are safety-critical: preserve them even when a phone reports an unusually short viewport. */
+body.v3-active-hand #app > .bar {
+  min-height:0;
+  max-height:min(56vh, 430px);
+  max-height:min(56dvh, 430px);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:none;
+}
+body.v3-active-hand #app > .bar::-webkit-scrollbar { display:none; }
+body.v3-active-hand .actgrid {
+  position:sticky;
+  bottom:calc(-9px - env(safe-area-inset-bottom));
+  z-index:12;
+  padding:5px 0 calc(9px + env(safe-area-inset-bottom));
+  background:linear-gradient(180deg,rgba(24,39,32,.96),#07100c 30%);
+}
+body.v3-active-hand .raisebox { max-height:52dvh; overflow-y:auto; overscroll-behavior:contain; }
+body.v3-active-hand .raisebox > .wide { position:sticky; bottom:0; z-index:3; box-shadow:0 -8px 16px rgba(0,0,0,.35); }
+@media (max-height:720px) {
+  body.v3-active-hand #app > .toprow { min-height:100px; }
+  body.v3-active-hand #app > .seats:not(.cols2):not(.cols3) .seat { min-height:35px; }
+  body.v3-active-hand .mycards .mycardtext { font-size:12px; }
+  body.v3-active-hand .mycards .mycardtext .small { display:none; }
+}
+@media (max-height:560px) {
+  body.v3-active-hand #app > .toprow { min-height:72px; }
+  body.v3-active-hand .dialbox, body.v3-active-hand .lastact, body.v3-active-hand .rounds { display:none; }
+  body.v3-active-hand .seats.cols2, body.v3-active-hand .seats.cols3 { grid-auto-rows:30px; }
+  body.v3-active-hand .seat.tile .tbot { display:none; }
+  body.v3-active-hand .pc.big { width:44px; }
+}

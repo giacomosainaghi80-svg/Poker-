@@ -65,3 +65,13 @@ test('Run-it-twice votes are allowed only through authenticated player events wi
   assert.match(event['.validate'], /runTwiceVote/);
   assert.match(event['.validate'], /allin\|yes\|no/);
 });
+
+test('host cleanup allows absent optional V3 paths', async () => {
+  const rules = JSON.parse(await readFile(RULES_URL, 'utf8')).rules.v3;
+  for (const name of ['claims','private','railRequests','railGrants','railPrivate']) {
+    const write = rules[name].$gid['.write'];
+    assert.match(write, /!newData\.exists\(\)/, name);
+    assert.doesNotMatch(write, /data\.exists\(\) && !newData\.exists\(\)/, name);
+    assert.match(write, /meta\/host|meta'\)\.child\('host/, name);
+  }
+});
