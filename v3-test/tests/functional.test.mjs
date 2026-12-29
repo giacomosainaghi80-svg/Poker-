@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+
+const ROOT = new URL('../', import.meta.url);
+const text = async (path) => readFile(new URL(path, ROOT), 'utf8');
+
+test('functional V3 modes link to real local pages', async () => {
+  const home = await text('src/home.js');
+  assert.match(home, /href: 'point\.html'/);
+  assert.match(home, /href: 'cash\.html'/);
+  assert.match(home, /href: 'cash\.html\?mode=dealt'/);
+});
+
+test('cash and point browser storage are isolated from V2', async () => {
+  const cash = await text('cash.html');
+  const point = await text('point.html');
+  for (const key of ['pokerV3TestCash', 'pokerV3TestCashSetup', 'pokerV3TestLastTable', 'pokerV3TestPastGames']) assert.match(cash, new RegExp(key));
+  assert.match(point, /pokerScoreV3TestP/);
+  assert.match(point, /pokerShareV3TestP/);
+  assert.doesNotMatch(cash, /const (?:DECK_KEY|RUN_KEY|PEEK_KEY|PAST_KEY)[^\n]*pokerV2/);
+  assert.doesNotMatch(point, /const (?:KEY|SHARE_KEY)[^\n]*(?:V2|v2)/);
+});
+
+test('every functional Firebase data path is namespaced under V3', async () => {
+  const cash = await text('cash.html');
+  const point = await text('point.html');
+  const pathLiterals = [...cash.matchAll(/['"]((?:tables|rooms|claims|joinCodes|private)\/)/g)].map((match) => match[1]);
+  assert.deepEqual(pathLiterals, []);
+  for (const path of ['v3/tables/', 'v3/rooms/', 'v3/claims/', 'v3/joinCodes/', 'v3/private/']) assert.match(cash, new RegExp(path.replace('/', '\\/')));
+  assert.match(point, /v3\/pointGames\//);
+  assert.doesNotMatch(point, /['"]games\//);
+});
+
+test('functional V3 removes Call-any and enforces a capped call', async () => {
+  const cash = await text('cash.html');
+  assert.doesNotMatch(cash, /Call any/);
+  assert.match(cash, /Call ' \+ chipsText\(callNow\) \+ ' or less/);
+  assert.match(cash, /L\.callAmount > selected\.maxCall/);
+  assert.match(cash, /your capped Call was cancelled/i);
+});
+
+test('functional V3 moves ordinary All-in behind the raise panel', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /Review all-in/);
+  assert.match(cash, /This commits your complete stack/);
+  assert.match(cash, /if \(L\.canAllIn && !canRaise\)/);
+  assert.match(cash, /gold span2/);
+});
+
+test('active-hand functional layout uses the dynamic viewport and hides page scrolling', async () => {
+  const css = await text('cash-v3.css');
+  const cash = await text('cash.html');
+  assert.match(cash, /v3-active-hand/);
+  assert.match(css, /body\.v3-active-hand[\s\S]*height:\s*var\(--poker-vh, 100dvh\)/);
+  assert.match(css, /body\.v3-active-hand[\s\S]*overflow:\s*hidden/);
+  assert.match(css, /#board \.pc[\s\S]*width:\s*min\(52px/);
+  assert.match(css, /\.pc\.big[\s\S]*width:\s*clamp\(58px,\s*16vw,\s*68px\)/);
+});
+
+test('functional Rail Mode is explicit, one-to-one, verified, and revocable', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /requestRail\(gid, playerUid\)/);
+  assert.match(cash, /approveRail\(gid, spectatorUid\)/);
+  assert.match(cash, /subscribeRailPrivate/);
+  assert.match(cash, /E\.holeMatches\(game, target\.seat/);
+  assert.match(cash, /Allow until revoked/);
+  assert.match(cash, /if \(game\.hand\) return null/);
+  assert.match(cash, /Stop sharing/);
+  assert.match(cash, /p\.uid !== myUid\(\)/);
+});
+
+test('functional V3 exposes advanced statistics and bookmarked hand review', async () => {
+  const cash = await text('cash.html');
+  for (const metric of ['VPIP · entered voluntarily', 'PFR · raised before flop', 'Three-bet', 'Aggression factor', 'BB / 100 hands', 'Avg decision', 'Went to showdown', 'Won at showdown', 'Per hour']) {
+    assert.match(cash, new RegExp(metric.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  }
+  assert.match(cash, /pokerV3TestMarkedHands/);
+  assert.match(cash, /Showing bookmarked hands/);
+  assert.match(cash, /Mark hand/);
+});
+
+test('functional All-in Show is driven by verified result cards and exact equity', async () => {
+  const cash = await text('cash.html');
+  const show = await text('src/all-in-show.js');
+  assert.match(cash, /PokerOdds\.runout\(shownSeats\.map/);
+  assert.match(cash, /r\.pots/);
+  assert.match(cash, /window\.PokerAllInShow\.showAllIn/);
+  assert.match(cash, /ui\.v3WatchedHand !== r\.hand/);
+  assert.match(cash, /showRoot\.replaceChildren\(\)/);
+  assert.match(show, /data\.levelLabel/);
+  assert.doesNotMatch(show, /equity:\s*(?:5|18|82|95)/);
+});
+
+test('V3 table codes use six unambiguous letters throughout client and rules', async () => {
+  const cash = await text('cash.html');
+  const sync = await text('src/core/sync.js');
+  const rules = await readFile(new URL('../../firebase/database.rules.v3.json', import.meta.url), 'utf8');
+  for (const source of [cash, sync, rules]) assert.match(source, /ABCDEFGHJKMNPQRSTUVWXYZ[^\n]*\{6\}/);
+  assert.match(cash, /maxLength: 6/);
+  assert.doesNotMatch(cash, /5-letter code/);
+});
+
+test('Balanced layout fills the viewport and centers cards and actions with a three-row player grid', async () => {
+  const cash = await text('cash.html');
+  const css = await text('cash-v3.css');
+  assert.match(cash, /const seatCols = n => \(n <= 3 \? 1 : n <= 6 \? 2 : 3\)/);
+  assert.match(css, /#app > \.toprow[\s\S]*flex:\s*1 1 auto/);
+  assert.match(css, /\.seats\.cols2,[\s\S]*\.seats\.cols3[\s\S]*grid-auto-rows/);
+  assert.match(css, /\.mycards[\s\S]*grid-template-columns:\s*minmax\(68px, 1fr\) auto minmax\(68px, 1fr\)/);
+  assert.match(css, /\.actgrid[\s\S]*width:\s*min\(100%, 540px\)/);
+});
+
+test('new All-in Show defaults to Mild and honors the per-phone intensity', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /chaos:\s*1/);
+  assert.match(cash, /const showLevel = chaosPick\(\)/);
+  assert.match(cash, /levelLabel: labels\[showLevel\]/);
+  assert.match(cash, /if \(window\.PokerAllInShow && allInStyle\(\) === 'broadcast'\) \{ CX\.setLevel\(0\)/);
+});
+
+test('All-in Show preserves Classic V2 effects and offers two V3 presentations', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /Classic V2 chaos/);
+  assert.match(cash, /V3 broadcast/);
+  assert.match(cash, /V3 crazy remix/);
+  assert.match(cash, /allInStyle\(\) === 'classic'/);
+  assert.match(cash, /allInStyle\(\) === 'broadcast'/);
+  assert.match(cash, /ALLIN_STYLE/);
+});
+
+test('functional Run it twice UI votes and deals the engine-selected board', async () => {
+  const cash = await text('cash.html');
+  const css = await text('cash-v3.css');
+  assert.match(cash, /d\.phase === 'runTwiceOffer'/);
+  assert.match(cash, /id: 'btnOfferRunTwice'/);
+  assert.match(cash, /Running once/);
+  assert.match(cash, /d\.phase === 'runTwiceVote'/);
+  assert.match(cash, /id: 'btnRunOnce'/);
+  assert.match(cash, /id: 'btnRunTwice'/);
+  assert.match(cash, /everyone must agree/);
+  assert.match(cash, /function runoutBoards/);
+  assert.match(cash, /BOARD ' \+ \(index \+ 1\)/);
+  assert.match(cash, /DL\.boardJson\(deck, dealBoard\.length, dealRun\)/);
+  assert.match(cash, /'action', 'runTwiceVote', 'straddleNext', 'timeout'/);
+  assert.match(css, /\.runboard\.dealing/);
+  assert.match(css, /\.votestatus/);
+});
+
+test('Run it twice results and history show both boards and board-specific hands', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /Hand ' \+ r\.hand \+ ' · Run it twice:/);
+  assert.match(cash, /Board ' \+ \(result\.board \+ 1\)/);
+  assert.match(cash, /r\.boardNames/);
+  assert.match(cash, /h\.boards && h\.boards\.length === 2/);
+  assert.match(cash, /B1 ' \+ h\.boardNames\[0\]\[k\]/);
+});
+
+test('Run it twice is enabled by default only for app-dealt tables and remains host-configurable', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /runTwiceAllowed: true/);
+  assert.match(cash, /check\(more, 'inRunTwice'/);
+  assert.match(cash, /id: 'dlgRunTwice'/);
+  assert.match(cash, /runTwiceAllowed: DEALT_PAGE && setup\.runTwiceAllowed !== false/);
+  assert.match(cash, /o\.runTwiceAllowed = rt\.checked/);
+});
+
+test('All-in Show presents both Run-it-twice boards and payout shares', async () => {
+  const cash = await text('cash.html');
+  const show = await text('src/all-in-show.js');
+  assert.match(cash, /r\.boards && r\.boards\.length === 2/);
+  assert.match(cash, /paid\[seat\].*pot\.shares/);
+  assert.match(cash, /B1 ' \+ r\.boardNames\[0\]\[seat\]/);
+  assert.match(show, /data\.boards/);
+  assert.match(show, /BOARD \$\{index \+ 1\}/);
+});
+
+test('functional optional UTG straddles offer 2 BB by default with 3 BB and 4 BB choices', async () => {
+  const cash = await text('cash.html');
+  const css = await text('cash-v3.css');
+  assert.match(cash, /check\(more, 'inStraddle'/);
+  assert.match(cash, /id: 'dlgStraddle'/);
+  assert.match(cash, /function straddleNextControls/);
+  assert.match(cash, /\[2,3,4\]\.forEach/);
+  assert.match(cash, /optional live straddle/);
+  assert.match(cash, /act\('straddleNext'/);
+  assert.match(cash, /badge str/);
+  assert.match(cash, /straddleMeta/);
+  assert.match(css, /\.straddlechoices/);
+});
+
+test('table creator must provide a name and is automatically seated as host', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /The person creating the table is the host and takes the first seat/);
+  assert.match(cash, /autoClaim = name/);
+  assert.match(cash, /config = \{ sb, startChips: chips/);
+  assert.match(cash, /host: uid/);
+  assert.doesNotMatch(cash, /empty: you only host/);
+});
+
+test('critical action controls use the visual viewport and remain sticky on short phones', async () => {
+  const css = await text('cash-v3.css');
+  const register = await text('src/register-sw.js');
+  assert.match(register, /visualViewport\.height/);
+  assert.match(register, /--poker-vh/);
+  assert.match(css, /height:\s*var\(--poker-vh, 100dvh\)/);
+  assert.match(css, /#app > \.bar[\s\S]*max-height:min\(56dvh, 430px\)/);
+  assert.match(css, /\.actgrid[\s\S]*position:sticky/);
+  assert.match(css, /\.raisebox > \.wide[\s\S]*position:sticky/);
+});
+
+test('failed table cleanup cannot create an orphaned replacement table', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /Try again before creating another table/);
+  assert.doesNotMatch(cash, /someone else is hosting it\)\. Creating a new one/);
+  assert.match(cash, /localStorage\.removeItem\(LAST_TABLE_KEY\)/);
+});
