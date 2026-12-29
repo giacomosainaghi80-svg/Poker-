@@ -6036,6 +6036,7 @@ const actForKey = d => d.handNo + ':' + d.toAct + ':' + (game.hand ? game.hand.t
 function renderButtons(d, L, bar) {
   const seat = d.toAct;
   if (ui.raise && (L.canBet || L.canRaise) && L.minTo < L.maxTo) {
+    bar.classList.add('raising');
     const back = el('button', { className: 'sec', id: 'btnRaise', style: 'width:100%;margin-bottom:6px' }, '← Back to Fold / Call');
     back.onclick = () => { ui.raise = null; render(); };
     bar.append(back, raisePanel(L, seat));

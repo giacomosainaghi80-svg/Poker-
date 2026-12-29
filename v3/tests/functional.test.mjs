@@ -326,3 +326,14 @@ test('stable V3 pages are not labeled beta', async () => {
   const point = await text('point.html');
   for (const source of [home, cash, point]) assert.doesNotMatch(source, /Version 3 beta/);
 });
+
+
+test('raise sizing uses a compact non-scrolling safety layout', async () => {
+  const cash = await text('cash.html');
+  const css = await text('cash-v3.css');
+  assert.match(cash, /bar\.classList\.add\('raising'\)/);
+  assert.match(css, /\.bar\.raising \.mycards,[\s\S]*display:none/);
+  assert.match(css, /\.bar\.raising \.raisebox \{[\s\S]*max-height:none[\s\S]*overflow:visible/);
+  assert.match(css, /\.bar\.raising #btnConfirmRaise \{[^}]*min-height:48px/);
+  assert.match(css, /\.bar\.raising #btnRaiseAllIn \{[^}]*min-height:44px/);
+});

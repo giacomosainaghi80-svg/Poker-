@@ -319,6 +319,43 @@ body.v3-active-hand .raisebox > .wide { position:sticky; bottom:0; z-index:3; bo
   body.v3-active-hand .mycards .mycardtext { font-size:12px; }
   body.v3-active-hand .mycards .mycardtext .small { display:none; }
 }
+
+/* Raise sizing is one safety-critical screen: keep every control visible without scrolling. */
+body.v3-active-hand #app > .bar.raising {
+  max-height:min(72vh, 520px);
+  max-height:min(72dvh, 520px);
+}
+body.v3-active-hand .bar.raising .mycards,
+body.v3-active-hand .bar.raising .betstrip,
+body.v3-active-hand .bar.raising .rounds { display:none; }
+body.v3-active-hand .bar.raising .barhead { margin-bottom:3px; }
+body.v3-active-hand .bar.raising .mystk .lab { display:none; }
+body.v3-active-hand .bar.raising .mystk .big { font-size:24px; line-height:1; }
+body.v3-active-hand .bar.raising .barright .state { font-size:16px; }
+body.v3-active-hand .bar.raising > #btnRaise { min-height:44px; margin-bottom:3px !important; padding:7px 10px; }
+body.v3-active-hand .bar.raising .raisebox {
+  width:min(calc(100vw - 30px), 530px);
+  min-width:0;
+  max-height:none;
+  margin-top:2px;
+  padding:6px;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:3px;
+  overflow:visible;
+}
+body.v3-active-hand .bar.raising .raisebox > * { min-width:0; max-width:100%; }
+body.v3-active-hand .bar.raising .raiselabel { margin:0; font-size:20px; line-height:1.1; }
+body.v3-active-hand .bar.raising #rangeRaise { width:100%; height:24px; margin:0; }
+body.v3-active-hand .bar.raising .stepper { width:100%; display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:5px; }
+body.v3-active-hand .bar.raising .stepper button { min-height:44px; padding:6px 9px; }
+body.v3-active-hand .bar.raising .stepper input { min-height:44px; padding:6px; }
+body.v3-active-hand .bar.raising .presets { width:100%; margin:1px 0; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; }
+body.v3-active-hand .bar.raising .presets button { min-width:0; min-height:48px; padding:4px 1px; font-size:11px; overflow:hidden; }
+body.v3-active-hand .bar.raising #btnConfirmRaise { min-height:48px; margin-top:1px !important; padding:8px; }
+body.v3-active-hand .bar.raising .v3critical { margin-top:1px; padding-top:3px; }
+body.v3-active-hand .bar.raising .v3critical-label { display:none; }
+body.v3-active-hand .bar.raising #btnRaiseAllIn { min-height:44px; padding:7px; }
 @media (max-height:560px) {
   body.v3-active-hand #app > .toprow { min-height:72px; }
   body.v3-active-hand .dialbox, body.v3-active-hand .lastact, body.v3-active-hand .rounds { display:none; }
