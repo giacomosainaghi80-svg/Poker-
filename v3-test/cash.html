@@ -5465,8 +5465,6 @@ function renderTable(d) {
   if (d.phase === 'idle') {
     if (d.resultHeld) left.append(el('div', { className: 'idleline', id: 'resultLine' }, '🥁 Revealing the cards…'));
     else left.append(el('div', { className: 'idleline', id: 'resultLine' }, game.lastResult ? resultText() : (isMulti() ? 'Waiting for the first hand.' : 'Ready for the first hand.')));
-    const ready = game.players.filter(p => p.status === 'active' && p.chips > 0 && !p.sittingOut).length;
-    if (!d.resultHeld && !game.sessionPaused && canControl() && ready >= 2) left.append(makeDealButton('btnStartHandTop', 'topdeal'));
     if (d.dealt && game.lastResult && game.lastResult.kind !== 'void' && !d.resultHeld) left.append(lastHandBox(game.lastResult));
     if (d.nextButton !== null) left.append(el('div', { className: 'muted small' }, 'Next dealer: ' + pname(d.nextButton)));
   } else {

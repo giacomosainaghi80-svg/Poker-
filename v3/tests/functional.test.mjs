@@ -343,7 +343,8 @@ test('key in-hand and between-hand controls stay in the first viewport', async (
   const cash = await text('cash.html');
   const css = await text('cash-v3.css');
   assert.match(css, /#app > \.toprow \{[\s\S]*max-height:33dvh/);
-  assert.match(cash, /btnStartHandTop/);
+  assert.doesNotMatch(cash, /btnStartHandTop/);
+  assert.match(cash, /makeDealButton\('btnStartHand', 'wide'\)/);
   assert.match(cash, /bar\.classList\.add\('raising'\)/);
   assert.match(cash, /if \(canRaise\) \{[\s\S]*btnRaise[\s\S]*btnAllIn/);
 });
@@ -406,4 +407,15 @@ test('seated Rail cleanup and private-card history writes are idempotent', async
   const historyBody = cash.slice(historyStart, historyEnd);
   assert.match(historyBody, /existing\.cards\[0\] === record\.cards\[0\]/);
   assert.match(historyBody, /return;/);
+});
+
+
+test('active layout uses spare height and keeps player identity separate from status', async () => {
+  const cash = await text('cash.html');
+  const css = await text('cash-v3.css');
+  assert.match(css, /#app > \.bar \{[\s\S]*flex:\s*1 1 auto/);
+  assert.match(css, /\.seat\.tile \.tbot \{ margin-top:3px/);
+  assert.match(css, /\.seat:not\(\.tile\) \.who \{ gap:12px/);
+  assert.doesNotMatch(cash, /btnStartHandTop/);
+  assert.match(cash, /makeDealButton\('btnStartHand', 'wide'\)/);
 });
