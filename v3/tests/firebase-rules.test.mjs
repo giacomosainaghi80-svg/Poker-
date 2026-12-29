@@ -37,7 +37,7 @@ test('table events require authorship and restrict claimed-player event types', 
   const validate = rules.tables.$gid.events.$eventId['.validate'];
   assert.match(write, /newData\.child\('by'\)\.val\(\) === auth\.uid/);
   assert.match(write, /claims/);
-  assert.match(write, /action\|runTwiceVote\|timeout\|claim/);
+  assert.match(write, /action\|runTwiceVote\|straddleNext\|timeout\|claim/);
   assert.match(validate, /50000/);
   assert.ok(rules.tables.$gid.events.$eventId.$field['.validate']);
 });

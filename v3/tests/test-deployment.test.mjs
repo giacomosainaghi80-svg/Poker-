@@ -31,3 +31,9 @@ test('test bots support player-initiated Run it twice and test build includes st
  assert.match(cash,/const VERSION = 13/);
  assert.match(cash,/function straddleNextControls/);
 });
+
+test('test deployment includes merged straddle Firebase rules',async()=>{
+ const merged=JSON.parse(await text('firebase/database.rules.merged.json'));
+ assert.match(merged.rules.v3.tables.$gid.events.$eventId['.write'],/straddleNext/);
+ assert.match(merged.rules.v3.tables.$gid.events.$eventId['.validate'],/straddleNext/);
+});
