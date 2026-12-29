@@ -161,7 +161,7 @@
     return {
       v: VERSION, multi: true, host: cfg.host, coHost: null, startChips: cfg.startChips,
       turnClock: isInt(cfg.turnClock) && cfg.turnClock > 0 && cfg.turnClock <= 600 ? cfg.turnClock : 0,
-      autoDeal: !!cfg.autoDeal, ended: false, departed: [], requests: [], now: 0,
+      autoDeal: !!cfg.autoDeal, sessionPaused: false, sessionPausedTimer: false, ended: false, departed: [], requests: [], now: 0,
       keepStack: (cfg.engineVersion || 0) >= 6,   // a player who left and sits down again gets their old stack back
       v7: (cfg.engineVersion || 0) >= 7, rebuyChoice: (cfg.engineVersion || 0) >= 7 && !!cfg.rebuyChoice, money: moneyOf(cfg.money),
       v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, v13: (cfg.engineVersion || 0) >= 13, straddleAllowed: (cfg.engineVersion || 0) >= 13 && !!cfg.straddleAllowed, nextStraddle: null, runTwiceAllowed: (cfg.engineVersion || 0) >= 12 && cfg.runTwiceAllowed !== false, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false, autoCoHost: (cfg.engineVersion || 0) >= 8 && !!cfg.autoCoHost,
@@ -188,6 +188,7 @@
     return {
       v: VERSION, players, sb: cfg.sb, bb: cfg.sb * 2, money: moneyOf(cfg.money), v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, v13: (cfg.engineVersion || 0) >= 13, straddleAllowed: (cfg.engineVersion || 0) >= 13 && !!cfg.straddleAllowed, nextStraddle: null, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false,
       levelMinutes, ladder: levelMinutes ? (cfg.ladder || makeLadder(cfg.sb, 25)) : null,
+      sessionPaused: false, sessionPausedTimer: false,
       timer: { startT: null, pausedMs: 0, pausedAt: null },
       button: null, handNo: 0, hand: null, lastResult: null,
     };
@@ -300,6 +301,7 @@
   }
   // ------------------------------------------------------------------ hand lifecycle
   function startHand(st, ev) {
+    if (st.sessionPaused) return fail('the session is paused');
     if (st.hand) return fail('a hand is already in progress');
     const t = Number.isFinite(ev.t) ? ev.t : 0;
     const active = st.players.filter(p => p.status === 'active' && p.chips > 0 && !p.sittingOut).map(p => p.seat);
@@ -1062,6 +1064,16 @@
         let o;
         try { o = JSON.parse(ev.json); } catch (e) { return fail('settings must be valid JSON'); }
         if (!o || typeof o !== 'object') return fail('settings must be an object');
+        if (o.sessionPaused !== undefined) {
+          if (st.hand) return fail('pause the session between hands');
+          const paused = !!o.sessionPaused;
+          if (paused !== !!st.sessionPaused) {
+            if (!Number.isFinite(ev.t)) return fail('session pause needs a timestamp');
+            if (paused && st.levelMinutes > 0 && st.timer.startT !== null && st.timer.pausedAt === null) { st.timer.pausedAt = ev.t; st.sessionPausedTimer = true; }
+            if (!paused && st.sessionPausedTimer && st.timer.pausedAt !== null) { st.timer.pausedMs += ev.t - st.timer.pausedAt; st.timer.pausedAt = null; st.sessionPausedTimer = false; }
+            st.sessionPaused = paused;
+          }
+        }
         if (o.turnClock !== undefined) { if (!isInt(o.turnClock) || o.turnClock < 0 || o.turnClock > 600) return fail('turn clock must be 0 to 600 seconds'); st.turnClock = o.turnClock; }
         if (o.autoDeal !== undefined) st.autoDeal = !!o.autoDeal;
         if (o.hints !== undefined) st.hints = !!o.hints;
@@ -1090,6 +1102,7 @@
         else return fail('cannot pause');
         break;
       case 'resume':
+        if (st.sessionPaused) return fail('resume the session first');
         if (st.timer.pausedAt !== null && Number.isFinite(ev.t)) { st.timer.pausedMs += ev.t - st.timer.pausedAt; st.timer.pausedAt = null; }
         else return fail('not paused');
         break;
@@ -1159,7 +1172,7 @@
       sb: st.sb, bb: st.bb, button: st.button, players, lastResult: st.lastResult,
       multi: !!st.multi, host: st.host || null, coHost: st.coHost || null, ended: !!st.ended, departed: st.departed || [],
       turnDeadline: (h && (h.phase === 'betting' || h.phase === 'show') && st.turnClock > 0 && Number.isFinite(h.turnStart)) ? h.turnStart + st.turnClock * 1000 : null,
-      turnClock: st.turnClock || 0, autoDeal: !!st.autoDeal,
+      turnClock: st.turnClock || 0, autoDeal: !!st.autoDeal, sessionPaused: !!st.sessionPaused,
       lastAction: h && h.lastAction ? h.lastAction : null, requests: st.requests || [],
       nextButton: h ? null : nextButtonOf(st),
       dealt: !!st.dealt, hints: st.hints !== false, voidMinutes: st.voidMinutes || 0,

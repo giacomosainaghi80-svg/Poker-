@@ -332,3 +332,13 @@ body.v3-active-hand .raisebox > .wide { position:sticky; bottom:0; z-index:3; bo
 .replaystacks { display:flex; flex-wrap:wrap; gap:4px 9px; margin:6px 0; color:var(--muted); font-size:11px; }
 .replaynav { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; }
 .replaynav button { min-width:0; }
+
+.paymentrow { display:flex; align-items:center; gap:7px; min-height:38px; padding:4px 0; }
+.paymentrow input { flex:none; width:20px; height:20px; }
+.paymentrow .paid { color:var(--muted); text-decoration:line-through; }
+.paymentprogress { margin:6px 0; }
+.pausedmsg { width:min(100%,540px); margin:7px auto; padding:9px; border:1px solid rgba(233,189,98,.3); border-radius:11px; background:rgba(233,189,98,.07); text-align:center; }
+.syncstatus { position:fixed; z-index:350; top:calc(6px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); max-width:92%; padding:7px 11px; border-radius:999px; background:#182821; color:#f7f4ea; border:1px solid rgba(239,231,201,.16); box-shadow:0 5px 18px rgba(0,0,0,.35); font-size:12px; font-weight:800; text-align:center; }
+.syncstatus.live,.syncstatus.saved { border-color:rgba(111,214,164,.5); color:#9ce6bf; }
+.syncstatus.pending,.syncstatus.connecting { border-color:rgba(233,189,98,.5); color:#ffd886; }
+.syncstatus.reconnecting,.syncstatus.rejected { border-color:rgba(239,117,111,.55); color:#ffb6b0; }

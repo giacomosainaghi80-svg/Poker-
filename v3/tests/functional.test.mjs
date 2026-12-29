@@ -253,3 +253,24 @@ test('analytics UI exposes position and street action breakdowns', async () => {
   assert.match(cash,/BB\/hand/);
   assert.match(cash,/streetActionText/);
 });
+
+test('Stage 5 provides local settlement payment checkboxes and progress', async () => {
+  const cash=await text('cash.html'),css=await text('cash-v3.css');
+  assert.match(cash,/pokerV3SettlementPayments/);assert.match(cash,/paymentrow/);assert.match(cash,/payments marked paid/);assert.match(cash,/Reset payment checks/);assert.match(css,/\.paymentrow/);
+});
+
+test('shared session pause blocks dealing and is visible to every phone', async () => {
+  const cash=await text('cash.html');
+  assert.match(cash,/Pause session/);assert.match(cash,/Resume session/);assert.match(cash,/Session paused/);assert.match(cash,/!game\.sessionPaused && canControl/);assert.match(cash,/sessionPaused: false/);
+});
+
+test('turn sound is optional per phone and invoked only for a new own turn', async () => {
+  const cash=await text('cash.html');
+  assert.match(cash,/pokerV3TurnSound/);assert.match(cash,/Turn sound: /);assert.match(cash,/function playTurnSound/);assert.match(cash,/turnSeat === me/);assert.match(cash,/playTurnSound\(\)/);
+});
+
+test('connection UI exposes connecting, live, pending, saved, reconnecting, and rejected states', async () => {
+  const cash=await text('cash.html'),css=await text('cash-v3.css');
+  for(const state of ['connecting','live','pending','saved','reconnecting','rejected']) assert.match(cash,new RegExp("setSyncStatus\\('"+state));
+  assert.match(cash,/writeId === syncUi\.writeId/);assert.match(css,/\.syncstatus\.pending/);assert.match(css,/\.syncstatus\.reconnecting/);assert.match(css,/\.syncstatus\.rejected/);
+});
