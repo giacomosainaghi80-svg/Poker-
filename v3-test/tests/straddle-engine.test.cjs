@@ -69,3 +69,20 @@ for(let n=3;n<=9;n++) test(`${n}-handed straddle uses predicted UTG and starts a
  assert.equal(r.state.hand.toAct,(utg+1)%n);
  assert.equal(E.chipsTotal(r.state),n*100);
 });
+
+
+test('raise presets after a 3 BB straddle include the call before applying pot fractions',()=>{
+ const config={multi:true,host:'H',startChips:3000,sb:10,engineVersion:13,straddleAllowed:true};
+ const events=[{type:'init',config}];
+ for(let i=0;i<4;i++) events.push({type:'claim',by:String.fromCharCode(65+i),seat:i,name:'P'+i,t:i+1});
+ events.push(
+  {type:'straddleNext',by:'D',seat:3,amount:3,t:10},
+  {type:'startHand',by:'H',t:11},
+  {type:'action',by:'A',seat:0,kind:'call',t:12},
+  {type:'action',by:'B',seat:1,kind:'raise',amount:260,t:13},
+ );
+ const r=E.replay(events); assert.deepEqual(r.ignored,[]);
+ const L=E.legalActions(r.state,2);
+ assert.equal(L.pot,400); assert.equal(L.toCall,240);
+ assert.deepEqual(L.presets,{min:460,half:580,threeQuarter:740,pot:900,twoPot:1540,allIn:3000});
+});

@@ -146,8 +146,9 @@
   // Returns { eq: [share of the pot per player, ties split], exact, outs }. outs[p] = the next cards (turn after the flop,
   // river after the turn) that win or split for player p (turn: give them the best hand) when p is behind now; ahead[p] = best hand now.
   function seeded(seed) { let x = seed >>> 0 || 1; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; }
-  function runout(holes, board) {
-    const n = holes.length, used = new Set(board);
+  function runout(holes, board, dead) {
+    dead = Array.isArray(dead) ? dead : [];
+    const n = holes.length, used = new Set(board.concat(dead));
     holes.forEach(h => h.forEach(c => used.add(c)));
     const deck = [];
     for (let c = 0; c < 52; c++) if (!used.has(c)) deck.push(c);
@@ -167,7 +168,8 @@
     const add = (acc, sh, w) => { for (let p = 0; p < n; p++) acc[p] += sh[p] * w; };
     if (board.length >= 5) { add(eq, score(board), 1); return { eq, exact: true, outs: null }; }
     if (board.length === 0) {
-      const rnd = seeded(holes.reduce((a, h) => a * 53 + h[0] * 52 + h[1], 7) % 2147483647), T = 20000, full = new Array(5);
+      const seed = dead.reduce((a, c) => a * 53 + c, holes.reduce((a, h) => a * 53 + h[0] * 52 + h[1], 7)) % 2147483647;
+      const rnd = seeded(seed), T = 20000, full = new Array(5);
       for (let t = 0; t < T; t++) {
         for (let j = 0; j < 5; j++) { const r = j + Math.floor(rnd() * (deck.length - j)); const tmp = deck[j]; deck[j] = deck[r]; deck[r] = tmp; full[j] = deck[j]; }
         add(eq, score(full), 1 / T);

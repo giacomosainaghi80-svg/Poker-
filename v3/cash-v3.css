@@ -61,6 +61,14 @@ button:disabled { cursor: wait; }
   border-radius: 8px;
   margin: 0 2px;
 }
+
+body.v3-idle-table .toprow { max-height:33dvh; overflow-y:auto; }
+body.v3-idle-table .idleline { margin:5px 0 3px; }
+.topdeal { width:100%; min-height:44px; margin:5px 0 2px; }
+.connectionpill { flex:none; padding:3px 6px; border:1px solid rgba(239,231,201,.16); border-radius:999px; color:var(--muted); font-size:10px; font-weight:800; white-space:nowrap; }
+.connectionpill.live { border-color:rgba(111,214,164,.45); color:#9ce6bf; }
+.connectionpill.pending { border-color:rgba(233,189,98,.5); color:#ffd886; }
+.connectionpill.offline,.connectionpill.rejected { border-color:rgba(239,117,111,.55); color:#ffb6b0; }
 .pc.big {
   width: clamp(58px, 16vw, 68px);
   height: auto;
@@ -105,9 +113,14 @@ button:disabled { cursor: wait; }
 }
 #btnFold { background: rgba(168,56,53,.3); border-color: rgba(239,117,111,.3); color: #ffb6b0; }
 #btnCheck, #btnCall { background: #e5eee9; color: #07130f; }
-#btnRaise, #btnAllIn { background: rgba(233,189,98,.14); border-color: rgba(233,189,98,.34); color: #ffd886; }
+#btnRaise { background: rgba(233,189,98,.14); border-color: rgba(233,189,98,.34); color: #ffd886; }
+#btnAllIn { background: rgba(168,56,53,.42); border-color: rgba(239,117,111,.34); color:#ffb6b0; }
 .actgrid.guard button { opacity: .43; filter: saturate(.45); }
 .prebtn { min-height: 38px; border-radius: 11px; background: rgba(255,255,255,.035); }
+
+.aipct.runpct { width:auto; min-width:108px; font-size:12px; white-space:nowrap; }
+
+.idleline { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .prebtn.on { border-color: var(--pos); color: var(--pos); }
 .raisebox { background: #07100c; border: 1px solid rgba(239,231,201,.11); border-radius: 15px; }
 .presets button { border-radius: 11px; }
@@ -209,11 +222,13 @@ body.v3-active-hand #cashVersion { display:none; }
 
 /* Balanced active-hand composition: felt consumes spare space, players stay in at most three compact rows. */
 body.v3-active-hand #app > .toprow {
-  flex: 1 1 auto;
-  min-height: 190px;
-  max-height: none;
+  flex: 0 1 33dvh;
+  height:min(33dvh, 280px);
+  min-height:120px;
+  max-height:33dvh;
   grid-template-columns: minmax(0, 1fr) 76px;
-  border-radius: 42px;
+  border-radius: 34px;
+  overflow:hidden;
 }
 body.v3-active-hand #app > .seats:not(.allin) {
   flex: 0 0 auto;

@@ -40,12 +40,12 @@ test('functional V3 removes Call-any and enforces a capped call', async () => {
   assert.match(cash, /your capped Call was cancelled/i);
 });
 
-test('functional V3 moves ordinary All-in behind the raise panel', async () => {
+test('functional V3 exposes guarded All-in both initially and in raise review', async () => {
   const cash = await text('cash.html');
   assert.match(cash, /Review all-in/);
   assert.match(cash, /This commits your complete stack/);
-  assert.match(cash, /if \(L\.canAllIn && !canRaise\)/);
-  assert.match(cash, /gold span2/);
+  assert.match(cash, /if \(canRaise\) \{[\s\S]*btnAllIn/);
+  assert.match(cash, /confirm\('All-in for '/);
 });
 
 test('active-hand functional layout uses the dynamic viewport and hides page scrolling', async () => {
@@ -147,10 +147,10 @@ test('functional Run it twice UI votes and deals the engine-selected board', asy
   assert.match(css, /\.votestatus/);
 });
 
-test('Run it twice results and history show both boards and board-specific hands', async () => {
+test('Run it twice uses concise results while history keeps both boards and hands', async () => {
   const cash = await text('cash.html');
-  assert.match(cash, /Hand ' \+ r\.hand \+ ' · Run it twice:/);
-  assert.match(cash, /Board ' \+ \(result\.board \+ 1\)/);
+  assert.match(cash, /Split boards\./);
+  assert.match(cash, /won both boards\./);
   assert.match(cash, /r\.boardNames/);
   assert.match(cash, /h\.boards && h\.boards\.length === 2/);
   assert.match(cash, /B1 ' \+ h\.boardNames\[0\]\[k\]/);
@@ -336,4 +336,47 @@ test('raise sizing uses a compact non-scrolling safety layout', async () => {
   assert.match(css, /\.bar\.raising \.raisebox \{[\s\S]*max-height:none[\s\S]*overflow:visible/);
   assert.match(css, /\.bar\.raising #btnConfirmRaise \{[^}]*min-height:48px/);
   assert.match(css, /\.bar\.raising #btnRaiseAllIn \{[^}]*min-height:44px/);
+});
+
+
+test('key in-hand and between-hand controls stay in the first viewport', async () => {
+  const cash = await text('cash.html');
+  const css = await text('cash-v3.css');
+  assert.match(css, /#app > \.toprow \{[\s\S]*max-height:33dvh/);
+  assert.match(cash, /btnStartHandTop/);
+  assert.match(cash, /bar\.classList\.add\('raising'\)/);
+  assert.match(cash, /if \(canRaise\) \{[\s\S]*btnRaise[\s\S]*btnAllIn/);
+});
+
+test('connection and turn-alert diagnostics are visible to players', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /id: 'connectionPill'/);
+  assert.match(cash, /Test turn alert \(sound \+ vibration\)/);
+  assert.match(cash, /navigator\.vibrate\(\[160, 80, 160\]\)/);
+});
+
+test('next UTG sees straddle controls above the seat list', async () => {
+  const cash = await text('cash.html');
+  const top = cash.indexOf("if (d.phase === 'idle') { const straddle = straddleNextControls(d)");
+  const seats = cash.indexOf('// ---- seats (compact rows');
+  assert.ok(top > 0 && top < seats);
+  assert.match(cash, /me === seat \|\| canControl\(\)/);
+  const barStart = cash.indexOf('function renderBar');
+  const barEnd = cash.indexOf('// Dealt cards, river showdown', barStart);
+  assert.doesNotMatch(cash.slice(barStart, barEnd), /straddleNextControls\(d\)/);
+});
+
+test('post-hand result is concise and Run-it-twice shows both probabilities', async () => {
+  const cash = await text('cash.html');
+  assert.match(cash, /Split boards\./);
+  assert.doesNotMatch(cash.slice(cash.indexOf('function resultText'), cash.indexOf('function v3CardCode')), /chipsText\(result\.amount\)|boardNames/);
+  assert.match(cash, /eqByRun/);
+  assert.match(cash, /'B1 ' \+ pctText\(runEq\[0\]\) \+ ' · B2 ' \+ pctText\(runEq\[1\]\)/);
+});
+
+test('stale UI lab is removed from navigation and the PWA shell', async () => {
+  const home = await text('src/home.js');
+  const sw = await text('sw.js');
+  assert.doesNotMatch(home, /UI lab|prototype\.html/);
+  assert.doesNotMatch(sw, /prototype\.html|src\/app\.js|src\/demo-state\.js/);
 });

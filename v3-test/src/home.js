@@ -51,7 +51,7 @@ app.innerHTML = `
           </a>
         `).join('')}
       </nav>
-      <p class="home-foot"><strong>Version 3 test</strong><span aria-hidden="true"> · </span><a href="../v3/">Open stable V3</a><span aria-hidden="true"> · </span><a href="../v2/">Open V2</a><span aria-hidden="true"> · </span><a href="prototype.html">UI lab</a></p>
+      <p class="home-foot"><strong>Version 3 test</strong><span aria-hidden="true"> · </span><a href="../v3/">Open stable V3</a><span aria-hidden="true"> · </span><a href="../v2/">Open V2</a></p>
     </div>
   </main>
 `;
