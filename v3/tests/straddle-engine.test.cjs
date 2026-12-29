@@ -86,3 +86,27 @@ test('raise presets after a 3 BB straddle include the call before applying pot f
  assert.equal(L.pot,400); assert.equal(L.toCall,240);
  assert.deepEqual(L.presets,{min:460,half:580,threeQuarter:740,pot:900,twoPot:1540,allIn:3000});
 });
+
+
+test('pending straddle clears when its owner leaves and a new player takes the seat',()=>{
+ const x=table(4), events=x.events.concat([
+  {type:'straddleNext',by:'D',seat:3,amount:2,t:10},
+  {type:'leave',by:'D',seat:3,t:11},
+  {type:'claim',by:'X',seat:3,name:'New player',t:12},
+  {type:'startHand',by:'H',t:13},
+ ]);
+ const r=E.replay(events); assert.deepEqual(r.ignored,[]);
+ assert.equal(r.state.hand.straddleSeat,null);
+ assert.equal(r.state.hand.seats[3].total,0);
+});
+
+test('pending straddle clears when the host reassigns that seat',()=>{
+ const x=table(4), events=x.events.concat([
+  {type:'straddleNext',by:'D',seat:3,amount:2,t:10},
+  {type:'claim',by:'X',seat:3,name:'P3',t:11},
+  {type:'reassign',by:'H',seat:3,uid:'X',t:12},
+ ]);
+ const r=E.replay(events); assert.deepEqual(r.ignored,[]);
+ assert.equal(r.state.nextStraddle,null);
+ assert.equal(r.state.players[3].uid,'X');
+});

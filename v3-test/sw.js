@@ -45,6 +45,6 @@ self.addEventListener('fetch', (event) => {
       const copy = response.clone();
       event.waitUntil(caches.open(CACHE).then((cache) => cache.put(event.request, copy)));
       return response;
-    }).catch(() => caches.match(event.request).then((cached) => cached || (event.request.mode === 'navigate' ? caches.match('./index.html') : undefined))),
+    }).catch(() => caches.match(event.request, { ignoreSearch: true }).then((cached) => cached || (event.request.mode === 'navigate' ? caches.match('./index.html') : undefined))),
   );
 });

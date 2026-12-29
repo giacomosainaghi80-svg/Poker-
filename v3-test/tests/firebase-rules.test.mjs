@@ -94,3 +94,18 @@ test('host cleanup allows absent optional V3 paths', async () => {
     assert.match(write, /meta\/host|meta'\)\.child\('host/, name);
   }
 });
+
+
+test('rejoin, host transfer, and cleanup rules remain idempotent', async () => {
+  const rules = JSON.parse(await readFile(RULES_URL, 'utf8')).rules.v3;
+  const claimWrite = rules.claims.$gid.$uid['.write'];
+  assert.match(claimWrite, /newData\.val\(\) === root\.child\('v3\/joinCodes'\)/);
+  assert.doesNotMatch(claimWrite, /!data\.exists\(\).*newData\.val/);
+  const metaValidate = rules.tables.$gid.meta['.validate'];
+  assert.doesNotMatch(metaValidate, /creator'\)\.val\(\) === newData\.child\('host/);
+  assert.match(rules.tables.$gid.meta.hostSeen['.write'], /newData\.parent\(\)\.child\('host'\)/);
+  assert.match(rules.railGrants.$gid.$spectatorUid['.write'], /auth\.uid === \$spectatorUid && !newData\.exists\(\)/);
+  for (const name of ['claims','private','railRequests','railGrants','railPrivate']) assert.match(rules[name].$gid['.write'], /!root\.child\('v3\/tables'\).*meta'\)\.exists\(\)/, name);
+  assert.match(rules.tables.$gid['.write'], /!data\.exists\(\)/);
+  assert.match(rules.joinCodes.$gid['.write'], /!data\.exists\(\).*\|\| !root\.child\('v3\/tables'\)/);
+});

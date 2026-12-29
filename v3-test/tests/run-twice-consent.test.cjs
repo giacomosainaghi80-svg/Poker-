@@ -141,3 +141,28 @@ test('only a seat owner may vote; host fallback after the deadline can only choo
   assert.equal(r.state.hand.runTwice.resolved,false);
   assert.equal(r.state.hand.phase,'reveal');
 });
+
+
+test('leaving with a pending Run-it-twice vote resolves Run once immediately', () => {
+  const r=E.replay(start(12).concat([
+    {type:'runTwiceVote',by:'A',seat:0,kind:'yes',t:6},
+    {type:'leave',by:'B',seat:1,t:7},
+  ]));
+  assert.deepEqual(r.ignored,[]);
+  assert.equal(r.state.hand.runTwice.votes[1],false);
+  assert.equal(r.state.hand.runTwice.resolved,false);
+  assert.equal(r.state.hand.phase,'reveal');
+});
+
+test('host cannot undo a Run-it-twice vote or unanimous decision', () => {
+  const events=start(12).concat([
+    {type:'runTwiceVote',by:'A',seat:0,kind:'yes',t:6},
+    {type:'runTwiceVote',by:'B',seat:1,kind:'yes',t:7},
+    {type:'undo',by:'H',t:8},
+  ]);
+  const r=E.replay(events);
+  assert.equal(r.ignored.length,1);
+  assert.match(r.ignored[0].error,/vote cannot be undone/);
+  assert.equal(r.state.hand.runTwice.resolved,true);
+  assert.equal(r.state.hand.phase,'reveal');
+});

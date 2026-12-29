@@ -392,3 +392,18 @@ test('All-in Show reserves rare discoveries and personal jokes for real statisti
   assert.match(cash, /const MILD_INTRO = new Set\(\['AA', 'KK', 'QQ', 'JJ', 'TT', 'AK', 'AKs', 'J5h', 'JTs'\]\)/);
   assert.match(cash, /riverUncertain/);
 });
+
+
+test('seated Rail cleanup and private-card history writes are idempotent', async () => {
+  const cash = await text('cash.html');
+  const railStart = cash.indexOf('function stopRailForSeatedSpectator');
+  const railEnd = cash.indexOf('function syncRailPrivate', railStart);
+  const railBody = cash.slice(railStart, railEnd);
+  assert.match(railBody, /if \(!hadRail\) return/);
+  assert.doesNotMatch(railBody, /rail\.seatCleanup = false/);
+  const historyStart = cash.indexOf('function rememberPrivateHand');
+  const historyEnd = cash.indexOf('function localPrivateForHand', historyStart);
+  const historyBody = cash.slice(historyStart, historyEnd);
+  assert.match(historyBody, /existing\.cards\[0\] === record\.cards\[0\]/);
+  assert.match(historyBody, /return;/);
+});

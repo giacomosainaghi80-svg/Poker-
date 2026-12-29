@@ -930,10 +930,16 @@
         const p = seatOf(st, ev.seat);
         if (!p) return fail('no such seat');
         if (st.multi && p.status === 'empty') return fail('that seat is empty');
+        if (st.nextStraddle && st.nextStraddle.seat === ev.seat) st.nextStraddle = null;
         if (st.hand && st.hand.phase === 'showdown') return fail('pick the winners first');
         p.status = 'left';
         if (st.hand) {
           const h = st.hand, s = h.seats[ev.seat];
+          if ((h.phase === 'runTwiceOffer' || h.phase === 'runTwiceVote') && h.runTwice && h.runTwice.eligible.includes(ev.seat) && !Object.prototype.hasOwnProperty.call(h.runTwice.votes, ev.seat)) {
+            h.runTwice.votes[ev.seat] = false;
+            h.runTwice.resolved = false;
+            r = roundOverDealt(st);
+          }
           if (s && !s.folded && st.dealt && h.phase !== 'betting') {
             // dealt cards, between betting rounds: an all-in player stays in the hand; at the river showdown leaving = mucking
             if (h.phase === 'show') { if (!h.cards[ev.seat] && !h.mucked[ev.seat]) { h.mucked[ev.seat] = true; r = nextShow(st); } }
@@ -956,6 +962,7 @@
         if (!st.multi) return fail('not a multi-phone game');
         const p = seatOf(st, ev.seat);
         if (!p) return fail('no such seat');
+        if (p.status === 'empty' && st.nextStraddle && st.nextStraddle.seat === p.seat) st.nextStraddle = null;
         const mine = st.players.find(q => q.uid === ev.by && q.status === 'left');
         if (mine && st.v8) {                                              // left during this hand and back: same seat, folded until it ends
           mine.status = 'active'; mine.sittingOut = false;
@@ -1017,6 +1024,7 @@
         if (!st.multi || !p || !(p.status === 'active' || (p.status === 'left' && st.v8))) return fail('no such player');
         if (typeof ev.uid !== 'string' || !ev.uid) return fail('missing user');
         if (st.players.some(q => q.uid === ev.uid && q.status !== 'empty' && q.seat !== p.seat)) return fail('that person already has another seat');
+        if (st.nextStraddle && st.nextStraddle.seat === p.seat && p.uid !== ev.uid) st.nextStraddle = null;
         p.uid = ev.uid;
         if (p.status === 'left') { p.status = 'active'; p.sittingOut = false; }   // left during the hand (crash, new phone): back in
         st.requests = (st.requests || []).filter(q => q.uid !== ev.uid && q.seat !== p.seat);
@@ -1140,6 +1148,7 @@
       if (ev && ev.type === 'undo') {
         if (state.multi && !isHostBy(state, ev.by)) { ignored.push({ i, error: 'host only' }); return; }
         if (effective.length && effective[effective.length - 1].type === 'setHost') { ignored.push({ i, error: 'a host change cannot be undone' }); return; }
+        if (effective.length && effective[effective.length - 1].type === 'runTwiceVote') { ignored.push({ i, error: 'a Run-it-twice vote cannot be undone' }); return; }
         if (state.dealt && effective.length && DEALT_TYPES.includes(effective[effective.length - 1].type)) { ignored.push({ i, error: 'dealt cards cannot be undone' }); return; }
         const prev = stack.pop();
         if (prev) { state = prev; effective.pop(); } else ignored.push({ i, error: 'nothing to undo' });

@@ -55,6 +55,7 @@ test('service worker is network-first online with offline shell fallback and upd
   const register = await text('src/register-sw.js');
   assert.match(sw, /fetch\(event\.request, \{ cache: 'no-store' \}\)/);
   assert.match(sw, /catch\(\(\) => caches\.match/);
+  assert.match(sw, /caches\.match\(event\.request, \{ ignoreSearch: true \}\)/);
   assert.doesNotMatch(sw, /caches\.match\(event\.request\)\.then\(\(cached\) => cached \|\| fetch/);
   assert.match(register, /updateViaCache: 'none'/);
   assert.match(register, /registration\.update\(\)/);

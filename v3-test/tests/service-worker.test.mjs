@@ -85,3 +85,13 @@ test('an existing installation shows an update prompt instead of reloading an ac
   assert.equal(page.reloads(), 0);
   assert.equal(page.appended.at(-1)?.id, 'v3UpdateReady');
 });
+
+
+test('a later service-worker update is handled after first-install takeover', async () => {
+  const page = await loadRegistration();
+  page.triggerTakeover();
+  assert.equal(page.reloads(), 0);
+  page.triggerTakeover();
+  assert.equal(page.reloads(), 1);
+  assert.equal(page.storage.get('pokerV3TestReloaded'), '1');
+});
