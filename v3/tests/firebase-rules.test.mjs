@@ -25,9 +25,19 @@ test('private and Rail Mode card records require the intended authenticated UID'
   const rules = JSON.parse(source).rules.v3;
   const privateRead = rules.private.$gid.$uid['.read'];
   const railRead = rules.railPrivate.$gid.$spectatorUid['.read'];
+  const railWrite = rules.railPrivate.$gid.$spectatorUid['.write'];
+  const grantRead = rules.railGrants.$gid.$spectatorUid['.read'];
+  const grantWrite = rules.railGrants.$gid.$spectatorUid['.write'];
   assert.match(privateRead, /auth\.uid === \$uid/);
   assert.match(railRead, /auth\.uid === \$spectatorUid/);
   assert.match(railRead, /railGrants/);
+  assert.match(railRead, /claims/);
+  assert.match(railRead, /!root\.child\('v3\/claims'\)/);
+  assert.match(grantRead, /!root\.child\('v3\/claims'\)/);
+  assert.match(grantWrite, /!root\.child\('v3\/claims'\)/);
+  assert.match(railWrite, /auth\.uid === \$spectatorUid/);
+  assert.match(railWrite, /!newData\.exists\(\)/);
+  assert.match(railWrite, /newData\.exists\(\).*claims/);
   assert.doesNotMatch(privateRead + railRead, /auth\s*!=\s*null\s*$/);
 });
 

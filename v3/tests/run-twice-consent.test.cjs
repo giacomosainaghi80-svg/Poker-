@@ -46,7 +46,7 @@ test('one no resolves run once; duplicate, stale and ineligible votes are ignore
   assert.equal(r.state.hand.phase,'reveal');
   assert.equal(r.ignored.length,3);
   assert.match(r.ignored[0].error,/already voted/);
-  assert.match(r.ignored[1].error,/not eligible/);
+  assert.match(r.ignored[1].error,/not your seat/);
   assert.match(r.ignored[2].error,/not awaiting/);
 });
 
@@ -87,4 +87,57 @@ test('host can disable or re-enable future Run-it-twice offers', () => {
   assert.equal(changed.error,undefined); assert.equal(changed.state.runTwiceAllowed,true);
   changed=E.apply(changed.state,{type:'settings',by:'H',t:4,json:'{"runTwiceAllowed":false}'});
   assert.equal(changed.error,undefined); assert.equal(changed.state.runTwiceAllowed,false);
+});
+
+
+test('Run-it-twice permission is fixed when the hand starts', () => {
+  const base = [
+    {type:'init',config:{...config(12),runTwiceAllowed:false}},
+    {type:'claim',by:'A',seat:0,name:'Ann',t:1},
+    {type:'claim',by:'B',seat:1,name:'Ben',t:2},
+    {type:'startHand',by:'H',t:3,json:JSON.stringify({h:{0:[fp(1),fp(2)],1:[fp(3),fp(4)]},b:[fp(5),fp(6),fp(7),fp(8),fp(9)]})},
+    {type:'settings',by:'H',t:4,json:'{"runTwiceAllowed":true}'},
+    {type:'action',by:'A',seat:0,kind:'allin',t:5},
+    {type:'action',by:'B',seat:1,kind:'call',t:6},
+  ];
+  const enabledMidHand=E.replay(base);
+  assert.deepEqual(enabledMidHand.ignored,[]);
+  assert.equal(enabledMidHand.state.runTwiceAllowed,true);
+  assert.equal(enabledMidHand.state.hand.runTwiceAllowed,false);
+  assert.equal(enabledMidHand.state.hand.commit.r,undefined);
+  assert.equal(enabledMidHand.state.hand.phase,'reveal');
+  assert.equal(enabledMidHand.state.hand.boards,undefined);
+
+  const committed=start(12).slice(0,4).concat([
+    {type:'settings',by:'H',t:4,json:'{"runTwiceAllowed":false}'},
+    {type:'action',by:'A',seat:0,kind:'allin',t:5},
+    {type:'action',by:'B',seat:1,kind:'call',t:6},
+  ]);
+  const disabledMidHand=E.replay(committed);
+  assert.deepEqual(disabledMidHand.ignored,[]);
+  assert.equal(disabledMidHand.state.runTwiceAllowed,false);
+  assert.equal(disabledMidHand.state.hand.runTwiceAllowed,true);
+  assert.equal(disabledMidHand.state.hand.commit.r.length,5);
+  assert.equal(disabledMidHand.state.hand.phase,'runTwiceOffer');
+});
+
+test('only a seat owner may vote; host fallback after the deadline can only choose run once', () => {
+  const offered=E.replay(start(12));
+  const deadline=offered.state.hand.runTwice.deadline;
+  let r=E.replay(start(12).concat([
+    {type:'setCoHost',by:'H',uid:'C',t:6},
+    {type:'runTwiceVote',by:'H',seat:0,kind:'yes',t:7},
+    {type:'runTwiceVote',by:'C',seat:1,kind:'yes',t:8},
+  ]));
+  assert.equal(r.ignored.length,2);
+  assert.match(r.ignored[0].error,/not your seat/);
+  assert.match(r.ignored[1].error,/not your seat/);
+  assert.deepEqual(r.state.hand.runTwice.votes,{});
+  assert.equal(r.state.hand.runTwice.resolved,null);
+
+  r=E.replay(start(12).concat({type:'timeout',by:'H',seat:0,t:deadline}));
+  assert.deepEqual(r.ignored,[]);
+  assert.equal(r.state.hand.runTwice.votes[0],false);
+  assert.equal(r.state.hand.runTwice.resolved,false);
+  assert.equal(r.state.hand.phase,'reveal');
 });

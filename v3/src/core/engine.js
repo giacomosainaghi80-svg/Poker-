@@ -316,11 +316,12 @@
     let sbSeat, bbSeat;
     if (active.length === 2) { sbSeat = button; bbSeat = nextAfter(active, button); }
     else { sbSeat = nextAfter(active, button); bbSeat = nextAfter(active, sbSeat); }
-    let commit = null;
+    let commit = null, handRunTwiceAllowed = false;
     if (st.dealt) {
       const o = typeof ev.json === 'string' ? parseJson(ev.json) : null;
       if (!o || !o.h || typeof o.h !== 'object' || !Array.isArray(o.b) || o.b.length !== 5 || !o.b.every(f => FP_RE.test(f))) return fail('the dealer must send the card fingerprints');
-      const needsRun2 = !!st.runTwiceAllowed;
+      handRunTwiceAllowed = !!st.runTwiceAllowed;
+      const needsRun2 = handRunTwiceAllowed;
       if (needsRun2 && (!Array.isArray(o.r) || o.r.length !== 5 || !o.r.every(f => FP_RE.test(f)))) return fail('the dealer must commit the second runout');
       if (!needsRun2 && o.r !== undefined) return fail('this table does not support a second runout');
       const keys = Object.keys(o.h);
@@ -349,7 +350,7 @@
       order: active, seats, currentBet: straddleSeat === null ? st.bb : straddleAmount, lastRaise: straddleSeat === null ? st.bb : straddleAmount, toAct: null, cursor: straddleSeat === null ? bbSeat : straddleSeat, runout: false,
       pots: null, refunds: null,
     };
-    if (st.dealt) Object.assign(st.hand, { dealer: ev.by, dealerLocked: false, fallback: null, commit, board: [], cards: {}, mucked: {}, aggr: null, showOrder: null, showTurn: null, waitStart: null, showdown: st.showdown || 'choose', runTwice: { offered: false, eligible: [], votes: {}, resolved: null } });
+    if (st.dealt) Object.assign(st.hand, { dealer: ev.by, dealerLocked: false, fallback: null, commit, board: [], cards: {}, mucked: {}, aggr: null, showOrder: null, showTurn: null, waitStart: null, showdown: st.showdown || 'choose', runTwiceAllowed: handRunTwiceAllowed, runTwice: { offered: false, eligible: [], votes: {}, resolved: null } });
     st.lastResult = null;
     return settle(st);
   }
@@ -447,7 +448,7 @@
 
   function offerRunTwice(st, live) {
     const h = st.hand, rt = h.runTwice;
-    if (!st.runTwiceAllowed || !rt || rt.resolved !== null || h.street >= 3 || !h.runout) return false;
+    if (!h.runTwiceAllowed || !rt || rt.resolved !== null || h.street >= 3 || !h.runout) return false;
     if (!rt.offered) {
       rt.offered = true;
       rt.eligible = live.slice().sort((a, b) => a - b);
@@ -475,6 +476,7 @@
     rt.votes[ev.seat] = ev.kind === 'yes';
     if (ev.kind === 'no') rt.resolved = false;
     else if (rt.eligible.every(seat => rt.votes[seat] === true)) {
+      if (!h.runTwiceAllowed || !h.commit || !Array.isArray(h.commit.r) || h.commit.r.length !== 5) return fail('this hand did not commit a second runout');
       rt.resolved = true;
       h.boards = [h.board, h.board.slice()];
       h.dealRun = 0;
@@ -639,6 +641,7 @@
     if (run !== (twice ? h.dealRun : 0)) return fail('the wrong runout was dealt');
     const target = twice ? h.boards[run] : h.board;
     const commits = run === 1 ? h.commit.r : h.commit.b;
+    if (!Array.isArray(commits) || commits.length !== 5) return fail('this hand did not commit that runout');
     const n = target.length === 0 ? 3 : 1;
     if (!o || !Array.isArray(o.c) || !Array.isArray(o.s) || o.c.length !== n || o.s.length !== n) return fail('wrong number of board cards');
     const known = new Set([].concat(h.board, ...(h.boards || []), ...Object.values(h.cards)));
@@ -833,7 +836,9 @@
         return host ? null : fail('host only');
       case 'setCoHost': return by === st.host ? null : fail('host only');
       case 'setHost': return (by === st.host || ev.uid === by) ? null : fail('host only');
-      case 'rebuy': case 'action': case 'runTwiceVote': case 'straddleNext': case 'sitOut': case 'sitIn': case 'leave':
+      case 'runTwiceVote':
+        return owner ? null : fail('not your seat');
+      case 'rebuy': case 'action': case 'straddleNext': case 'sitOut': case 'sitIn': case 'leave':
         return (owner || host) ? null : fail('not your seat');
       case 'show': case 'muck':
         return (owner || host || (!!st.hand && st.hand.dealer === by)) ? null : fail('not your seat');

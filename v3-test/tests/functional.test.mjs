@@ -274,3 +274,28 @@ test('connection UI exposes connecting, live, pending, saved, reconnecting, and 
   for(const state of ['connecting','live','pending','saved','reconnecting','rejected']) assert.match(cash,new RegExp("setSyncStatus\\('"+state));
   assert.match(cash,/writeId === syncUi\.writeId/);assert.match(css,/\.syncstatus\.pending/);assert.match(css,/\.syncstatus\.reconnecting/);assert.match(css,/\.syncstatus\.rejected/);
 });
+
+
+test('Rail Mode is revoked on seating and stop deletes shared private cards atomically', async () => {
+  const cash = await text('cash.html');
+  const stopStart = cash.indexOf('stopRail(gid) {');
+  const stopEnd = cash.indexOf('subscribeRailGrants', stopStart);
+  const stopBody = cash.slice(stopStart, stopEnd);
+  assert.match(stopBody, /m\.update\(m\.ref\(db\)/);
+  assert.match(stopBody, /railRequests/);
+  assert.match(stopBody, /railGrants/);
+  assert.match(stopBody, /railPrivate/);
+
+  const seatedStart = cash.indexOf('function stopRailForSeatedSpectator');
+  const seatedEnd = cash.indexOf('function syncRailPrivate', seatedStart);
+  const seatedBody = cash.slice(seatedStart, seatedEnd);
+  assert.match(seatedBody, /mySeat\(\) === null/);
+  assert.match(seatedBody, /fb\.be\.stopRail\(link\.gid\)/);
+  assert.match(cash, /game = snap\.state;\s*stopRailForSeatedSpectator\(\)/);
+
+  const syncStart = cash.indexOf('function syncRailPrivate');
+  const syncEnd = cash.indexOf('function railTargetPlayer', syncStart);
+  const syncBody = cash.slice(syncStart, syncEnd);
+  assert.match(syncBody, /seated\.has\(spectatorUid\)/);
+  assert.match(syncBody, /fb\.be\.revokeRail\(link\.gid, spectatorUid\)/);
+});

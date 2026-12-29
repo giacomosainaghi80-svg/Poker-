@@ -7,6 +7,7 @@ window.addEventListener('resize', syncPokerViewport, { passive: true });
 if (window.visualViewport) window.visualViewport.addEventListener('resize', syncPokerViewport, { passive: true });
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  const hadControllerAtLoad = Boolean(navigator.serviceWorker.controller);
   let changing = false;
   const showUpdate = () => {
     if (document.getElementById('v3UpdateReady')) return;
@@ -24,6 +25,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (changing) return;
     changing = true;
+    if (!hadControllerAtLoad) return;
     if (!document.body.classList.contains('v3-active-hand') && sessionStorage.getItem('pokerV3Reloaded') !== '1') {
       sessionStorage.setItem('pokerV3Reloaded', '1');
       location.reload();
