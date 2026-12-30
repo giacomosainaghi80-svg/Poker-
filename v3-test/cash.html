@@ -3151,6 +3151,7 @@
     scenic = { family, variant: Math.abs(Number(next && next.variant) || 0) % 3, hand: Number(next && next.hand) || 0 };
     const L = ensure();
     if (L) { L.dataset.scene = family; L.dataset.sceneVariant = String(scenic.variant); }
+    if (typeof document !== 'undefined') { SCENIC_FAMILIES.forEach(name => document.body.classList.remove('cx-style-' + name)); document.body.classList.add('cx-style-' + family); }
   }
   function scenicMark(family) {
     const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
@@ -3237,6 +3238,15 @@
     if (['final','rare','shock','creator'].includes(kind)) busyEnd = Math.max(busyEnd, Date.now() + ms);
     return box;
   }
+  function scenicBeat(kind) {
+    if (!level || reduce) return;
+    node('cx-theme-beat beat-' + scenic.family + ' beat-' + kind + ' v' + scenic.variant, '', '', level === 1 ? 700 : 1100);
+  }
+  function scenicAmbient() {
+    if (!level || reduce) return;
+    const x = rand(4, 94).toFixed(1), y = rand(8, 88).toFixed(1), size = rand(36, level >= 3 ? 110 : 78).toFixed(0);
+    node('cx-atmo atmo-' + scenic.family + ' v' + scenic.variant, '', '--x:' + x + '%;--y:' + y + '%;--s:' + size + 'px;--rot:' + rand(-35, 35).toFixed(0) + 'deg', level === 1 ? 2200 : 3200);
+  }
   function scenicMoment(m) {
     if (!m || !level) return;
     switch (m.type) {
@@ -3245,7 +3255,7 @@
       case 'reveal': if (level >= 2) scenicStage('reveal', m.name || 'HAND REVEALED', m.hand || 'CARDS UP', 1400); break;
       case 'showreveal': scenicStage('reveal', m.best ? 'NEW LEADER' : 'CARDS UP', (m.name || '') + (m.hand ? ' · ' + m.hand : ''), 1600); break;
       case 'famous': if (scenic.family === 'wonderland' && m.fam && m.fam.key === 'J5h') scenicStage('creator', 'THE CREATOR', 'WE ARE ALL MAD HERE', level === 1 ? 2600 : 4200, m.cards); break;
-      case 'card': if (level >= 2) scenicStage('card', m.street === 5 ? 'THE RIVER' : m.street === 4 ? 'THE TURN' : 'THE FLOP', 'THE BOARD CHANGES EVERYTHING', 1250); break;
+      case 'card': scenicBeat(m.street === 5 ? 'river' : m.street === 4 ? 'turn' : 'flop'); break;
       case 'comeback': case 'suckout': case 'badbeat': case 'rivered':
         scenicStage('shock', m.type === 'badbeat' ? 'BAD BEAT' : m.type === 'rivered' ? 'RIVERED' : m.type === 'suckout' ? 'THE TABLE TURNS' : 'COMEBACK', m.name || m.loser || 'THE ODDS JUST MOVED', level === 1 ? 1900 : 2600); break;
       case 'chop': scenicStage('final', 'SPLIT POT', 'THE CHIPS DIVIDE', 2300); break;
@@ -3775,7 +3785,8 @@
     if (!on && rainbow) { rainbow.remove(); rainbow = null; }
   }
   function ambient(on) {
-    if (!on || !level) { if (ambientT) { clearInterval(ambientT); ambientT = null; } acid(false); if (typeof document !== 'undefined') document.body.classList.remove('cx-spicy'); return; }
+    if (!on || !level) { if (ambientT) { clearInterval(ambientT); ambientT = null; } acid(false); if (typeof document !== 'undefined') document.body.classList.remove('cx-spicy', 'cx-scenic-active'); return; }
+    if (typeof document !== 'undefined') document.body.classList.add('cx-scenic-active');
     if (ambientT) return;
     if (level >= 3) { acid(true); sound('trip'); }
     if (typeof document !== 'undefined') document.body.classList.toggle('cx-spicy', level === 2 && !reduce);   // spicy: the page slowly changes colour
@@ -3783,10 +3794,12 @@
       if (live > maxNow() * 0.7) return;
       const r = Math.random();
       if (level === 1) {
-        if (r < 0.5) glow();
-        else if (r < 0.7) sound(pick(['tick', 'boing', 'coin', 'cackle']));
+        if (r < 0.6) scenicAmbient();
+        else if (r < 0.88) glow();
+        else sound(pick(['tick', 'boing', 'coin', 'cackle']));
         return;
       }
+      if (r < (level === 2 ? 0.58 : 0.48)) { scenicAmbient(); return; }
       if (level === 2) {                                         // spicy: party, colour and emoji; the page itself stays still
         if (r < 0.26) burst(RANDOM, 10, rand(10, 90), rand(15, 75));
         else if (r < 0.40) rain(RANDOM, 10, 0.6);
@@ -3863,7 +3876,7 @@
     busyEnd = 0;
     if (!layer) return;
     layer.querySelectorAll('.cx-intro, .cx-river, .cx-suspense, .cx-kaleido, .cx-flash, .cx-facts, .cx-stamp, .cx-scene').forEach(drop);
-    if (typeof document !== 'undefined') ['cx-mirror', 'cx-melt', 'cx-breathe', 'cx-zoom', 'cx-chroma', 'cx-wash'].forEach(c => document.body.classList.remove(c));
+    if (typeof document !== 'undefined') { ['cx-mirror', 'cx-melt', 'cx-breathe', 'cx-zoom', 'cx-chroma', 'cx-wash'].forEach(c => document.body.classList.remove(c)); document.body.classList.remove('cx-scenic-active'); }
   }
   const busyMs = () => Math.max(0, busyEnd - Date.now());
   return { busyMs, setTheme, setScenic, get scenic() { return scenic; }, get theme() { return theme; }, clearCover, riverMs, skip, get calm() { return calm; }, introMs, LEVELS, LINES, FAMOUS, FINAL, RANKING, famous, startPct, tierOf, river, setBubbleLow, scene, leaderOf, play, ambient, setLevel, setMuted, unlock, emoteSvg, fill,

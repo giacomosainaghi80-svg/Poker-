@@ -785,3 +785,56 @@ body.v3-idle-table:has(#lastHands) .dialbox { align-self:start; }
 
 #chaosLayer[data-scene="grimoire"] .cx-intro,#chaosLayer[data-scene="grimoire"] .cx-river { background:conic-gradient(from 10deg,#321765,#103654,#5c1f38,#1c512d,#321765);box-shadow:inset 0 0 110px #000,inset 0 0 0 3px #75f4c8; }
 #chaosLayer[data-scene="dystopia"] .cx-intro,#chaosLayer[data-scene="dystopia"] .cx-river { background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,255,255,.035) 3px 4px),radial-gradient(circle,#252b34,#050608 76%);box-shadow:inset 0 0 110px #000,inset 0 0 0 4px #ff334f; }
+
+
+/* The selected table style remains present throughout the all-in, not only during title cards. */
+body.cx-scenic-active { transition:background .45s ease; }
+body.cx-scenic-active.cx-style-casino { background:radial-gradient(circle at 50% 20%,#0b6848,#02150f 72%) !important; }
+body.cx-scenic-active.cx-style-comic { background:radial-gradient(circle,rgba(255,255,255,.07) 0 2px,transparent 2px) 0 0/12px 12px,#331052 !important; }
+body.cx-scenic-active.cx-style-underground { background:linear-gradient(#06131b,#020507 70%) !important; }
+body.cx-scenic-active.cx-style-wonderland { background:conic-gradient(from 30deg at 50% 30%,#2e1746,#122d42,#4b1748,#2e1746) !important; }
+body.cx-scenic-active.cx-style-arcana { background:radial-gradient(circle at 50% 15%,#30205f,#070716 70%) !important; }
+body.cx-scenic-active.cx-style-clockwork { background:radial-gradient(circle at 50% 25%,#57401f,#100b06 72%) !important; }
+body.cx-scenic-active.cx-style-grimoire { background:conic-gradient(from 10deg at 50% 22%,#30185d,#12394c,#552139,#1c4b2d,#30185d) !important; }
+body.cx-scenic-active.cx-style-dystopia { background:linear-gradient(#11151c,#030405 72%) !important; }
+body.cx-scenic-active #allInPanel { border-color:var(--scenic-border,#e9bd62); box-shadow:0 0 28px color-mix(in srgb,var(--scenic-border,#e9bd62) 45%,transparent),inset 0 0 35px rgba(0,0,0,.34); }
+body.cx-scenic-active #allInPanel .airow { background:color-mix(in srgb,var(--scenic-panel,#172720) 86%,#000); }
+body.cx-scenic-active #app>.toprow { box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--scenic-border,#e9bd62) 35%,transparent),0 12px 32px rgba(0,0,0,.28); }
+body.cx-style-casino { --scenic-border:#e9bd62;--scenic-panel:#06472f; }
+body.cx-style-comic { --scenic-border:#ffe047;--scenic-panel:#4b1b68; }
+body.cx-style-underground { --scenic-border:#00f5d4;--scenic-panel:#0a2730; }
+body.cx-style-wonderland { --scenic-border:#d86cff;--scenic-panel:#321843; }
+body.cx-style-arcana { --scenic-border:#b994ff;--scenic-panel:#20183e; }
+body.cx-style-clockwork { --scenic-border:#f0b44d;--scenic-panel:#3b2a16; }
+body.cx-style-grimoire { --scenic-border:#75f4c8;--scenic-panel:#24174a; }
+body.cx-style-dystopia { --scenic-border:#ff334f;--scenic-panel:#20242b; }
+
+/* Board cards get a scenic light/background response, never another text announcement. */
+.cx-theme-beat { inset:0;z-index:1;animation:themeBeat 1.1s ease-out both; }
+.cx-theme-beat.beat-casino { background:radial-gradient(circle at 50% 42%,rgba(255,229,148,.4),transparent 48%); }
+.cx-theme-beat.beat-comic { background:repeating-conic-gradient(from 0deg at 50% 45%,rgba(255,224,71,.32) 0 8deg,transparent 8deg 18deg); }
+.cx-theme-beat.beat-underground { background:linear-gradient(transparent 44%,rgba(0,245,212,.55) 48%,transparent 53%); }
+.cx-theme-beat.beat-wonderland { background:radial-gradient(circle at 50% 45%,transparent 0 18%,rgba(216,108,255,.52) 19% 21%,transparent 22% 35%,rgba(143,255,234,.3) 36% 38%,transparent 39%); }
+.cx-theme-beat.beat-arcana { background:radial-gradient(circle at 50% 43%,rgba(255,229,163,.5),transparent 11%),conic-gradient(from 0deg at 50% 43%,transparent 0 10deg,rgba(185,148,255,.25) 10deg 12deg,transparent 12deg 30deg); }
+.cx-theme-beat.beat-clockwork { background:repeating-conic-gradient(from 0deg at 50% 43%,rgba(240,180,77,.4) 0 4deg,transparent 4deg 18deg); }
+.cx-theme-beat.beat-grimoire { background:conic-gradient(from 0deg at 50% 43%,rgba(255,80,90,.25),rgba(255,205,95,.25),rgba(75,216,255,.25),rgba(90,255,170,.25),rgba(255,80,90,.25)); }
+.cx-theme-beat.beat-dystopia { background:repeating-linear-gradient(0deg,transparent 0 8px,rgba(255,51,79,.28) 8px 11px,transparent 11px 24px); }
+@keyframes themeBeat { 0%{opacity:0;transform:scale(.7)} 28%{opacity:1} 100%{opacity:0;transform:scale(1.35)} }
+
+/* Family-specific ambient objects. These are CSS shapes, not external assets or emoji. */
+.cx-atmo { z-index:1;left:var(--x);top:var(--y);width:var(--s);height:var(--s);margin:calc(var(--s)*-.5);pointer-events:none;animation:atmoLife 3.2s ease-in-out both; }
+.cx-atmo.atmo-casino { border:6px dashed #fff0bd;border-radius:50%;background:repeating-conic-gradient(#8f1722 0 10deg,#f3dfaa 10deg 20deg);box-shadow:0 5px 0 #420710,0 0 20px #e9bd62; }
+.cx-atmo.atmo-comic { background:#ffe047;border:5px solid #111;clip-path:polygon(50% 0,62% 31%,93% 15%,73% 43%,100% 55%,67% 61%,84% 94%,56% 72%,38% 100%,38% 67%,3% 78%,30% 53%,0 35%,34% 36%);box-shadow:8px 8px 0 #111; }
+.cx-atmo.atmo-underground { border:2px solid #00f5d4;border-radius:50%;background:radial-gradient(circle,rgba(0,245,212,.32),transparent 66%);filter:blur(3px);box-shadow:0 0 28px #00f5d4; }
+.cx-atmo.atmo-wonderland { width:calc(var(--s)*1.25);height:calc(var(--s)*.65);border-bottom:10px solid #fff;border-radius:0 0 50% 50%;filter:drop-shadow(0 0 12px #d86cff); }
+.cx-atmo.atmo-wonderland::before,.cx-atmo.atmo-wonderland::after { content:"";position:absolute;top:5%;width:18%;height:20%;border-radius:60% 20%;background:#8fffea;box-shadow:0 0 10px #8fffea; }.cx-atmo.atmo-wonderland::before{left:22%;transform:rotate(12deg)}.cx-atmo.atmo-wonderland::after{right:22%;transform:rotate(-12deg)}
+.cx-atmo.atmo-arcana { border:2px solid #ffe5a3;border-radius:50%;box-shadow:0 0 25px #b994ff,inset 0 0 25px rgba(185,148,255,.35); }
+.cx-atmo.atmo-arcana::before { content:"✦";position:absolute;inset:0;display:grid;place-items:center;color:#ffe5a3;font-size:calc(var(--s)*.55); }
+.cx-atmo.atmo-clockwork { border:8px dashed #f0b44d;border-radius:50%;box-shadow:0 0 0 5px #33230e,inset 0 0 0 5px #fff0bd;animation:atmoLife 3.2s ease-in-out both,clockGear 4s linear infinite; }
+.cx-atmo.atmo-grimoire { border:3px solid #75f4c8;transform:rotate(45deg);box-shadow:0 0 25px #7c5cff,inset 0 0 20px rgba(117,244,200,.3); }
+.cx-atmo.atmo-grimoire::before { content:"";position:absolute;inset:22%;border:2px solid #ffcc66;border-radius:50%; }
+.cx-atmo.atmo-dystopia { width:calc(var(--s)*1.5);height:4px;background:#ff334f;box-shadow:0 0 13px #ff334f,0 10px 0 rgba(36,213,255,.55);animation:atmoGlitch 1.1s steps(2) infinite,atmoLife 3.2s ease-in-out both; }
+@keyframes atmoLife { 0%{opacity:0;transform:translateY(28px) rotate(var(--rot)) scale(.4)} 22%,78%{opacity:.72;transform:translateY(0) rotate(var(--rot)) scale(1)} 100%{opacity:0;transform:translateY(-35px) rotate(calc(var(--rot) + 35deg)) scale(1.25)} }
+@keyframes atmoGlitch { 50%{translate:18px 3px;filter:hue-rotate(80deg)} }
+
+@media (prefers-reduced-motion:reduce) { .cx-atmo,.cx-theme-beat { display:none; } body.cx-scenic-active { transition:none; } }

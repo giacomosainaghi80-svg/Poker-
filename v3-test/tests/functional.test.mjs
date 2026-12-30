@@ -456,5 +456,9 @@ test('All-in Show fixes one selected scenic style for the life of a table', asyn
   assert.doesNotMatch(cash, /act\('scenic|send\('scenic|type:\s*'scenic/);
   for (const family of ['scene-casino','scene-comic','scene-underground','scene-wonderland','scene-arcana','scene-clockwork','scene-grimoire','scene-dystopia']) assert.match(css,new RegExp('\\.'+family));
   assert.match(css, /creator-cat/);
+  assert.doesNotMatch(cash, /scenicStage\('card', m\.street/);
+  assert.match(cash, /case 'card': scenicBeat/);
+  assert.match(cash, /CX\.river\(\{ text: PokerOdds\.cardName\(c\)/);
+  assert.match(cash, /function riverMs\(lvl, cat, notAllIn\)/);
   assert.match(css, /prefers-reduced-motion:reduce[\s\S]*\.cx-scene/);
 });

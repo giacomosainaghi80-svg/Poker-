@@ -119,3 +119,10 @@ Each style has three deterministic visual variants and its own curated river poo
 Emoji remain optional accents. Custom vector marks, cards, typography, lighting and motion carry the presentation. Mild uses a clean version, Spicy adds the complete scene and more motion, and Acid Trip applies the strongest transformations.
 
 Skip, decision-time clearing, sequence caps, reduced-motion behavior, performance fallback, verified poker facts and local mute behavior remain unchanged.
+
+
+## Continuous theme treatment
+
+The selected style remains visible throughout the active all-in through the page background, felt edge, all-in panel, family-specific ambient objects and transitions. It is not limited to opening and payout title cards. Required decisions still clear the themed movement immediately.
+
+Ordinary flop and turn arrivals do not display a full-screen round announcement. They receive only a silent, non-text themed background pulse. The dedicated river suspense/reveal animation remains enabled, including each family's curated river pool and interactive river stages.
