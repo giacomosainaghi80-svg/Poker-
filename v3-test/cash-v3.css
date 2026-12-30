@@ -503,7 +503,7 @@ body:has(#modal:not(.hidden)) .chaosskip { visibility:hidden; }
 /* 8: one-line header; the pill already shows Live / Saving / Offline, so the floating badge only appears for problems */
 .potside > .row > .headinfo { flex:1 1 auto; min-width:0; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .syncstatus { pointer-events:none; }
-.syncstatus.live, .syncstatus.saved, .syncstatus.pending, .syncstatus.connecting { display:none; }
+.syncstatus.live, .syncstatus.saved { display:none; }
 
 /* ---- UI audit step C ---- */
 /* 9: the open tab is clearly different (the generic button rule used to win) */
@@ -522,4 +522,7 @@ body.v3-active-hand #app > .timer { font-size:11px; }
 .grid .suit { font-size:24px; line-height:44px; }
 .seats.cols3 .seat.tile .betchip { padding:0 5px; }
 .seats.cols3 .seat.tile .betchip::before { display:none; }
-body.v3-offtable #chaosLayer { visibility:hidden; }
+body.v3-offtable #chaosLayer,
+body.v3-offtable .chaosskip,
+body:has(.rebuybox) #chaosLayer,
+body:has(.rebuybox) .chaosskip { visibility:hidden; }

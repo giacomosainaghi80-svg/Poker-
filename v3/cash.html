@@ -3928,17 +3928,23 @@ function setSyncStatus(state, message) {
   let badge = document.getElementById('syncStatus');
   if (!badge) { badge = el('div', { id: 'syncStatus', className: 'syncstatus hidden', role: 'status' }); document.body.append(badge); }
   badge.className = 'syncstatus ' + state; badge.textContent = message || state; badge.classList.remove('hidden');
+  const pill = document.getElementById('connectionPill');
+  if (pill) { const view = connectionStatus(state); pill.className = 'connectionpill ' + view.kind; pill.textContent = '● ' + view.label; }
   if (state === 'live' || state === 'saved') syncUi.timer = setTimeout(() => badge.classList.add('hidden'), 1600);
 }
 const rail = { requests: {}, grants: {}, myRequest: null, myGrant: null, private: null, offs: [], sent: new Map(), seatCleanup: false, privateOff: null, privateRetry: null };
 
 
+function connectionStatus(state) {
+  return {
+    kind: state === 'reconnecting' ? 'offline' : state === 'rejected' ? 'rejected' : state === 'pending' || state === 'connecting' ? 'pending' : 'live',
+    label: state === 'reconnecting' ? 'Offline' : state === 'rejected' ? 'Rejected' : state === 'pending' ? 'Saving…' : state === 'connecting' || state === 'idle' ? 'Connecting…' : 'Live',
+  };
+}
 function connectionPill() {
   if (!isMulti()) return null;
-  const state = syncUi.state;
-  const kind = state === 'reconnecting' ? 'offline' : state === 'rejected' ? 'rejected' : state === 'pending' || state === 'connecting' ? 'pending' : 'live';
-  const label = state === 'reconnecting' ? 'Offline' : state === 'rejected' ? 'Rejected' : state === 'pending' ? 'Saving…' : state === 'connecting' || state === 'idle' ? 'Connecting…' : 'Live';
-  return el('span', { className: 'connectionpill ' + kind, id: 'connectionPill', role: 'status', title: 'Firebase connection and save status' }, '● ' + label);
+  const view = connectionStatus(syncUi.state);
+  return el('span', { className: 'connectionpill ' + view.kind, id: 'connectionPill', role: 'status', title: 'Firebase connection and save status' }, '● ' + view.label);
 }
 function closeRail() {
   rail.offs.splice(0).forEach(off => { try { off(); } catch (e) { /* already closed */ } });
@@ -5249,6 +5255,7 @@ document.addEventListener('pointerdown', () => { if (chaosLevel()) CX.unlock(); 
 
 function renderGame() {
   const d = chaosMask(E.describe(game));
+  if (tabLocked(ui.tab, d)) ui.tab = 'table';
   const activeHandScreen = ui.tab === 'table' && d.phase !== 'idle' && (!isMulti() || inHandPlayer(d));
   document.body.classList.toggle('v3-active-hand', activeHandScreen);
   document.body.classList.toggle('v3-raising', activeHandScreen && !!ui.raise);
@@ -5260,7 +5267,6 @@ function renderGame() {
   const hideTabs = tabLocked('stats', d) && tabLocked('info', d);      // in the hand on your own phone: more room for the table
   const me = mySeat();
   const myTurn = d.phase === 'betting' && ((isMulti() && d.toAct === me && me !== null));
-  if (tabLocked(ui.tab, d)) ui.tab = 'table';
   [['table', 'Table'], ['stats', 'Stats'], ['odds', 'Odds'], ['info', 'Invite / History']].forEach(([k, n]) => {
     const locked = tabLocked(k, d);
     const b = el('button', { id: 'tab' + k[0].toUpperCase() + k.slice(1), className: (ui.tab === k ? 'on' : '') + (locked ? ' locked' : ''), title: locked ? 'Available when the hand is over' : '' }, n + (k === 'table' && myTurn && ui.tab !== 'table' ? ' ●' : ''));
