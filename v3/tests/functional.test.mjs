@@ -437,20 +437,24 @@ test('evening UI audit keeps decisions visible and queues Deal taps during the s
   assert.match(css, /\.mycardtext \.rounds[\s\S]*white-space:nowrap/);
 });
 
-test('All-in Show rotates custom scenic families without shared-state changes', async () => {
+test('All-in Show fixes one selected scenic style for the life of a table', async () => {
   const cash = await text('cash.html');
   const css = await text('cash-v3.css');
-  assert.match(cash, /const SCENIC_FAMILIES = \['casino', 'comic', 'underground'\]/);
-  assert.match(cash, /function scenicSelection\(hand, idle\)/);
-  assert.match(cash, /\(offset \+ Math\.max\(0, ordinal\)\) % SCENIC_FAMILIES\.length/);
+  assert.match(cash, /const SCENIC_STYLES = E\.SCENIC_STYLES/);
+  assert.match(cash, /Surprise me \(random per table\)/);
+  assert.match(cash, /sceneStyle: resolvedScenicStyle\(setup\.sceneStyle\)/);
+  assert.match(cash, /function tableScenicStyle\(\)/);
+  assert.match(cash, /game && SCENIC_STYLES\.includes\(game\.sceneStyle\)/);
+  assert.match(cash, /function scenicSelection\(hand\)/);
   assert.match(cash, /TEST_MODE \? new URL\(location\.href\)\.searchParams\.get\('scene'\)/);
   assert.match(cash, /setScenic, get scenic\(\)/);
   assert.match(cash, /function scenicStage\(kind, title, subtitle, duration, cards\)/);
   assert.match(cash, /scenicMoment\(m\)/);
-  assert.match(cash, /casino: \['chest', 'slot', 'wheel', 'scratch', 'curtain'\]/);
-  assert.match(cash, /underground: \['ufo', 'crystal', 'claw'/);
+  assert.match(cash, /f\.key === 'J5h'/);
+  assert.match(cash, /THE CHESHIRE CAT|Cheshire Cat/);
   assert.match(cash, /cx-intro, \.cx-suspense, \.cx-stamp, \.cx-scene/);
   assert.doesNotMatch(cash, /act\('scenic|send\('scenic|type:\s*'scenic/);
-  for (const family of ['scene-casino','scene-comic','scene-underground']) assert.match(css,new RegExp('\\.'+family));
+  for (const family of ['scene-casino','scene-comic','scene-underground','scene-wonderland','scene-arcana','scene-clockwork','scene-grimoire','scene-dystopia']) assert.match(css,new RegExp('\\.'+family));
+  assert.match(css, /creator-cat/);
   assert.match(css, /prefers-reduced-motion:reduce[\s\S]*\.cx-scene/);
 });

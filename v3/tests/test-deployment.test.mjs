@@ -28,7 +28,7 @@ test('test home exposes bots and stable V3 navigation',async()=>{
 test('test bots support player-initiated Run it twice and test build includes straddles',async()=>{
  const cash=await text('cash.html');
  assert.match(cash,/send\('runTwiceVote', \{ seat: me, kind: 'yes' \}\)/);
- assert.match(cash,/const VERSION = 13/);
+ assert.match(cash,/const VERSION = 14/);
  assert.match(cash,/function straddleNextControls/);
 });
 

@@ -67,10 +67,11 @@
 })(typeof self !== 'undefined' ? self : this, function (OD) {
   'use strict';
 
-  const VERSION = 13;   // 13: optional one-hand UTG straddles. 12: unanimous Run it twice consent state. 10: cash out chips during the game (paidOut, payouts), chip reset that pays out. 9: a chip fix counts as a buy-in (chips added) or a cash-out (chips taken off). 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack. 7: rebuy choice, chip value. 8: showdown choice
+  const VERSION = 14;   // 14: immutable table scenic style. 13: optional one-hand UTG straddles. 12: unanimous Run it twice consent state. 10: cash out chips during the game (paidOut, payouts), chip reset that pays out. 9: a chip fix counts as a buy-in (chips added) or a cash-out (chips taken off). 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack. 7: rebuy choice, chip value. 8: showdown choice
   // Dealt cards, river showdown: 'choose' (each player shows or mucks in turn), 'all' (the dealer's phone turns up every hand),
   // 'auto' (as 'choose', but a hand that cannot win against the best hand shown is mucked for the player by their phone)
   const SHOWDOWNS = ['choose', 'all', 'auto'];
+  const SCENIC_STYLES = ['casino', 'comic', 'underground', 'wonderland', 'arcana', 'clockwork', 'grimoire', 'dystopia'];
   const FRESH_MS = 30000;   // how long an all-in waits for the dealer's phone before anyone may deal the rest
   const MAX_PLAYERS = 9;
   const STREET_NAMES = ['preflop', 'flop', 'turn', 'river'];
@@ -161,14 +162,16 @@
     const legacyChristmas = (cfg.engineVersion || 0) >= 9 && cfg.chaos === 4;
     const chaos = (cfg.engineVersion || 0) >= 8 && isInt(cfg.chaos) && cfg.chaos >= 0 && cfg.chaos <= 3 ? cfg.chaos : legacyChristmas ? 1 : 0;
     const chaosTheme = cfg.chaosTheme === 'xmas' || legacyChristmas ? 'xmas' : null;
+    if (cfg.sceneStyle !== undefined && cfg.sceneStyle !== null && !SCENIC_STYLES.includes(cfg.sceneStyle)) throw new Error('unknown All-in Show style');
+    const sceneStyle = (cfg.engineVersion || 0) >= 14 && SCENIC_STYLES.includes(cfg.sceneStyle) ? cfg.sceneStyle : null;
     return {
       v: VERSION, multi: true, host: cfg.host, coHost: null, startChips: cfg.startChips,
       turnClock: isInt(cfg.turnClock) && cfg.turnClock > 0 && cfg.turnClock <= 600 ? cfg.turnClock : 0,
       autoDeal: !!cfg.autoDeal, sessionPaused: false, sessionPausedTimer: false, ended: false, departed: [], requests: [], now: 0,
       keepStack: (cfg.engineVersion || 0) >= 6,   // a player who left and sits down again gets their old stack back
       v7: (cfg.engineVersion || 0) >= 7, rebuyChoice: (cfg.engineVersion || 0) >= 7 && !!cfg.rebuyChoice, money: moneyOf(cfg.money),
-      v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, v13: (cfg.engineVersion || 0) >= 13, straddleAllowed: (cfg.engineVersion || 0) >= 13 && !!cfg.straddleAllowed, nextStraddle: null, runTwiceAllowed: (cfg.engineVersion || 0) >= 12 && cfg.runTwiceAllowed !== false, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false, autoCoHost: (cfg.engineVersion || 0) >= 8 && !!cfg.autoCoHost,
-      chaos, chaosTheme, showdown: (cfg.engineVersion || 0) >= 8 && SHOWDOWNS.includes(cfg.showdown) ? cfg.showdown : 'choose',
+      v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, v13: (cfg.engineVersion || 0) >= 13, v14: (cfg.engineVersion || 0) >= 14, straddleAllowed: (cfg.engineVersion || 0) >= 13 && !!cfg.straddleAllowed, nextStraddle: null, runTwiceAllowed: (cfg.engineVersion || 0) >= 12 && cfg.runTwiceAllowed !== false, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false, autoCoHost: (cfg.engineVersion || 0) >= 8 && !!cfg.autoCoHost,
+      chaos, chaosTheme, sceneStyle, showdown: (cfg.engineVersion || 0) >= 8 && SHOWDOWNS.includes(cfg.showdown) ? cfg.showdown : 'choose',
       dealt: !!cfg.dealt, hints: cfg.hints !== false,
       voidMinutes: isInt(cfg.voidMinutes) && cfg.voidMinutes > 0 && cfg.voidMinutes <= 60 ? cfg.voidMinutes : 0,
       players: Array.from({ length: MAX_PLAYERS }, (_, i) => ({ seat: i, name: '', chips: 0, buyIn: 0, status: 'empty', uid: null, sittingOut: false })),
@@ -189,7 +192,7 @@
     });
     const levelMinutes = cfg.levelMinutes > 0 ? cfg.levelMinutes : 0;
     return {
-      v: VERSION, players, sb: cfg.sb, bb: cfg.sb * 2, money: moneyOf(cfg.money), v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, v13: (cfg.engineVersion || 0) >= 13, straddleAllowed: (cfg.engineVersion || 0) >= 13 && !!cfg.straddleAllowed, nextStraddle: null, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false,
+      v: VERSION, players, sb: cfg.sb, bb: cfg.sb * 2, money: moneyOf(cfg.money), v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, v13: (cfg.engineVersion || 0) >= 13, v14: (cfg.engineVersion || 0) >= 14, straddleAllowed: (cfg.engineVersion || 0) >= 13 && !!cfg.straddleAllowed, nextStraddle: null, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false,
       levelMinutes, ladder: levelMinutes ? (cfg.ladder || makeLadder(cfg.sb, 25)) : null,
       sessionPaused: false, sessionPausedTimer: false,
       timer: { startT: null, pausedMs: 0, pausedAt: null },
@@ -1099,6 +1102,7 @@
           else { if (!isInt(o.chaos) || o.chaos < 0 || o.chaos > 3) return fail('All-in Show intensity is 0 to 3'); st.chaos = o.chaos; }
         }
         if (o.chaosTheme !== undefined) { if (!st.v8) return fail('this table was created with an older version'); if (o.chaosTheme !== null && o.chaosTheme !== '' && o.chaosTheme !== 'xmas') return fail('unknown All-in Show theme'); st.chaosTheme = o.chaosTheme === 'xmas' ? 'xmas' : null; }
+        if (o.sceneStyle !== undefined) return fail('All-in Show style is fixed for this table');
         if (o.autoCoHost !== undefined) { if (!st.v8) return fail('this table was created with an older version'); st.autoCoHost = !!o.autoCoHost; }
         if (o.money !== undefined) st.money = moneyOf(o.money);
         if (o.rebuyChoice !== undefined) { if (!st.v7) return fail('this table was created with an older version'); st.rebuyChoice = !!o.rebuyChoice; }
@@ -1198,7 +1202,7 @@
       lastAction: h && h.lastAction ? h.lastAction : null, requests: st.requests || [],
       nextButton: h ? null : nextButtonOf(st),
       dealt: !!st.dealt, hints: st.hints !== false, voidMinutes: st.voidMinutes || 0,
-      resets: st.resets || [], payouts: st.payouts || [], v8: !!st.v8, v9: !!st.v9, v10: !!st.v10, v11: !!st.v11, v12: !!st.v12, v13: !!st.v13, straddleAllowed: !!st.straddleAllowed, nextStraddle: st.nextStraddle ? clone(st.nextStraddle) : null, nextUtgSeat: h ? null : nextHandPositions(st).utgSeat, straddleSeat: h ? h.straddleSeat : null, straddleAmount: h ? h.straddleAmount : 0, runTwiceAllowed: !!st.runTwiceAllowed, runTwice: h && h.runTwice ? clone(h.runTwice) : null, sbSteps: !!st.sbSteps, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0, chaosTheme: st.chaosTheme || null,
+      resets: st.resets || [], payouts: st.payouts || [], v8: !!st.v8, v9: !!st.v9, v10: !!st.v10, v11: !!st.v11, v12: !!st.v12, v13: !!st.v13, v14: !!st.v14, straddleAllowed: !!st.straddleAllowed, nextStraddle: st.nextStraddle ? clone(st.nextStraddle) : null, nextUtgSeat: h ? null : nextHandPositions(st).utgSeat, straddleSeat: h ? h.straddleSeat : null, straddleAmount: h ? h.straddleAmount : 0, runTwiceAllowed: !!st.runTwiceAllowed, runTwice: h && h.runTwice ? clone(h.runTwice) : null, sbSteps: !!st.sbSteps, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0, chaosTheme: st.chaosTheme || null, sceneStyle: SCENIC_STYLES.includes(st.sceneStyle) ? st.sceneStyle : null,
       showdown: st.showdown || 'choose', handShowdown: h && h.showdown ? h.showdown : null,
       board: h && h.board ? h.board.slice() : [], boards: h && h.boards ? h.boards.map(board => board.slice()) : null, dealRun: h && Number.isInteger(h.dealRun) ? h.dealRun : 0, cards: h && h.cards ? clone(h.cards) : {}, mucked: h && h.mucked ? clone(h.mucked) : {},
       showTurn: h && h.phase === 'show' ? h.showTurn : null, dealer: h && h.dealer ? h.dealer : null, dealerLocked: !!(h && h.dealerLocked), fallback: h && h.fallback ? clone(h.fallback) : null,
@@ -1212,7 +1216,7 @@
   const holeMatches = (st, seat, cards, salts) => !!(st.hand && st.hand.commit && checkHole(st.hand.commit.h[seat], { c: cards, s: salts }) === null);
 
   return {
-    VERSION, STREET_NAMES, SHOWDOWNS, createGame, apply, replay, legalActions, buildPots, splitPot, splitPotTwice, suggestWinners,
+    VERSION, STREET_NAMES, SHOWDOWNS, SCENIC_STYLES, createGame, apply, replay, legalActions, buildPots, splitPot, splitPotTwice, suggestWinners,
     makeLadder, blindsAt, describe, potTotal, chipsTotal, isHostBy, rebuyAmounts,
     sha256hex, cardFp, cardOk, seatsForNextHand, holeMatches, canVoid, canFresh, FRESH_MS,
   };

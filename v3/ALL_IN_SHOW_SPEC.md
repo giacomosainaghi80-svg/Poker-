@@ -99,16 +99,23 @@ These statistics remain local to the phone and are not added to shared Firebase 
 - Turn sound defaults on; every phone may mute All-in Show sound independently.
 
 
-## Rotating scenic direction
+## Table-fixed scenic direction
 
-Each eligible All-in Show selects one custom-built visual family for the complete hand. The family remains stable from the initial all-in through hand reveals, board runout, river, final hand and payout:
+The host chooses one visual style while creating a dealt-card table, or chooses **Surprise me**. Surprise me resolves to one concrete style at creation. The resolved style is stored in the immutable table configuration and stays fixed until the table closes. It never rotates between hands. Tables created by an older page receive a deterministic table-based fallback.
 
-- **Casino broadcast:** dark felt, tracked gold spotlights, polished CSS chip movement, restrained broadcast typography and casino-oriented river stages.
-- **Comic poker:** illustrated panels, halftone ink, speed lines, kinetic lettering, framed cards and comic-oriented river stages.
-- **Cinematic underground:** smoke, neon geometry, scan lines, a perspective light grid, chromatic typography and underground-oriented river stages.
+The selected style remains coherent from the initial all-in through hand reveals, board runout, river, final hand and payout:
 
-Selection rotates deterministically from the shared table identity and completed all-in ordinal. It is presentation-only and does not add a Firebase event or field. Every family has three deterministic visual variants. The local V3 test table accepts `scene=casino`, `scene=comic`, or `scene=underground` in the query string to force a family for testing; stable V3 ignores this override.
+- **Casino broadcast:** dark felt, tracked gold spotlights, polished CSS chip movement and casino river stages.
+- **Comic poker:** illustrated panels, halftone ink, speed lines, kinetic lettering and framed cards.
+- **Cinematic underground:** smoke, neon geometry, scan lines and a perspective light grid.
+- **Wonderland:** an original public-domain-inspired rabbit hole, card soldiers, impossible geometry and a custom Cheshire Cat. J♥5♥ (The Creator) receives a dedicated Cat takeover. No Disney-specific art is used.
+- **Midnight Arcana:** celestial tarot geometry, moons, constellations and luminous cards.
+- **Clockwork Cardhouse:** brass mechanisms, gears, shutters and mechanical card reveals.
+- **Elemental Grimoire:** a spellbook, suit runes, elemental color and rotating sigils.
+- **Dystopian Signal:** surveillance, warning tape, brutalist skyline and controlled signal corruption. It is original and does not copy a television or game franchise.
 
-Emoji remain optional accents for special poker moments. The scenic stage, custom vector mark, cards, typography, lighting and motion carry the presentation. Mild uses a clean version, Spicy adds the complete scene and more motion, and Acid Trip applies the strongest transformations. The selected family also curates the river-reveal pool.
+Each style has three deterministic visual variants and its own curated river pool. Test mode accepts `scene=<style>` in the query string; stable V3 ignores this override. Style is presentation configuration only. It adds no new Firebase path or event type.
+
+Emoji remain optional accents. Custom vector marks, cards, typography, lighting and motion carry the presentation. Mild uses a clean version, Spicy adds the complete scene and more motion, and Acid Trip applies the strongest transformations.
 
 Skip, decision-time clearing, sequence caps, reduced-motion behavior, performance fallback, verified poker facts and local mute behavior remain unchanged.

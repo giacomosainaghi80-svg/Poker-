@@ -823,10 +823,11 @@
 })(typeof self !== 'undefined' ? self : this, function (OD) {
   'use strict';
 
-  const VERSION = 13;   // 13: optional one-hand UTG straddles. 12: unanimous Run it twice consent state. 10: cash out chips during the game (paidOut, payouts), chip reset that pays out. 9: a chip fix counts as a buy-in (chips added) or a cash-out (chips taken off). 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack. 7: rebuy choice, chip value. 8: showdown choice
+  const VERSION = 14;   // 14: immutable table scenic style. 13: optional one-hand UTG straddles. 12: unanimous Run it twice consent state. 10: cash out chips during the game (paidOut, payouts), chip reset that pays out. 9: a chip fix counts as a buy-in (chips added) or a cash-out (chips taken off). 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack. 7: rebuy choice, chip value. 8: showdown choice
   // Dealt cards, river showdown: 'choose' (each player shows or mucks in turn), 'all' (the dealer's phone turns up every hand),
   // 'auto' (as 'choose', but a hand that cannot win against the best hand shown is mucked for the player by their phone)
   const SHOWDOWNS = ['choose', 'all', 'auto'];
+  const SCENIC_STYLES = ['casino', 'comic', 'underground', 'wonderland', 'arcana', 'clockwork', 'grimoire', 'dystopia'];
   const FRESH_MS = 30000;   // how long an all-in waits for the dealer's phone before anyone may deal the rest
   const MAX_PLAYERS = 9;
   const STREET_NAMES = ['preflop', 'flop', 'turn', 'river'];
@@ -917,14 +918,16 @@
     const legacyChristmas = (cfg.engineVersion || 0) >= 9 && cfg.chaos === 4;
     const chaos = (cfg.engineVersion || 0) >= 8 && isInt(cfg.chaos) && cfg.chaos >= 0 && cfg.chaos <= 3 ? cfg.chaos : legacyChristmas ? 1 : 0;
     const chaosTheme = cfg.chaosTheme === 'xmas' || legacyChristmas ? 'xmas' : null;
+    if (cfg.sceneStyle !== undefined && cfg.sceneStyle !== null && !SCENIC_STYLES.includes(cfg.sceneStyle)) throw new Error('unknown All-in Show style');
+    const sceneStyle = (cfg.engineVersion || 0) >= 14 && SCENIC_STYLES.includes(cfg.sceneStyle) ? cfg.sceneStyle : null;
     return {
       v: VERSION, multi: true, host: cfg.host, coHost: null, startChips: cfg.startChips,
       turnClock: isInt(cfg.turnClock) && cfg.turnClock > 0 && cfg.turnClock <= 600 ? cfg.turnClock : 0,
       autoDeal: !!cfg.autoDeal, sessionPaused: false, sessionPausedTimer: false, ended: false, departed: [], requests: [], now: 0,
       keepStack: (cfg.engineVersion || 0) >= 6,   // a player who left and sits down again gets their old stack back
       v7: (cfg.engineVersion || 0) >= 7, rebuyChoice: (cfg.engineVersion || 0) >= 7 && !!cfg.rebuyChoice, money: moneyOf(cfg.money),
-      v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, v13: (cfg.engineVersion || 0) >= 13, straddleAllowed: (cfg.engineVersion || 0) >= 13 && !!cfg.straddleAllowed, nextStraddle: null, runTwiceAllowed: (cfg.engineVersion || 0) >= 12 && cfg.runTwiceAllowed !== false, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false, autoCoHost: (cfg.engineVersion || 0) >= 8 && !!cfg.autoCoHost,
-      chaos, chaosTheme, showdown: (cfg.engineVersion || 0) >= 8 && SHOWDOWNS.includes(cfg.showdown) ? cfg.showdown : 'choose',
+      v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, v13: (cfg.engineVersion || 0) >= 13, v14: (cfg.engineVersion || 0) >= 14, straddleAllowed: (cfg.engineVersion || 0) >= 13 && !!cfg.straddleAllowed, nextStraddle: null, runTwiceAllowed: (cfg.engineVersion || 0) >= 12 && cfg.runTwiceAllowed !== false, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false, autoCoHost: (cfg.engineVersion || 0) >= 8 && !!cfg.autoCoHost,
+      chaos, chaosTheme, sceneStyle, showdown: (cfg.engineVersion || 0) >= 8 && SHOWDOWNS.includes(cfg.showdown) ? cfg.showdown : 'choose',
       dealt: !!cfg.dealt, hints: cfg.hints !== false,
       voidMinutes: isInt(cfg.voidMinutes) && cfg.voidMinutes > 0 && cfg.voidMinutes <= 60 ? cfg.voidMinutes : 0,
       players: Array.from({ length: MAX_PLAYERS }, (_, i) => ({ seat: i, name: '', chips: 0, buyIn: 0, status: 'empty', uid: null, sittingOut: false })),
@@ -945,7 +948,7 @@
     });
     const levelMinutes = cfg.levelMinutes > 0 ? cfg.levelMinutes : 0;
     return {
-      v: VERSION, players, sb: cfg.sb, bb: cfg.sb * 2, money: moneyOf(cfg.money), v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, v13: (cfg.engineVersion || 0) >= 13, straddleAllowed: (cfg.engineVersion || 0) >= 13 && !!cfg.straddleAllowed, nextStraddle: null, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false,
+      v: VERSION, players, sb: cfg.sb, bb: cfg.sb * 2, money: moneyOf(cfg.money), v8: (cfg.engineVersion || 0) >= 8, v9: (cfg.engineVersion || 0) >= 9, v10: (cfg.engineVersion || 0) >= 10, v11: (cfg.engineVersion || 0) >= 11, v12: (cfg.engineVersion || 0) >= 12, v13: (cfg.engineVersion || 0) >= 13, v14: (cfg.engineVersion || 0) >= 14, straddleAllowed: (cfg.engineVersion || 0) >= 13 && !!cfg.straddleAllowed, nextStraddle: null, sbSteps: (cfg.engineVersion || 0) >= 11 && cfg.sbSteps !== false,
       levelMinutes, ladder: levelMinutes ? (cfg.ladder || makeLadder(cfg.sb, 25)) : null,
       sessionPaused: false, sessionPausedTimer: false,
       timer: { startT: null, pausedMs: 0, pausedAt: null },
@@ -1855,6 +1858,7 @@
           else { if (!isInt(o.chaos) || o.chaos < 0 || o.chaos > 3) return fail('All-in Show intensity is 0 to 3'); st.chaos = o.chaos; }
         }
         if (o.chaosTheme !== undefined) { if (!st.v8) return fail('this table was created with an older version'); if (o.chaosTheme !== null && o.chaosTheme !== '' && o.chaosTheme !== 'xmas') return fail('unknown All-in Show theme'); st.chaosTheme = o.chaosTheme === 'xmas' ? 'xmas' : null; }
+        if (o.sceneStyle !== undefined) return fail('All-in Show style is fixed for this table');
         if (o.autoCoHost !== undefined) { if (!st.v8) return fail('this table was created with an older version'); st.autoCoHost = !!o.autoCoHost; }
         if (o.money !== undefined) st.money = moneyOf(o.money);
         if (o.rebuyChoice !== undefined) { if (!st.v7) return fail('this table was created with an older version'); st.rebuyChoice = !!o.rebuyChoice; }
@@ -1954,7 +1958,7 @@
       lastAction: h && h.lastAction ? h.lastAction : null, requests: st.requests || [],
       nextButton: h ? null : nextButtonOf(st),
       dealt: !!st.dealt, hints: st.hints !== false, voidMinutes: st.voidMinutes || 0,
-      resets: st.resets || [], payouts: st.payouts || [], v8: !!st.v8, v9: !!st.v9, v10: !!st.v10, v11: !!st.v11, v12: !!st.v12, v13: !!st.v13, straddleAllowed: !!st.straddleAllowed, nextStraddle: st.nextStraddle ? clone(st.nextStraddle) : null, nextUtgSeat: h ? null : nextHandPositions(st).utgSeat, straddleSeat: h ? h.straddleSeat : null, straddleAmount: h ? h.straddleAmount : 0, runTwiceAllowed: !!st.runTwiceAllowed, runTwice: h && h.runTwice ? clone(h.runTwice) : null, sbSteps: !!st.sbSteps, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0, chaosTheme: st.chaosTheme || null,
+      resets: st.resets || [], payouts: st.payouts || [], v8: !!st.v8, v9: !!st.v9, v10: !!st.v10, v11: !!st.v11, v12: !!st.v12, v13: !!st.v13, v14: !!st.v14, straddleAllowed: !!st.straddleAllowed, nextStraddle: st.nextStraddle ? clone(st.nextStraddle) : null, nextUtgSeat: h ? null : nextHandPositions(st).utgSeat, straddleSeat: h ? h.straddleSeat : null, straddleAmount: h ? h.straddleAmount : 0, runTwiceAllowed: !!st.runTwiceAllowed, runTwice: h && h.runTwice ? clone(h.runTwice) : null, sbSteps: !!st.sbSteps, autoCoHost: !!st.autoCoHost, chaos: st.chaos || 0, chaosTheme: st.chaosTheme || null, sceneStyle: SCENIC_STYLES.includes(st.sceneStyle) ? st.sceneStyle : null,
       showdown: st.showdown || 'choose', handShowdown: h && h.showdown ? h.showdown : null,
       board: h && h.board ? h.board.slice() : [], boards: h && h.boards ? h.boards.map(board => board.slice()) : null, dealRun: h && Number.isInteger(h.dealRun) ? h.dealRun : 0, cards: h && h.cards ? clone(h.cards) : {}, mucked: h && h.mucked ? clone(h.mucked) : {},
       showTurn: h && h.phase === 'show' ? h.showTurn : null, dealer: h && h.dealer ? h.dealer : null, dealerLocked: !!(h && h.dealerLocked), fallback: h && h.fallback ? clone(h.fallback) : null,
@@ -1968,7 +1972,7 @@
   const holeMatches = (st, seat, cards, salts) => !!(st.hand && st.hand.commit && checkHole(st.hand.commit.h[seat], { c: cards, s: salts }) === null);
 
   return {
-    VERSION, STREET_NAMES, SHOWDOWNS, createGame, apply, replay, legalActions, buildPots, splitPot, splitPotTwice, suggestWinners,
+    VERSION, STREET_NAMES, SHOWDOWNS, SCENIC_STYLES, createGame, apply, replay, legalActions, buildPots, splitPot, splitPotTwice, suggestWinners,
     makeLadder, blindsAt, describe, potTotal, chipsTotal, isHostBy, rebuyAmounts,
     sha256hex, cardFp, cardOk, seatsForNextHand, holeMatches, canVoid, canFresh, FRESH_MS,
   };
@@ -3139,8 +3143,8 @@
   // ------------------------------------------------------------------ custom scenic direction
   // One family stays with the hand from all-in through payout. Selection is supplied by the page from shared hand history,
   // so all phones use the same family without adding anything to Firebase.
-  const SCENIC_FAMILIES = ['casino', 'comic', 'underground'];
-  const SCENIC_LABELS = { casino: 'CASINO NIGHT', comic: 'PANEL BREAK', underground: 'NEON AFTER DARK' };
+  const SCENIC_FAMILIES = ['casino', 'comic', 'underground', 'wonderland', 'arcana', 'clockwork', 'grimoire', 'dystopia'];
+  const SCENIC_LABELS = { casino: 'CASINO NIGHT', comic: 'PANEL BREAK', underground: 'NEON AFTER DARK', wonderland: 'DOWN THE RABBIT HOLE', arcana: 'THE CARDS HAVE SPOKEN', clockwork: 'THE HOUSE IS IN MOTION', grimoire: 'THE GRIMOIRE OPENS', dystopia: 'THE SIGNAL OWNS THE TABLE' };
   let scenic = { family: 'casino', variant: 0, hand: 0 };
   function setScenic(next) {
     const family = next && SCENIC_FAMILIES.includes(next.family) ? next.family : 'casino';
@@ -3158,10 +3162,31 @@
     } else if (family === 'comic') {
       add('path', { d:'M60 5 L70 29 L96 14 L90 42 L117 45 L94 62 L113 83 L84 80 L82 110 L61 89 L40 115 L38 85 L8 91 L28 66 L3 50 L32 45 L25 17 L51 31 Z', class:'sm-burst' });
       add('path', { d:'M39 68 L54 81 L84 39', class:'sm-line' });
-    } else {
+    } else if (family === 'underground') {
       add('path', { d:'M12 60 L35 22 H85 L108 60 L85 98 H35 Z', class:'sm-ring' });
       add('path', { d:'M28 60 L46 40 H74 L92 60 L74 80 H46 Z', class:'sm-core' });
       add('path', { d:'M20 88 L47 61 L58 72 L98 31', class:'sm-line' });
+    } else if (family === 'wonderland') {
+      add('path', { d:'M22 47 L29 13 L51 35 Q60 30 69 35 L91 13 L98 48 Q105 61 97 78 Q88 102 60 104 Q32 102 23 78 Q15 61 22 47Z', class:'sm-core' });
+      add('path', { d:'M34 55 Q43 47 51 56 M69 56 Q78 47 86 55', class:'sm-line' });
+      add('path', { d:'M30 72 Q60 101 90 72 Q60 88 30 72Z', class:'sm-line scene-grin' });
+      [42,51,60,69,78].forEach(x => add('path', { d:'M'+x+' 76 L'+x+' 84', class:'sm-line scene-tooth' }));
+    } else if (family === 'arcana') {
+      add('circle', { cx:60, cy:60, r:43, class:'sm-ring' }); add('path', { d:'M71 24 A38 38 0 1 0 88 85 A31 31 0 1 1 71 24Z', class:'sm-core' });
+      add('path', { d:'M60 44 Q75 60 60 76 Q45 60 60 44Z M60 51 A9 9 0 1 0 60 69 A9 9 0 1 0 60 51Z', class:'sm-line' });
+      add('path', { d:'M18 28 L21 35 L28 38 L21 41 L18 48 L15 41 L8 38 L15 35Z M99 69 L102 76 L109 79 L102 82 L99 89 L96 82 L89 79 L96 76Z', class:'sm-line' });
+    } else if (family === 'clockwork') {
+      add('circle', { cx:60, cy:60, r:39, class:'sm-ring' }); add('circle', { cx:60, cy:60, r:18, class:'sm-core' });
+      for (let i=0;i<12;i++) add('path', { d:'M56 5 H64 L67 22 H53 Z', transform:'rotate('+(i*30)+' 60 60)', class:'sm-line' });
+      add('path', { d:'M60 60 L60 34 M60 60 L81 70', class:'sm-line' });
+    } else if (family === 'dystopia') {
+      add('path', { d:'M8 92 L27 44 L45 66 L62 20 L78 58 L95 36 L112 92 Z', class:'sm-core' });
+      add('path', { d:'M17 84 H103 M30 68 H91 M45 50 H76', class:'sm-line' });
+      add('path', { d:'M35 28 Q60 9 85 28 Q60 48 35 28Z M60 20 A8 8 0 1 0 60 36 A8 8 0 1 0 60 20Z', class:'sm-line' });
+    } else {
+      add('path', { d:'M60 6 L72 38 L107 25 L82 52 L113 70 L77 69 L75 107 L57 75 L28 100 L43 66 L7 61 L40 47 L20 17 L52 38Z', class:'sm-ring' });
+      add('circle', { cx:60, cy:60, r:24, class:'sm-core' });
+      add('path', { d:'M60 31 L68 51 L90 52 L73 66 L79 88 L60 75 L41 88 L47 66 L30 52 L52 51Z', class:'sm-line' });
     }
     return svg;
   }
@@ -3188,11 +3213,28 @@
     } else if (scenic.family === 'comic') {
       el('scene-panel p1', '', box); el('scene-panel p2', '', box); el('scene-panel p3', '', box);
       for (let i = 0; i < Math.max(5, Math.floor(count / 2)); i++) { const line = el('scene-speed', '', box); line.style.setProperty('--a', (i * 29 + scenic.variant * 17) + 'deg'); line.style.setProperty('--d', ((i % 5) * 0.04) + 's'); }
-    } else {
+    } else if (scenic.family === 'underground') {
       el('scene-grid', '', box); el('scene-scan', '', box);
       for (let i = 0; i < Math.max(5, Math.floor(count / 2)); i++) { const smoke = el('scene-smoke', '', box); smoke.style.setProperty('--x', ((i * 41 + scenic.variant * 19) % 100) + '%'); smoke.style.setProperty('--y', (20 + (i * 37) % 70) + '%'); smoke.style.setProperty('--s', (70 + (i % 4) * 35) + 'px'); smoke.style.setProperty('--d', ((i % 6) * -0.5) + 's'); }
+    } else if (scenic.family === 'wonderland') {
+      el('scene-hole h1', '', box); el('scene-hole h2', '', box); el('scene-hole h3', '', box);
+      const cat = el('scene-cat', '', box); el('cat-eye left', '', cat); el('cat-eye right', '', cat); el('cat-grin', '', cat);
+      for (let i = 0; i < Math.max(6, Math.floor(count / 2)); i++) { const card = el('scene-soldier', ['A♠','Q♥','J♣','K♦'][i%4], box); card.style.setProperty('--i',i); card.style.setProperty('--d',(i%6*.08)+'s'); }
+    } else if (scenic.family === 'arcana') {
+      el('scene-moon', '', box); el('scene-orbit o1', '', box); el('scene-orbit o2', '', box);
+      for (let i = 0; i < Math.max(8, count); i++) { const star = el('scene-star', '', box); star.style.setProperty('--x',((i*43+scenic.variant*11)%100)+'%'); star.style.setProperty('--y',((i*61+17)%100)+'%'); star.style.setProperty('--d',(i%8*-.22)+'s'); }
+    } else if (scenic.family === 'clockwork') {
+      el('scene-machine', '', box); el('scene-shutter top', '', box); el('scene-shutter bottom', '', box);
+      for (let i = 0; i < Math.max(5, Math.floor(count / 3)); i++) { const gear=el('scene-gear', '', box); gear.style.setProperty('--x',((i*37+8)%100)+'%'); gear.style.setProperty('--y',((i*53+12)%100)+'%'); gear.style.setProperty('--s',(55+(i%4)*28)+'px'); gear.style.setProperty('--d',(i%2?'reverse':'normal')); }
+    } else if (scenic.family === 'dystopia') {
+      el('scene-city', '', box); el('scene-warning w1', 'ALL WAGERS ARE FINAL', box); el('scene-warning w2', 'TABLE UNDER OBSERVATION', box); el('scene-surveillance', '', box);
+      for (let i=0;i<Math.max(6,Math.floor(count/2));i++) { const glitch=el('scene-glitch', '', box); glitch.style.setProperty('--y',((i*31+9)%100)+'%'); glitch.style.setProperty('--d',(i%5*-.13)+'s'); }
+    } else {
+      el('scene-book', '', box); el('scene-sigil s1', '', box); el('scene-sigil s2', '', box);
+      for (let i=0;i<Math.max(8,count);i++) { const rune=el('scene-rune', ['♠︎','♥︎','♦︎','♣︎'][i%4], box); rune.style.setProperty('--a',(i*360/Math.max(8,count))+'deg'); rune.style.setProperty('--r',(110+(i%3)*48)+'px'); rune.style.setProperty('--d',(i%7*-.18)+'s'); }
     }
-    if (['final','rare','shock'].includes(kind)) busyEnd = Math.max(busyEnd, Date.now() + ms);
+    if (kind === 'creator' && scenic.family === 'wonderland') box.classList.add('creator-cat');
+    if (['final','rare','shock','creator'].includes(kind)) busyEnd = Math.max(busyEnd, Date.now() + ms);
     return box;
   }
   function scenicMoment(m) {
@@ -3202,6 +3244,7 @@
       case 'suspense': scenicStage('reveal', 'CARDS IN THE DARK', m.name || 'THE TABLE WAITS', Math.min(m.ms || 2400, level === 1 ? 1800 : 2800)); break;
       case 'reveal': if (level >= 2) scenicStage('reveal', m.name || 'HAND REVEALED', m.hand || 'CARDS UP', 1400); break;
       case 'showreveal': scenicStage('reveal', m.best ? 'NEW LEADER' : 'CARDS UP', (m.name || '') + (m.hand ? ' · ' + m.hand : ''), 1600); break;
+      case 'famous': if (scenic.family === 'wonderland' && m.fam && m.fam.key === 'J5h') scenicStage('creator', 'THE CREATOR', 'WE ARE ALL MAD HERE', level === 1 ? 2600 : 4200, m.cards); break;
       case 'card': if (level >= 2) scenicStage('card', m.street === 5 ? 'THE RIVER' : m.street === 4 ? 'THE TURN' : 'THE FLOP', 'THE BOARD CHANGES EVERYTHING', 1250); break;
       case 'comeback': case 'suckout': case 'badbeat': case 'rivered':
         scenicStage('shock', m.type === 'badbeat' ? 'BAD BEAT' : m.type === 'rivered' ? 'RIVERED' : m.type === 'suckout' ? 'THE TABLE TURNS' : 'COMEBACK', m.name || m.loser || 'THE ODDS JUST MOVED', level === 1 ? 1900 : 2600); break;
@@ -3395,6 +3438,11 @@
       casino: ['chest', 'slot', 'wheel', 'scratch', 'curtain'],
       comic: ['letter', 'magic', 'pinata', 'curtain', 'gacha', 'egg'],
       underground: ['ufo', 'crystal', 'claw', 'gacha', 'penalty', 'scratch'],
+      wonderland: ['magic', 'egg', 'letter', 'curtain', 'gacha', 'chest'],
+      arcana: ['crystal', 'wheel', 'curtain', 'magic', 'scratch', 'ufo'],
+      clockwork: ['claw', 'wheel', 'slot', 'gacha', 'chest', 'scratch'],
+      grimoire: ['magic', 'crystal', 'wheel', 'egg', 'curtain', 'ufo'],
+      dystopia: ['ufo', 'claw', 'penalty', 'scratch', 'gacha', 'slot'],
     }[scenic.family] || ['chest', 'letter', 'magic'];
     const allowance = L === 1 ? 2 : L === 2 ? 4 : directed.length;
     const keys = new Set(directed.slice(0, allowance));
@@ -3638,6 +3686,7 @@
         case 'famous': {
           handEmoji = true; setTimeout(() => { handEmoji = false; }, 0);
           const f = m.fam, pw = f.power || 4, k = pw / 5;          // power 1..10 scales everything
+          if (scenic.family === 'wonderland' && f.key === 'J5h') { sound('cackle'); sound('fanfare'); burst(['♠︎','♥︎','♦︎','♣︎'], n(8)); spoke = false; say('famous', { name:m.name, line:'The Cheshire Cat has been waiting for The Creator.' }); break; }
           if (shortIntro(f, level)) {                            // lower pairs, and every hand on Mild: a stamp, a little themed rain, the joke
             stamp(theme === 'xmas' ? (XMAS_HANDS[f.key] || f.name) : f.name, f.color); rain(f.emoji, n(6)); sound('coin');
             spoke = false; say('famous', { name: m.name, line: fill(pick(f.lines), { name: m.name }) });
@@ -3989,6 +4038,10 @@ document.getElementById('v2CashLink').href = '../v3/cash.html' + (DEALT_PAGE ? '
 const TEST_MODE = DEALT_PAGE && /(^|&)test=1(&|$)/.test(location.search.slice(1));
 const DECK_KEY = 'pokerV3TestDeck';                                              // the dealer's deck for the hand in progress (dealing phone only)
 const KEY = 'pokerV3TestCash', SETUP_KEY = 'pokerV3TestCashSetup', BB_KEY = 'pokerV3TestBB', LAST_TABLE_KEY = 'pokerV3TestLastTable', NAME_KEY = 'pokerV3TestName', HOSTED_KEY = 'pokerV3TestHosting';
+const SCENIC_STYLES = E.SCENIC_STYLES || ['casino', 'comic', 'underground', 'wonderland', 'arcana', 'clockwork', 'grimoire', 'dystopia'];
+const SCENIC_STYLE_LABELS = { random:'Surprise me (random per table)', casino:'Casino broadcast', comic:'Comic poker', underground:'Cinematic underground', wonderland:'Wonderland', arcana:'Midnight Arcana', clockwork:'Clockwork Cardhouse', grimoire:'Elemental Grimoire', dystopia:'Dystopian Signal' };
+function randomScenicStyle() { try { const n = new Uint32Array(1); crypto.getRandomValues(n); return SCENIC_STYLES[n[0] % SCENIC_STYLES.length]; } catch (e) { return SCENIC_STYLES[Math.floor(Math.random() * SCENIC_STYLES.length)]; } }
+function resolvedScenicStyle(value) { return SCENIC_STYLES.includes(value) ? value : randomScenicStyle(); }
 const app = document.getElementById('app');
 
 const el = (tag, props = {}, text) => { const e = document.createElement(tag); Object.assign(e, props); if (text !== undefined) e.textContent = text; return e; };
@@ -4150,13 +4203,14 @@ let setup = (() => {
       if (s.chaos === 4) { s.chaos = 1; s.chaosTheme = 'xmas'; }
       if (!(Number.isInteger(s.chaos) && s.chaos >= 0 && s.chaos <= 3)) s.chaos = 1;
       if (s.chaosTheme !== 'xmas') s.chaosTheme = null;
+      if (s.sceneStyle !== 'random' && !SCENIC_STYLES.includes(s.sceneStyle)) s.sceneStyle = 'random';
       if (s.runTwiceAllowed === undefined) s.runTwiceAllowed = true;
       if (s.straddleAllowed === undefined) s.straddleAllowed = false;
       return s;
     }
   } catch (e) { /* use defaults */ }
   return { where: 'multi', chips: 1000, sb: 10, timerOn: false, minutes: 15, clockOn: false, clockSecs: 45, hostName: '', hints: true, voidOn: false, voidMins: 3, rebuyChoice: false, money: null, showdown: 'choose',
-    players: [1, 2, 3].map(() => ({ uid: ++uid, name: '', chips: 1000 })), chaos: 1, chaosTheme: null, runTwiceAllowed: true, straddleAllowed: false };
+    players: [1, 2, 3].map(() => ({ uid: ++uid, name: '', chips: 1000 })), chaos: 1, chaosTheme: null, sceneStyle: 'random', runTwiceAllowed: true, straddleAllowed: false };
 })();
 const saveSetup = () => localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
 
@@ -4293,6 +4347,7 @@ function renderSetup() {
     const pace = runPace();
     summary.push('all-in ' + (pace === 'tap' ? 'tap per card' : pace + ' s per card'), setup.runTwiceAllowed !== false ? 'run twice allowed' : 'run once only', SHOWDOWN_SHORT[setup.showdown] || SHOWDOWN_SHORT.choose, setup.hints !== false ? 'hints on' : 'hints off');
     if (setup.chaos) summary.push('All-in Show: ' + CHAOS_NAMES[setup.chaos].toLowerCase());
+    if (setup.chaos) summary.push('Style: ' + (SCENIC_STYLE_LABELS[setup.sceneStyle] || SCENIC_STYLE_LABELS.random).toLowerCase());
     if (setup.chaosTheme === 'xmas') summary.push('Christmas theme');
   }
   const more = el('details', { className: 'more', id: 'moreOptions' });
@@ -4315,6 +4370,13 @@ function renderSetup() {
     cs.onchange = () => { setup.chaos = Number(cs.value); saveSetup(); renderSetup(); };
     cr.append(cs, el('div', { className: 'muted small', id: 'inChaosHelp', style: 'margin-top:4px' }, setup.chaos ? CHAOS_HELP[setup.chaos] + ' Each phone can lower it or mute sound.' : 'Normal cards and results, without special presentation.'));
     more.append(cr);
+    const sr = el('div', { style: 'margin:8px 0' });
+    sr.append(el('label', { className: 'muted', htmlFor: 'inSceneStyle', style: 'display:block;margin-bottom:4px' }, 'All-in Show visual style (fixed for this table)'));
+    const ss = el('select', { id: 'inSceneStyle', style: 'width:100%' });
+    ['random'].concat(SCENIC_STYLES).forEach(value => ss.append(el('option', { value, selected: (setup.sceneStyle || 'random') === value }, SCENIC_STYLE_LABELS[value])));
+    ss.onchange = () => { setup.sceneStyle = ss.value; saveSetup(); renderSetup(); };
+    sr.append(ss, el('div', { className: 'muted small', style: 'margin-top:4px' }, 'Random chooses once when the table is created. The style stays until the table closes.'));
+    more.append(sr);
     check(more, 'inChaosChristmas', setup.chaosTheme === 'xmas', 'Christmas theme (uses the selected intensity)', on => { setup.chaosTheme = on ? 'xmas' : null; saveSetup(); renderSetup(); });
     check(more, 'inHints', setup.hints !== false, 'Show players what they have ("Pair of eights")', on => { setup.hints = on; saveSetup(); renderSetup(); });
     if (setup.clockOn) numberRow(more, 'Cancel a hand after the dealer is gone (minutes)', 'inVoidMins', setup.voidMins, v => { setup.voidMins = v; saveSetup(); });
@@ -4458,7 +4520,7 @@ async function createTable(force) {
     }
     if (DEALT_PAGE && setup.clockOn && !(Number.isInteger(setup.voidMins) && setup.voidMins >= 1 && setup.voidMins <= 60)) throw new Error('The cancel time must be 1 to 60 minutes.');
     const config = { sb, startChips: chips, levelMinutes: setup.timerOn ? setup.minutes : 0, turnClock: setup.clockOn ? setup.clockSecs : 0, engineVersion: E.VERSION, straddleAllowed: !!setup.straddleAllowed, runTwiceAllowed: DEALT_PAGE && setup.runTwiceAllowed !== false, money: setup.money || null, sbSteps: setup.sbSteps !== false, rebuyChoice: !!setup.rebuyChoice, autoCoHost: !!setup.autoCoHost };
-    if (DEALT_PAGE) Object.assign(config, { dealt: true, runTwiceAllowed: setup.runTwiceAllowed !== false, chaos: setup.chaos || 0, chaosTheme: setup.chaosTheme === 'xmas' ? 'xmas' : null, showdown: setup.showdown || 'choose', hints: setup.hints !== false, voidMinutes: setup.clockOn ? (setup.voidMins || 2) : 0 });
+    if (DEALT_PAGE) Object.assign(config, { dealt: true, runTwiceAllowed: setup.runTwiceAllowed !== false, chaos: setup.chaos || 0, chaosTheme: setup.chaosTheme === 'xmas' ? 'xmas' : null, sceneStyle: resolvedScenicStyle(setup.sceneStyle), showdown: setup.showdown || 'choose', hints: setup.hints !== false, voidMinutes: setup.clockOn ? (setup.voidMins || 2) : 0 });
     const t = await SY.createTable(fb.be, config);
     const name = creatorName || 'You';
     autoClaim = name; localStorage.setItem(NAME_KEY, name);
@@ -5100,20 +5162,16 @@ function chaosPersonalState() {
 function saveChaosPersonal(state) {
   try { localStorage.setItem(CHAOS_STORIES_KEY, JSON.stringify(state)); } catch (e) { /* optional local history */ }
 }
-const SCENIC_FAMILIES = ['casino', 'comic', 'underground'];
-function scenicHash(value) { let h = 2166136261; for (const ch of String(value || 'poker')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
-function scenicSelection(hand, idle) {
-  const forced = TEST_MODE ? new URL(location.href).searchParams.get('scene') : null;
+function tableScenicStyle() {
+  if (game && SCENIC_STYLES.includes(game.sceneStyle)) return game.sceneStyle;
   const table = link && link.gid ? link.gid : gameId();
-  let ordinal = 0;
-  try {
-    const hands = (currentStats() || { hands: [] }).hands || [];
-    const allIn = h => (h.actions || []).some(action => /^allin/.test(action.kind)) || Object.values(h.seats || {}).some(seat => seat && seat.allIn);
-    ordinal = hands.filter(allIn).length;
-    if (idle && hands.length && hands[hands.length - 1].no === hand && allIn(hands[hands.length - 1])) ordinal--;
-  } catch (e) { ordinal = Math.max(0, Number(hand) - 1); }
-  const offset = scenicHash(table) % SCENIC_FAMILIES.length;
-  const family = SCENIC_FAMILIES.includes(forced) ? forced : SCENIC_FAMILIES[(offset + Math.max(0, ordinal)) % SCENIC_FAMILIES.length];
+  return SCENIC_STYLES[scenicHash(table) % SCENIC_STYLES.length];       // stable fallback for tables created before styles existed
+}
+function scenicHash(value) { let h = 2166136261; for (const ch of String(value || 'poker')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function scenicSelection(hand) {
+  const forced = TEST_MODE ? new URL(location.href).searchParams.get('scene') : null;
+  const family = SCENIC_STYLES.includes(forced) ? forced : tableScenicStyle();
+  const table = link && link.gid ? link.gid : gameId();
   return { family, variant: scenicHash(table + ':' + hand + ':' + family) % 3, hand };
 }
 function chaosMask(d) {
@@ -5129,7 +5187,7 @@ function chaosMask(d) {
   const shownNow = Object.keys(real).map(Number);
   const me = mySeat(), now = chaosNow();
   if (ui.cx && ui.cx.hand !== hand && !idle) { CX.clearCover(); CX.skip(true); }   // a new hand: the last hand's show stops at once
-  if (!ui.cx || ui.cx.hand !== hand) ui.cx = { hand, scenic: scenicSelection(hand, idle), seen: new Set(shownNow), hold: {}, prev: null, lastPhase: d.phase, lastRunout: !!d.runout, queueEnd: 0, boardSeen: idle ? 0 : d.board.length, riverUntil: 0 };
+  if (!ui.cx || ui.cx.hand !== hand) ui.cx = { hand, scenic: scenicSelection(hand), seen: new Set(shownNow), hold: {}, prev: null, lastPhase: d.phase, lastRunout: !!d.runout, queueEnd: 0, boardSeen: idle ? 0 : d.board.length, riverUntil: 0 };
   const cx = ui.cx;
   CX.setScenic(cx.scenic);
   // newly shown hands are turned up one at a time on this phone: a lead-in, then each hand, with longer intros for famous hands
@@ -7590,7 +7648,7 @@ function openMenu() {
     mine('Test turn alert (sound + vibration)', () => { closeModal(); testTurnAlert(); }, 'sec', 'mnuTestTurnAlert');
     if (E.describe(game).dealt) mine('How my cards turn up…', () => dialogPeek(), 'sec', 'mnuPeek');
     if (E.describe(game).dealt && privateHistory().length) mine('Clear my private-card history on this phone', () => { if (confirm('Clear your locally saved private cards from this phone?')) { closeModal(); clearPrivateHistory(); } }, 'sec', 'mnuClearPrivate');
-    if (game.dealt && game.v8) mine('All-in Show: ' + CHAOS_NAMES[chaosPick()] + (game.chaosTheme === 'xmas' ? ' · Christmas' : '') + (localStorage.getItem(CHAOS_MUTE) === '1' ? ' · muted' : '') + '…', () => dialogChaosPhone(), 'sec', 'mnuChaos');
+    if (game.dealt && game.v8) mine('All-in Show: ' + CHAOS_NAMES[chaosPick()] + ' · ' + (SCENIC_STYLE_LABELS[tableScenicStyle()] || tableScenicStyle()) + (game.chaosTheme === 'xmas' ? ' · Christmas' : '') + (localStorage.getItem(CHAOS_MUTE) === '1' ? ' · muted' : '') + '…', () => dialogChaosPhone(), 'sec', 'mnuChaos');
     const myRailGrant = Object.entries(rail.grants).find(([, playerUid]) => playerUid === myUid());
     if (myRailGrant) mine('Stop sharing cards with ' + railDisplayName(myRailGrant[0]), () => { closeModal(); revokeRailGrant(myRailGrant[0]); }, 'sec', 'mnuStopRail');
     if (isMulti() && me !== null) {

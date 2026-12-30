@@ -9,7 +9,8 @@ const DIR = path.join(ROOT, 'v3');
 const BASE = 'http://local.test/Poker-/v3/';
 const OUT = process.env.OUT || '/tmp/poker-scenic-shots';
 const SIZES = (process.env.SIZES || '390x844,844x390').split(',').map(value => value.split('x').map(Number));
-const FAMILIES = (process.env.FAMILIES || 'casino,comic,underground').split(',');
+const FAMILIES = (process.env.FAMILIES || 'casino,comic,underground,wonderland,arcana,clockwork,grimoire,dystopia').split(',');
+const MOMENTS = (process.env.MOMENTS || 'allin,final').split(',');
 const LEVEL = Math.max(1, Math.min(3, Number(process.env.LEVEL || 2)));
 const serve = route => {
   const url = new URL(route.request().url());
@@ -23,15 +24,18 @@ const serve = route => {
   fs.rmSync(OUT, { recursive:true, force:true }); fs.mkdirSync(OUT, { recursive:true });
   const browser = await chromium.launch({ executablePath:path.join(process.env.HOME, 'shared/.cache/ms-playwright/chromium-1217/chrome-linux64/chrome'), args:['--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-zygote'] });
   const report = [];
-  for (const [width,height] of SIZES) for (const family of FAMILIES) for (const moment of ['allin','final']) {
+  for (const [width,height] of SIZES) for (const family of FAMILIES) for (const moment of MOMENTS) {
     const context = await browser.newContext({ viewport:{ width,height }, isMobile:true, hasTouch:true, serviceWorkers:'block' });
     await context.route(BASE + '**', serve);
     const page = await context.newPage(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(BASE + 'cash.html?mode=dealt&test=1', { waitUntil:'load' });
     await page.evaluate(({ family, moment, level }) => {
-      PokerChaos.setLevel(level); PokerChaos.setScenic({ family, variant:{ casino:0, comic:1, underground:2 }[family], hand:7 });
-      const event = moment === 'allin' ? { type:'allin' } : { type:'final', name:'GIACOMO', tier:{ name:'FULL HOUSE', color:'#e9bd62', emoji:['✨'], lines:['The table belongs to {name}.'], power:7 }, cat:6, importance:88, cards:[48,49] };
+      PokerChaos.setLevel(level); PokerChaos.setScenic({ family, variant:{ casino:0, comic:1, underground:2, wonderland:0, arcana:1, clockwork:2, grimoire:0, dystopia:1 }[family], hand:7 });
+      let event;
+      if (moment === 'allin') event = { type:'allin' };
+      else if (moment === 'creator') { const cards=[37,13]; event={ type:'famous', name:'GIACOMO', fam:PokerChaos.famous(cards), cards, preflop:true }; }
+      else event = { type:'final', name:'GIACOMO', tier:{ name:'FULL HOUSE', color:'#e9bd62', emoji:['✨'], lines:['The table belongs to {name}.'], power:7 }, cat:6, importance:88, cards:[48,49] };
       PokerChaos.play([event], { cardName:() => '' });
     }, { family, moment, level:LEVEL });
     await page.waitForTimeout(moment === 'allin' ? 650 : 1500);

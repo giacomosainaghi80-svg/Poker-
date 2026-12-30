@@ -674,3 +674,114 @@ body.v3-idle-table:has(#lastHands) .dialbox { align-self:start; }
 .cx-scene.scene-final .scene-title { animation:sceneTitleFinal var(--ms) cubic-bezier(.2,.85,.25,1) both; }
 #chaosLayer:has(.cx-scene) .cx-bubble { top:auto; bottom:calc(10px + env(safe-area-inset-bottom)); animation-name:cxBubbleLow; }
 @keyframes sceneTitleFinal { 0%{opacity:0;transform:translateY(-7vh) scale(1.7);filter:blur(12px)} 15%,90%{opacity:1;transform:translateY(-7vh) scale(1);filter:none} 100%{opacity:0;transform:translateY(-9vh) scale(.96)} }
+
+
+/* Wonderland: original public-domain-inspired rabbit-hole cards and a custom Cheshire Cat. */
+.cx-scene.scene-wonderland { --scene-accent:#d86cff; --scene-accent2:#8fffea; background:radial-gradient(circle at 50% 48%,#44205f,#160d2d 58%,#05030d 100%); }
+.cx-scene.scene-wonderland.v1 { --scene-accent:#ff6fb5; --scene-accent2:#c9ff73; }
+.cx-scene.scene-wonderland.v2 { --scene-accent:#72e5ff; --scene-accent2:#ffd86a; }
+.cx-scene.scene-wonderland::before { inset:-30%; background:conic-gradient(from 10deg,rgba(255,255,255,.16) 0 8deg,transparent 8deg 18deg,rgba(216,108,255,.22) 18deg 27deg,transparent 27deg 40deg); animation:wonderSpin 12s linear infinite; }
+.cx-scene.scene-wonderland::after { background:repeating-conic-gradient(from 45deg at 50% 50%,rgba(255,255,255,.06) 0 12deg,transparent 12deg 24deg); mask:radial-gradient(circle,transparent 0 24%,#000 25% 100%); }
+.scene-wonderland .scene-hole { position:absolute; z-index:1; left:50%; top:51%; border:3px solid var(--scene-accent); border-radius:50%; transform:translate(-50%,-50%); box-shadow:0 0 25px var(--scene-accent),inset 0 0 25px var(--scene-accent); animation:wonderHole var(--ms) ease-in-out both; }
+.scene-wonderland .scene-hole.h1 { width:35vw;height:35vw;max-width:210px;max-height:210px; }
+.scene-wonderland .scene-hole.h2 { width:70vw;height:70vw;max-width:430px;max-height:430px;animation-delay:.08s; }
+.scene-wonderland .scene-hole.h3 { width:115vw;height:115vw;max-width:720px;max-height:720px;animation-delay:.16s; }
+.scene-wonderland .scene-soldier { position:absolute; z-index:3; left:50%; top:50%; width:42px; height:60px; margin:-30px -21px; border:3px solid #fff; border-radius:5px; background:#f9f4e8; color:#22152f; font:900 16px/60px Georgia,serif; text-align:center; box-shadow:4px 5px 0 #160d2d; transform:rotate(calc(var(--i)*47deg)) translateY(-55vh); animation:wonderCards var(--ms) cubic-bezier(.2,.8,.2,1) var(--d) both; }
+.scene-wonderland .scene-cat { position:absolute; z-index:4; left:50%; top:46%; width:min(78vw,460px); aspect-ratio:1.15; transform:translate(-50%,-50%); border-radius:50%; opacity:.22; background:radial-gradient(ellipse at 50% 58%,rgba(216,108,255,.3),transparent 64%); filter:drop-shadow(0 0 28px var(--scene-accent)); animation:wonderCat var(--ms) ease both; }
+.scene-wonderland .scene-cat::before,.scene-wonderland .scene-cat::after { content:""; position:absolute; top:8%; width:27%; height:38%; background:linear-gradient(135deg,var(--scene-accent),transparent 72%); clip-path:polygon(50% 0,100% 100%,0 78%); }
+.scene-wonderland .scene-cat::before { left:13%;transform:rotate(-18deg); }.scene-wonderland .scene-cat::after { right:13%;transform:rotate(18deg) scaleX(-1); }
+.scene-wonderland .cat-eye { position:absolute; top:36%; width:18%; height:10%; border-radius:60% 20%; background:var(--scene-accent2); box-shadow:0 0 18px var(--scene-accent2); transform:rotate(12deg); }
+.scene-wonderland .cat-eye.left { left:23%; }.scene-wonderland .cat-eye.right { right:23%;transform:rotate(-12deg) scaleX(-1); }
+.scene-wonderland .cat-eye::after { content:""; position:absolute; left:48%; top:-25%; width:4px; height:150%; border-radius:50%; background:#170c26; transform:rotate(-8deg); }
+.scene-wonderland .cat-grin { position:absolute; left:17%; right:17%; bottom:17%; height:27%; border-bottom:14px solid #fff; border-radius:0 0 50% 50%; filter:drop-shadow(0 0 10px var(--scene-accent)); }
+.scene-wonderland .cat-grin::before { content:""; position:absolute; left:5%; right:5%; bottom:-14px; height:22px; background:repeating-linear-gradient(90deg,transparent 0 10%,#35134a 10% 11%,transparent 11% 20%); clip-path:ellipse(50% 42% at 50% 0); }
+.scene-wonderland.creator-cat .scene-cat { z-index:8; opacity:.78; width:min(92vw,560px); animation:wonderCreator var(--ms) cubic-bezier(.2,.85,.2,1) both; }
+.scene-wonderland.creator-cat .scene-mark { opacity:.42; }
+.scene-wonderland.creator-cat .scene-title { color:#fff;text-shadow:-4px 0 #6cf7e7,4px 0 #d86cff,0 0 32px #fff; }
+.scene-wonderland .scene-label { color:#24102f;background:var(--scene-accent2);border:2px solid #fff;padding:6px 13px;transform:rotate(-2deg);box-shadow:5px 5px 0 var(--scene-accent); }
+.scene-wonderland .scene-title { font-family:Georgia,"Times New Roman",serif;font-style:italic;letter-spacing:-.025em; }
+.scene-wonderland .scene-card { box-shadow:-8px 0 30px var(--scene-accent),8px 0 30px var(--scene-accent2),0 16px 40px #000; }
+@keyframes wonderSpin { to{transform:rotate(360deg) scale(1.15)} }
+@keyframes wonderHole { 0%{opacity:0;scale:.15;rotate:-90deg} 25%,80%{opacity:.7;scale:1;rotate:0} 100%{opacity:0;scale:1.7;rotate:80deg} }
+@keyframes wonderCards { 0%{opacity:0;transform:rotate(calc(var(--i)*47deg)) translateY(-15vh) rotateY(180deg)} 25%,80%{opacity:.85;transform:rotate(calc(var(--i)*47deg)) translateY(-55vh) rotateY(0)} 100%{opacity:0;transform:rotate(calc(var(--i)*47deg + 120deg)) translateY(-75vh)} }
+@keyframes wonderCat { 0%,12%{opacity:0;scale:.5} 35%,78%{opacity:.24;scale:1} 100%{opacity:0;scale:1.2} }
+@keyframes wonderCreator { 0%{opacity:0;transform:translate(-50%,-50%) scale(.25) rotate(-18deg)} 25%,78%{opacity:.82;transform:translate(-50%,-50%) scale(1) rotate(0)} 100%{opacity:0;transform:translate(-50%,-50%) scale(1.3) rotate(8deg)} }
+
+/* Midnight Arcana: celestial tarot geometry and constellations. */
+.cx-scene.scene-arcana { --scene-accent:#b994ff;--scene-accent2:#ffe5a3;background:radial-gradient(circle at 50% 38%,#261a50,#0b0a21 58%,#02030c); }
+.cx-scene.scene-arcana.v1 { --scene-accent:#65d9ff;--scene-accent2:#f7a8ff; }.cx-scene.scene-arcana.v2 { --scene-accent:#ffcf70;--scene-accent2:#b9a4ff; }
+.cx-scene.scene-arcana::before { background:radial-gradient(circle at 20% 25%,rgba(255,255,255,.8) 0 1px,transparent 2px),radial-gradient(circle at 75% 38%,rgba(255,255,255,.65) 0 1px,transparent 2px),radial-gradient(circle at 38% 78%,rgba(255,255,255,.7) 0 1px,transparent 2px);background-size:83px 83px,127px 127px,109px 109px;animation:arcanaDrift 8s linear infinite; }
+.scene-arcana .scene-moon { position:absolute;z-index:2;right:7%;top:8%;width:min(34vw,180px);aspect-ratio:1;border-radius:50%;background:var(--scene-accent2);box-shadow:0 0 45px var(--scene-accent2); }
+.scene-arcana .scene-moon::after { content:"";position:absolute;left:25%;top:-5%;width:100%;height:100%;border-radius:50%;background:#141034; }
+.scene-arcana .scene-orbit { position:absolute;z-index:2;left:50%;top:52%;border:1px solid var(--scene-accent);border-radius:50%;transform:translate(-50%,-50%) rotate(20deg);box-shadow:0 0 16px color-mix(in srgb,var(--scene-accent) 50%,transparent);animation:arcanaOrbit 6s linear infinite; }
+.scene-arcana .scene-orbit.o1 { width:82vw;height:42vw; }.scene-arcana .scene-orbit.o2 { width:55vw;height:88vw;animation-direction:reverse; }
+.scene-arcana .scene-star { position:absolute;z-index:3;left:var(--x);top:var(--y);width:5px;height:5px;background:#fff;border-radius:50%;box-shadow:0 0 12px 3px var(--scene-accent2);animation:arcanaStar 1.6s ease-in-out var(--d) infinite alternate; }
+.scene-arcana .scene-frame { border:1px solid color-mix(in srgb,var(--scene-accent2) 50%,transparent); margin:3vh 4vw; }
+.scene-arcana .scene-frame::before,.scene-arcana .scene-frame::after { content:"✦";position:absolute;color:var(--scene-accent2);font-size:32px; }.scene-arcana .scene-frame::before{left:10px;top:8px}.scene-arcana .scene-frame::after{right:10px;bottom:8px}
+.scene-arcana .scene-title { font-family:Georgia,"Times New Roman",serif;letter-spacing:.035em;text-shadow:0 0 28px var(--scene-accent); }
+.scene-arcana .scene-label { color:var(--scene-accent2);letter-spacing:.5em; }
+.scene-arcana .scene-card { border-color:var(--scene-accent2);background:linear-gradient(145deg,#fffbed,#ded4ff);box-shadow:0 0 35px var(--scene-accent),0 16px 40px #000; }
+@keyframes arcanaDrift { to{background-position:83px 83px,-127px 127px,109px -109px} }
+@keyframes arcanaOrbit { to{transform:translate(-50%,-50%) rotate(380deg)} }
+@keyframes arcanaStar { from{opacity:.2;scale:.5} to{opacity:1;scale:1.7} }
+
+/* Clockwork Cardhouse: brass machinery, shutters and card-dealing gears. */
+.cx-scene.scene-clockwork { --scene-accent:#f0b44d;--scene-accent2:#fff0bd;background:radial-gradient(circle at 50% 48%,#59401d,#21170d 58%,#080604 100%); }
+.cx-scene.scene-clockwork.v1 { --scene-accent:#e67e45;--scene-accent2:#ffe0a8; }.cx-scene.scene-clockwork.v2 { --scene-accent:#9bd1c9;--scene-accent2:#e3fffa; }
+.cx-scene.scene-clockwork::before { background:repeating-linear-gradient(90deg,rgba(255,255,255,.018) 0 2px,transparent 2px 7px),linear-gradient(135deg,transparent 45%,rgba(240,180,77,.14) 46% 54%,transparent 55%); }
+.scene-clockwork .scene-machine { position:absolute;z-index:1;inset:7%;border:8px ridge var(--scene-accent);border-radius:24px;box-shadow:inset 0 0 50px #000,0 0 35px color-mix(in srgb,var(--scene-accent) 45%,transparent); }
+.scene-clockwork .scene-shutter { position:absolute;z-index:5;left:0;right:0;height:30%;background:repeating-linear-gradient(0deg,#2b2114 0 9px,#8a6128 9px 12px,#171008 12px 20px);border-bottom:4px solid var(--scene-accent);animation:clockShutter var(--ms) cubic-bezier(.3,.1,.2,1) both; }
+.scene-clockwork .scene-shutter.top { top:0; }.scene-clockwork .scene-shutter.bottom { bottom:0;transform:rotate(180deg); }
+.scene-clockwork .scene-gear { position:absolute;z-index:2;left:var(--x);top:var(--y);width:var(--s);height:var(--s);margin:calc(var(--s)*-.5);border:9px dashed var(--scene-accent);border-radius:50%;box-shadow:0 0 0 5px #33230e,inset 0 0 0 8px #120d08;animation:clockGear 4s linear infinite var(--d);opacity:.55; }
+.scene-clockwork .scene-gear::after { content:"";position:absolute;inset:29%;border:5px solid var(--scene-accent2);border-radius:50%; }
+.scene-clockwork .scene-frame { border-top:2px solid var(--scene-accent);border-bottom:2px solid var(--scene-accent); }
+.scene-clockwork .scene-title { font-family:"Arial Narrow",ui-sans-serif,system-ui;letter-spacing:.04em;color:#fff7da;text-shadow:0 4px 0 #3a2307,0 0 25px var(--scene-accent); }
+.scene-clockwork .scene-label { color:#211508;background:linear-gradient(#ffe2a4,#b77c27);border:3px ridge #fff0bd;padding:6px 13px; }
+.scene-clockwork .scene-card { border-color:#fff0bd;box-shadow:0 0 0 5px #5d3a12,0 15px 35px #000; }
+@keyframes clockShutter { 0%{height:52%;opacity:1} 24%,82%{height:9%;opacity:.78} 100%{height:52%;opacity:0} }
+@keyframes clockGear { to{transform:rotate(360deg)} }
+
+#chaosLayer[data-scene="wonderland"] .cx-intro { background:conic-gradient(from 20deg,#41215f,#122d45,#5d1f55,#41215f); }
+#chaosLayer[data-scene="wonderland"] .cx-river { background:repeating-conic-gradient(from 45deg at 50% 50%,#35134a 0 12deg,#123548 12deg 24deg); }
+#chaosLayer[data-scene="arcana"] .cx-intro,#chaosLayer[data-scene="arcana"] .cx-river { background:radial-gradient(circle at 50% 42%,#30205e,#070718 75%);box-shadow:inset 0 0 100px #000,inset 0 0 0 2px #ffe5a3; }
+#chaosLayer[data-scene="clockwork"] .cx-intro,#chaosLayer[data-scene="clockwork"] .cx-river { background:radial-gradient(circle at 50% 42%,#65471f,#120d08 75%);box-shadow:inset 0 0 100px #000,inset 0 0 0 5px #b77c27; }
+
+
+/* Elemental Grimoire: an original spellbook where the four suits become elemental runes. */
+.cx-scene.scene-grimoire { --scene-accent:#7c5cff;--scene-accent2:#75f4c8;background:radial-gradient(circle at 50% 50%,#25165b,#0c0a29 62%,#03030b); }
+.cx-scene.scene-grimoire.v1 { --scene-accent:#ff5a68;--scene-accent2:#ffcc66; }.cx-scene.scene-grimoire.v2 { --scene-accent:#4bd8ff;--scene-accent2:#d4ff72; }
+.cx-scene.scene-grimoire::before { background:conic-gradient(from 0deg at 50% 50%,rgba(255,70,90,.16),rgba(255,196,75,.12),rgba(80,220,255,.16),rgba(95,255,170,.12),rgba(255,70,90,.16));animation:grimoireAura 5s linear infinite; }
+.scene-grimoire .scene-book { position:absolute;z-index:1;left:50%;top:63%;width:min(88vw,520px);height:min(40vh,300px);transform:translate(-50%,-50%) perspective(700px) rotateX(57deg);background:linear-gradient(90deg,#e8d7ae 0 48%,#5b3d22 49% 51%,#e8d7ae 52%);border:8px solid #5b3d22;border-radius:14px;box-shadow:0 0 45px var(--scene-accent),inset 0 0 50px rgba(72,39,20,.45);animation:grimoireBook var(--ms) ease both; }
+.scene-grimoire .scene-book::before,.scene-grimoire .scene-book::after { content:"";position:absolute;top:10%;bottom:10%;width:38%;background:repeating-linear-gradient(0deg,transparent 0 13px,rgba(76,48,31,.22) 13px 15px); }.scene-grimoire .scene-book::before{left:6%}.scene-grimoire .scene-book::after{right:6%}
+.scene-grimoire .scene-sigil { position:absolute;z-index:2;left:50%;top:49%;border:3px solid var(--scene-accent2);border-radius:50%;box-shadow:0 0 25px var(--scene-accent),inset 0 0 25px var(--scene-accent);animation:grimoireSigil 4s linear infinite; }
+.scene-grimoire .scene-sigil.s1 { width:min(58vw,330px);height:min(58vw,330px);transform:translate(-50%,-50%); }.scene-grimoire .scene-sigil.s2 { width:min(38vw,220px);height:min(38vw,220px);transform:translate(-50%,-50%) rotate(45deg);animation-direction:reverse; }
+.scene-grimoire .scene-rune { position:absolute;z-index:4;left:50%;top:49%;color:var(--scene-accent2);font:900 26px/1 Georgia,serif;text-shadow:0 0 14px var(--scene-accent);transform:rotate(var(--a)) translateX(var(--r)) rotate(calc(-1*var(--a)));animation:grimoireRune 1.8s ease-in-out var(--d) infinite alternate; }
+.scene-grimoire .scene-label { color:#140c2e;background:var(--scene-accent2);padding:7px 13px;border:2px solid #fff;box-shadow:0 0 24px var(--scene-accent); }
+.scene-grimoire .scene-title { font-family:Georgia,"Times New Roman",serif;text-shadow:0 0 28px var(--scene-accent),0 4px 0 #140c2e; }
+.scene-grimoire .scene-card { border-color:var(--scene-accent2);box-shadow:0 0 34px var(--scene-accent),0 15px 40px #000; }
+@keyframes grimoireAura { to{transform:rotate(360deg) scale(1.15)} }
+@keyframes grimoireBook { 0%{opacity:0;transform:translate(-50%,-20%) perspective(700px) rotateX(88deg)} 28%,82%{opacity:1;transform:translate(-50%,-50%) perspective(700px) rotateX(57deg)} 100%{opacity:0;transform:translate(-50%,-65%) perspective(700px) rotateX(45deg)} }
+@keyframes grimoireSigil { to{rotate:360deg} }
+@keyframes grimoireRune { from{opacity:.25;scale:.75} to{opacity:1;scale:1.35} }
+
+/* Dystopian Signal: surveillance, warning tape, brutalist skyline and controlled signal corruption. */
+.cx-scene.scene-dystopia { --scene-accent:#ff334f;--scene-accent2:#ffe95c;background:linear-gradient(#07090d,#141820 56%,#050608); }
+.cx-scene.scene-dystopia.v1 { --scene-accent:#ff8c32;--scene-accent2:#fff1a8; }.cx-scene.scene-dystopia.v2 { --scene-accent:#74ff5c;--scene-accent2:#d9ffd2; }
+.cx-scene.scene-dystopia::before { background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,255,255,.035) 3px 4px),linear-gradient(90deg,transparent 0 48%,rgba(255,255,255,.03) 49% 51%,transparent 52%);animation:dystopiaNoise .11s steps(2) infinite; }
+.cx-scene.scene-dystopia::after { box-shadow:inset 0 0 130px #000,inset 0 0 0 4px var(--scene-accent); }
+.scene-dystopia .scene-city { position:absolute;z-index:1;left:0;right:0;bottom:0;height:47%;background:linear-gradient(90deg,#111 0 8%,transparent 8% 10%,#1b2028 10% 21%,transparent 21% 24%,#090b10 24% 38%,transparent 38% 41%,#1d222b 41% 54%,transparent 54% 57%,#0b0e13 57% 72%,transparent 72% 76%,#171b22 76% 91%,transparent 91% 94%,#090b0f 94%);clip-path:polygon(0 28%,8% 28%,8% 5%,17% 5%,17% 34%,25% 34%,25% 15%,36% 15%,36% 43%,43% 43%,43% 0,54% 0,54% 37%,61% 37%,61% 20%,72% 20%,72% 46%,79% 46%,79% 9%,91% 9%,91% 32%,100% 32%,100% 100%,0 100%);box-shadow:0 -8px 30px var(--scene-accent); }
+.scene-dystopia .scene-warning { position:absolute;z-index:5;left:-10%;width:120%;padding:7px 0;background:repeating-linear-gradient(135deg,var(--scene-accent2) 0 16px,#111 16px 32px);color:#111;font:950 11px/1 ui-sans-serif,system-ui;letter-spacing:.25em;text-align:center;box-shadow:0 4px 0 #000;animation:dystopiaTape var(--ms) linear both; }
+.scene-dystopia .scene-warning.w1 { top:18%;transform:rotate(-4deg); }.scene-dystopia .scene-warning.w2 { bottom:14%;transform:rotate(3deg);animation-direction:reverse; }
+.scene-dystopia .scene-surveillance { position:absolute;z-index:3;left:50%;top:43%;width:min(70vw,420px);height:min(34vw,190px);transform:translate(-50%,-50%);border:3px solid var(--scene-accent);border-radius:60% 20%;box-shadow:0 0 45px var(--scene-accent),inset 0 0 40px #000; }
+.scene-dystopia .scene-surveillance::before { content:"";position:absolute;left:50%;top:50%;width:27%;aspect-ratio:1;transform:translate(-50%,-50%);border:8px solid var(--scene-accent2);border-radius:50%;background:#050608;box-shadow:0 0 30px var(--scene-accent); }
+.scene-dystopia .scene-glitch { position:absolute;z-index:4;left:-5%;top:var(--y);width:110%;height:5px;background:var(--scene-accent);mix-blend-mode:screen;animation:dystopiaGlitch .8s steps(2) var(--d) infinite; }
+.scene-dystopia .scene-label { color:#111;background:var(--scene-accent2);padding:7px 12px;border:3px solid #111;box-shadow:5px 5px 0 var(--scene-accent); }
+.scene-dystopia .scene-title { font-family:Impact,"Arial Black",sans-serif;letter-spacing:.015em;color:#fff;text-shadow:-5px 0 var(--scene-accent),5px 0 #24d5ff,0 5px 0 #000; }
+.scene-dystopia .scene-sub { color:var(--scene-accent2);background:#080a0e;padding:8px 13px;border-left:5px solid var(--scene-accent); }
+.scene-dystopia .scene-card { border-color:var(--scene-accent2);box-shadow:-8px 0 24px var(--scene-accent),8px 0 24px #24d5ff,0 14px 35px #000; }
+@keyframes dystopiaNoise { 50%{opacity:.6;transform:translateX(1px)} }
+@keyframes dystopiaTape { 0%{translate:-15% 0;opacity:0} 18%,84%{opacity:.9} 100%{translate:15% 0;opacity:0} }
+@keyframes dystopiaGlitch { 0%,70%,100%{opacity:0;translate:0} 72%{opacity:.7;translate:-8%} 82%{opacity:.5;translate:11%} }
+
+#chaosLayer[data-scene="grimoire"] .cx-intro,#chaosLayer[data-scene="grimoire"] .cx-river { background:conic-gradient(from 10deg,#321765,#103654,#5c1f38,#1c512d,#321765);box-shadow:inset 0 0 110px #000,inset 0 0 0 3px #75f4c8; }
+#chaosLayer[data-scene="dystopia"] .cx-intro,#chaosLayer[data-scene="dystopia"] .cx-river { background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,255,255,.035) 3px 4px),radial-gradient(circle,#252b34,#050608 76%);box-shadow:inset 0 0 110px #000,inset 0 0 0 4px #ff334f; }

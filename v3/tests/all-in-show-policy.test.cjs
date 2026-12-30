@@ -36,3 +36,16 @@ test('host settings accept only four intensities and known themes', () => {
   assert.match(E.apply(result.state, { type:'settings', by:'H', t:5, json:'{"chaos":5}' }).error, /0 to 3/);
   assert.match(E.apply(result.state, { type:'settings', by:'H', t:5, json:'{"chaosTheme":"halloween"}' }).error, /unknown/);
 });
+
+test('scenic style is stored at creation and immutable for the table', () => {
+  const init = { multi:true, host:'H', startChips:1000, sb:10, dealt:true, engineVersion:E.VERSION, chaos:2, sceneStyle:'wonderland' };
+  const state = E.replay([{ type:'init', config:init }]).state;
+  assert.equal(state.sceneStyle, 'wonderland');
+  assert.equal(E.describe(state).sceneStyle, 'wonderland');
+  assert.equal(E.describe(state).v14, true);
+  const legacy = E.replay([{ type:'init', config:{ ...init, engineVersion:13 } }]).state;
+  assert.equal(legacy.sceneStyle, null);
+  assert.match(E.apply(state, { type:'settings', by:'H', t:2, json:'{"sceneStyle":"comic"}' }).error, /fixed for this table/);
+  assert.throws(() => E.createGame({ ...init, sceneStyle:'television-copy' }), /unknown All-in Show style/);
+  assert.deepEqual(E.SCENIC_STYLES, ['casino','comic','underground','wonderland','arcana','clockwork','grimoire','dystopia']);
+});
