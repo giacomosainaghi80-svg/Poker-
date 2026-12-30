@@ -5462,9 +5462,8 @@ function renderTable(d) {
   const top = el('div', { className: 'card toprow' });
   const left = el('div', { className: 'potside' });
   const head = el('div', { className: 'row', style: 'justify-content:space-between;margin-bottom:0' });
-  const railBadge = Object.keys(rail.grants).length ? ' · 👁 Rail' : '';
-  const straddleBadge = d.straddleSeat !== null && d.straddleSeat !== undefined ? ' · straddle ' + chipsText(d.straddleAmount) : '';
-  const headText = (d.phase === 'idle' ? 'Blinds ' + d.sb + '/' + d.bb : 'Hand ' + d.handNo + ' · ' + d.sb + '/' + d.bb + straddleBadge) + railBadge;
+  const railBadge = Object.keys(rail.grants).length ? ' · Rail' : '';
+  const headText = (d.phase === 'idle' ? 'Blinds ' + d.sb + '/' + d.bb : 'Hand ' + d.handNo + ' · blinds ' + d.sb + '/' + d.bb) + railBadge;
   head.append(el('div', { className: 'muted small headinfo', id: 'handInfo', title: headText }, headText));
   const menu = el('button', { id: 'btnMenu', className: 'sec tiny' }, 'Menu');
   menu.onclick = openMenu;
@@ -5483,6 +5482,7 @@ function renderTable(d) {
     const potEl = el('div', { className: 'pot', id: 'potValue', title: 'Tap to switch between chips and big blinds' }, chipsText(d.pot));
     potEl.onclick = toggleBB;
     potRow.append(potEl);
+    if (d.straddleSeat !== null && d.straddleSeat !== undefined) potRow.append(el('span', { className: 'potstraddle', title: 'Straddle' }, 'STR ' + chipsText(d.straddleAmount)));
     left.append(potRow);
     const sp = shownPots(d);
     if (sp.length > 1) left.append(el('div', { className: 'sidepots' }, sp.map((p, i) => (i === 0 ? 'Main ' : 'Side ' + i + ' ') + chipsText(p.amount)).join(' · ')));
@@ -5510,7 +5510,8 @@ function renderTable(d) {
   const shown = seatOrder(d.players.filter(p => !isMulti() || p.status !== 'empty'));
   const dealerSeat = d.phase === 'idle' ? d.nextButton : d.button;
   const cols = d.phase === 'show' || (d.dealt && d.phase === 'showdown') ? 1 : seatCols(shown.length);
-  const seats = el('div', { className: 'card seats' + (cols > 1 ? ' cols' + cols : ''), id: 'seatList' });
+  const showing = d.phase === 'show' || (d.dealt && d.phase === 'showdown');
+  const seats = el('div', { className: 'card seats' + (cols > 1 ? ' cols' + cols : '') + (showing ? ' showing' : ''), id: 'seatList' });
   if (!shown.length) seats.append(el('div', { className: 'muted' }, 'No one has taken a seat yet.'));
   if (showdownView(d)) shown.length = 0;
   shown.forEach(p => {
@@ -5777,13 +5778,13 @@ function requestsCard(d) {
 
 function makeDealButton(id, className) {
   const busy = game.lastResult ? chaosBusyMs() : 0;
-  const b = el('button', { id, className }, game.handNo ? 'Deal next hand' : 'Deal first hand');
-  b.onclick = dealNext;
   const wait = game.lastResult ? Math.max(0, resultPauseMs() - (Date.now() - (ui.idleSince || 0)), busy) : 0;
-  if (wait > 0) {
-    b.disabled = true;
-    b.textContent = busy ? 'Showdown… (' + Math.ceil(wait / 1000) + ')' : 'Deal next hand (' + Math.ceil(wait / 1000) + ')';
-    setTimeout(() => { if (document.getElementById(id)) render(); }, Math.min(wait, 1000) + 20);
+  const queued = ui.dealQueued === game.handNo;
+  const b = el('button', { id, className }, game.handNo ? 'Deal next hand' : 'Deal first hand');
+  b.onclick = wait > 0 || queued ? queueDealNext : dealNext;
+  if (wait > 0 || queued) {
+    b.textContent = queued ? 'Deal queued…' : 'Deal after the show';
+    setTimeout(() => { if (document.getElementById(id)) render(); }, Math.min(Math.max(wait, 100), 1000) + 20);
   }
   return b;
 }
@@ -6088,8 +6089,9 @@ function preselectRow(d) {
   if (ui.pre && ui.pre.key !== key) ui.pre = null;
   const me = mySeat(), mine = me !== null ? d.players[me] : null;
   const callNow = mine ? Math.max(0, d.currentBet - mine.bet) : 0;
-  const options = [['cf', 'Check / Fold', 'preCF'], ['ch', 'Check', 'preCH']];
-  if (callNow > 0) options.push(['cap', 'Call ' + chipsText(callNow) + ' or less', 'preCap']);
+  const options = [['cf', 'Check / Fold', 'preCF']];
+  if (callNow === 0) options.push(['ch', 'Check', 'preCH']);
+  else options.push(['cap', 'Call ' + chipsText(callNow) + ' or less', 'preCap']);
   options.forEach(([k, label, id]) => {
     const on = !!ui.pre && ui.pre.kind === k;
     const b = el('button', { className: 'prebtn' + (on ? ' on' : ''), id }, (on ? '☑ ' : '☐ ') + label);
@@ -7151,6 +7153,22 @@ function chaosRunExtra(h, pace) {
   const cards = (game.hand && game.hand.cards) || {};
   const intros = Object.keys(cards).reduce((a, s) => a + (cards[s] && cards[s].length === 2 ? CX.introMs(cards[s], lvl) : 0), 2000 * (lvl === 1 ? 0.6 : 1));
   return Math.max(4200, intros + 600 - (pace || 0) * 1000);
+}
+function queueDealNext() {
+  if (!game || game.hand || game.ended) return false;
+  const handNo = game.handNo;
+  if (ui.dealQueued === handNo) return true;
+  ui.dealQueued = handNo;
+  render();
+  const go = () => {
+    if (!game || game.hand || game.ended || game.handNo !== handNo) { if (ui.dealQueued === handNo) ui.dealQueued = null; return; }
+    const wait = chaosBusyMs();
+    if (wait > 0) { setTimeout(go, Math.min(wait + 40, 1000)); return; }
+    if (ui.dealQueued === handNo) ui.dealQueued = null;
+    dealNext();
+  };
+  setTimeout(go, 20);
+  return true;
 }
 function dealNext() {
   if (!game.dealt) return act('startHand');

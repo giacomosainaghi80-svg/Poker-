@@ -420,3 +420,19 @@ test('active layout uses spare height and keeps player identity separate from st
   assert.doesNotMatch(cash, /btnStartHandTop/);
   assert.match(cash, /makeDealButton\('btnStartHand', 'wide'\)/);
 });
+
+test('evening UI audit keeps decisions visible and queues Deal taps during the show', async () => {
+  const cash = await text('cash.html');
+  const css = await text('cash-v3.css');
+  assert.match(cash, /if \(callNow === 0\) options\.push\(\['ch', 'Check'/);
+  assert.match(cash, /else options\.push\(\['cap', 'Call '/);
+  assert.match(cash, /function queueDealNext\(\)/);
+  assert.match(cash, /ui\.dealQueued === game\.handNo/);
+  assert.match(cash, /'Deal after the show'/);
+  assert.doesNotMatch(cash, /b\.disabled = true;\s*b\.textContent = busy/);
+  assert.match(cash, /'Hand ' \+ d\.handNo \+ ' · blinds '/);
+  assert.match(cash, /className: 'potstraddle'/);
+  assert.match(css, /orientation:landscape[\s\S]*\.seat\.tile \.tbot \{ display:flex !important/);
+  assert.match(css, /v3-idle-table:has\(#lastHands\) \.toprow \{ max-height:none/);
+  assert.match(css, /\.mycardtext \.rounds[\s\S]*white-space:nowrap/);
+});
