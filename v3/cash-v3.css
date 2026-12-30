@@ -555,3 +555,122 @@ body.v3-idle-table:has(#lastHands) .dialbox { align-self:start; }
 .seats.showing .badge:not(.d):not(.you), .seats.showing .chev { display:none; }
 .seats.showing .seat .who .nm { flex:1 1 auto; max-width:none; }
 .seats.showing .seat .who .st { flex:0 1 38%; max-width:38%; }
+
+
+/* Scenic All-in Show: three custom-built families rotate per eligible hand. */
+.cx-scene {
+  --scene-accent:#e9bd62;
+  --scene-accent2:#fff0b8;
+  inset:0;
+  z-index:0;
+  overflow:hidden;
+  isolation:isolate;
+  color:#fff;
+  animation:sceneLife var(--ms) ease both;
+}
+.cx-scene::before,.cx-scene::after { content:""; position:absolute; inset:0; pointer-events:none; }
+.cx-scene .scene-frame { position:absolute; inset:0; z-index:7; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8vh 7vw; text-align:center; }
+.cx-scene .scene-label { margin-bottom:10px; color:var(--scene-accent2); font:800 clamp(10px,2.7vw,14px)/1 ui-sans-serif,system-ui; letter-spacing:.38em; text-transform:uppercase; opacity:.85; }
+.cx-scene .scene-title { max-width:92vw; color:#fff; font:1000 clamp(36px,12vw,82px)/.88 ui-sans-serif,system-ui; letter-spacing:-.055em; text-transform:uppercase; text-wrap:balance; text-shadow:0 5px 0 rgba(0,0,0,.55),0 0 34px var(--scene-accent); animation:sceneTitle var(--ms) cubic-bezier(.2,.85,.25,1) both; }
+.cx-scene .scene-sub { max-width:85vw; margin-top:16px; color:var(--scene-accent2); font:850 clamp(12px,3.8vw,20px)/1.15 ui-sans-serif,system-ui; letter-spacing:.12em; text-transform:uppercase; text-wrap:balance; animation:sceneSub var(--ms) ease both; }
+.cx-scene .scene-mark { position:absolute; z-index:6; left:50%; top:42%; width:min(64vw,360px); height:min(64vw,360px); transform:translate(-50%,-50%); opacity:.2; overflow:visible; filter:drop-shadow(0 0 25px var(--scene-accent)); animation:sceneMark var(--ms) ease both; }
+.cx-scene .sm-ring,.cx-scene .sm-core,.cx-scene .sm-line,.cx-scene .sm-burst { fill:none; stroke:var(--scene-accent); stroke-width:5; vector-effect:non-scaling-stroke; }
+.cx-scene .sm-core { fill:color-mix(in srgb,var(--scene-accent) 20%,transparent); stroke-width:2; }
+.cx-scene .sm-line { stroke:var(--scene-accent2); stroke-width:6; stroke-linecap:round; stroke-linejoin:round; }
+.cx-scene.l3 .scene-mark { opacity:.34; mix-blend-mode:screen; animation:sceneMark var(--ms) ease both,sceneMarkSpin 3s linear infinite; }
+@keyframes sceneLife { 0%{opacity:0} 8%,86%{opacity:1} 100%{opacity:0} }
+@keyframes sceneTitle { 0%{opacity:0;transform:scale(1.9);filter:blur(18px)} 18%{opacity:1;transform:scale(1);filter:none} 75%{transform:scale(1.025)} 100%{opacity:0;transform:scale(.94)} }
+@keyframes sceneSub { 0%,18%{opacity:0;transform:translateY(28px)} 30%,85%{opacity:1;transform:none} 100%{opacity:0} }
+@keyframes sceneMark { 0%{opacity:0;transform:translate(-50%,-50%) scale(.25) rotate(-30deg)} 25%,80%{opacity:.22;transform:translate(-50%,-50%) scale(1) rotate(0)} 100%{opacity:0;transform:translate(-50%,-50%) scale(1.4) rotate(18deg)} }
+@keyframes sceneMarkSpin { to{rotate:360deg} }
+
+/* Casino broadcast: velvet felt, tracked spotlights and real CSS chips converging on the pot. */
+.cx-scene.scene-casino { --scene-accent:#e9bd62; --scene-accent2:#fff2c6; background:radial-gradient(ellipse at 50% 54%,#08724d 0,#034631 48%,#021b13 78%,#010806 100%); }
+.cx-scene.scene-casino::before { background:repeating-radial-gradient(ellipse at 50% 50%,rgba(255,255,255,.018) 0 1px,transparent 1px 5px),linear-gradient(105deg,transparent 30%,rgba(255,232,165,.1) 48%,transparent 62%); mix-blend-mode:screen; animation:casinoSweep var(--ms) ease-in-out both; }
+.cx-scene.scene-casino::after { box-shadow:inset 0 0 17vw 5vw #000,inset 0 0 0 5px rgba(233,189,98,.35); }
+.scene-casino .scene-table { position:absolute; z-index:1; left:50%; top:60%; width:105vw; height:58vh; transform:translate(-50%,-50%) perspective(500px) rotateX(58deg); border:5px solid rgba(233,189,98,.62); border-radius:50%; background:radial-gradient(ellipse,#0b9061,#03462f 68%,#011a11); box-shadow:0 0 0 10px rgba(42,21,8,.75),0 0 80px rgba(233,189,98,.28),inset 0 0 80px #001c13; }
+.scene-casino .scene-spot { position:absolute; z-index:2; top:-25%; width:45vw; height:115vh; opacity:.32; background:linear-gradient(to bottom,rgba(255,245,205,.82),rgba(255,223,137,.05) 75%,transparent); clip-path:polygon(48% 0,52% 0,100% 100%,0 100%); filter:blur(10px); transform-origin:50% 0; }
+.scene-casino .scene-spot.s1 { left:2%; animation:casinoSpot1 2.2s ease-in-out infinite alternate; }
+.scene-casino .scene-spot.s2 { right:2%; animation:casinoSpot2 2.5s ease-in-out infinite alternate; }
+.scene-casino .scene-chip { position:absolute; z-index:4; left:var(--x); bottom:-44px; width:28px; height:28px; margin-left:-14px; border:3px dashed #fff0bd; border-radius:50%; background:repeating-conic-gradient(#8f1722 0 10deg,#f3dfaa 10deg 20deg); box-shadow:0 3px 0 #4a0710,0 7px 14px #000; animation:casinoChip var(--ms) cubic-bezier(.2,.75,.2,1) var(--d) both; }
+.scene-casino.v1 .scene-chip { background:repeating-conic-gradient(#102b86 0 10deg,#d7e5ff 10deg 20deg); }
+.scene-casino.v2 .scene-chip { background:repeating-conic-gradient(#111 0 10deg,#f5d76e 10deg 20deg); }
+.scene-casino.scene-final .scene-chip { animation-name:casinoPayout; }
+.scene-casino .scene-title { font-family:Georgia,"Times New Roman",serif; font-weight:900; letter-spacing:-.035em; }
+.scene-casino .scene-label { border-top:1px solid rgba(255,240,190,.55); border-bottom:1px solid rgba(255,240,190,.55); padding:7px 18px; }
+@keyframes casinoSweep { 0%{transform:translateX(-40%);opacity:0} 35%,70%{opacity:1} 100%{transform:translateX(45%);opacity:0} }
+@keyframes casinoSpot1 { from{transform:rotate(-14deg)} to{transform:rotate(8deg)} }
+@keyframes casinoSpot2 { from{transform:rotate(14deg)} to{transform:rotate(-8deg)} }
+@keyframes casinoChip { 0%{transform:translateY(0) rotate(0) scale(.6);opacity:0} 16%{opacity:1} 75%,100%{transform:translate(calc(50vw - var(--x)), -47vh) rotate(760deg) scale(1);opacity:1} }
+@keyframes casinoPayout { 0%{transform:translate(calc(50vw - var(--x)), -47vh) scale(.7);opacity:0} 15%{opacity:1} 100%{transform:translateY(-95vh) translateX(calc((var(--i) - 10)*7px)) rotate(900deg);opacity:0} }
+
+/* Comic poker: hand-drawn panels, halftone ink and kinetic type. */
+.cx-scene.scene-comic { --scene-accent:#ffe047; --scene-accent2:#fff; background:#ef2d56; }
+.cx-scene.scene-comic.v1 { --scene-accent:#7df9ff; background:#5b21b6; }
+.cx-scene.scene-comic.v2 { --scene-accent:#ff8a34; background:#087f5b; }
+.cx-scene.scene-comic::before { background:radial-gradient(circle,rgba(0,0,0,.32) 0 1.5px,transparent 1.8px) 0 0/9px 9px; opacity:.48; transform:scale(1.3) rotate(-4deg); }
+.cx-scene.scene-comic::after { inset:-12%; border:clamp(18px,7vw,52px) solid #111; transform:rotate(-2deg); box-shadow:inset 0 0 0 5px #fff; animation:comicFrame var(--ms) steps(2,end) both; }
+.scene-comic .scene-panel { position:absolute; z-index:1; border:7px solid #111; background:#fff; box-shadow:12px 12px 0 #111; }
+.scene-comic .scene-panel.p1 { left:-16%; top:-10%; width:58%; height:48%; transform:rotate(-12deg); animation:comicPanel1 var(--ms) cubic-bezier(.2,.8,.2,1) both; }
+.scene-comic .scene-panel.p2 { right:-13%; top:4%; width:49%; height:58%; transform:rotate(9deg); background:var(--scene-accent); animation:comicPanel2 var(--ms) cubic-bezier(.2,.8,.2,1) both; }
+.scene-comic .scene-panel.p3 { left:4%; bottom:-26%; width:90%; height:52%; transform:rotate(-3deg); background:#111; animation:comicPanel3 var(--ms) cubic-bezier(.2,.8,.2,1) both; }
+.scene-comic .scene-speed { position:absolute; z-index:3; left:50%; top:47%; width:80vw; height:5px; transform-origin:0 50%; transform:rotate(var(--a)); background:#111; box-shadow:0 0 0 2px rgba(255,255,255,.45); animation:comicSpeed var(--ms) ease-out var(--d) both; }
+.scene-comic .scene-title { color:var(--scene-accent); font-family:Impact,"Arial Black",sans-serif; font-style:italic; letter-spacing:.01em; -webkit-text-stroke:clamp(2px,.8vw,5px) #111; text-shadow:7px 7px 0 #111,-4px -4px 0 #fff; transform:rotate(-3deg); }
+.scene-comic .scene-sub { color:#fff; background:#111; padding:8px 14px; border:3px solid #fff; box-shadow:6px 6px 0 var(--scene-accent); transform:rotate(1deg); }
+.scene-comic .scene-label { color:#111; background:var(--scene-accent); border:4px solid #111; padding:7px 12px; box-shadow:5px 5px 0 #fff; transform:rotate(-2deg); }
+.scene-comic .sm-burst { fill:var(--scene-accent); stroke:#111; stroke-width:4; }
+@keyframes comicPanel1 { 0%{translate:-70% -80%} 18%,88%{translate:0 0} 100%{translate:-20% -10%;opacity:0} }
+@keyframes comicPanel2 { 0%{translate:80% -60%} 22%,88%{translate:0 0} 100%{translate:15% -5%;opacity:0} }
+@keyframes comicPanel3 { 0%{translate:0 80%} 25%,88%{translate:0 0} 100%{translate:0 20%;opacity:0} }
+@keyframes comicSpeed { 0%{scale:.05 1;opacity:0} 30%{opacity:1} 100%{scale:1.4 1;opacity:0} }
+@keyframes comicFrame { 0%{scale:1.25;opacity:0} 12%,88%{scale:1;opacity:1} 100%{scale:.95;opacity:0} }
+
+/* Underground: volumetric smoke, neon geometry and a mechanical scan. */
+.cx-scene.scene-underground { --scene-accent:#00f5d4; --scene-accent2:#b8fff6; background:radial-gradient(circle at 50% 55%,#102a35,#061119 56%,#010409 100%); }
+.cx-scene.scene-underground.v1 { --scene-accent:#ff2bd6; --scene-accent2:#ffd1f5; }
+.cx-scene.scene-underground.v2 { --scene-accent:#8bff45; --scene-accent2:#e1ffcf; }
+.cx-scene.scene-underground::before { background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,255,255,.027) 3px 4px); mix-blend-mode:screen; animation:undergroundFlicker .16s steps(2) infinite; }
+.cx-scene.scene-underground::after { box-shadow:inset 0 0 24vw #000,inset 0 0 0 2px var(--scene-accent); opacity:.88; }
+.scene-underground .scene-grid { position:absolute; z-index:1; left:-20%; right:-20%; bottom:-35%; height:80%; transform:perspective(480px) rotateX(68deg); transform-origin:50% 0; background:linear-gradient(var(--scene-accent) 2px,transparent 2px),linear-gradient(90deg,var(--scene-accent) 2px,transparent 2px); background-size:55px 55px; opacity:.22; animation:undergroundGrid 2.4s linear infinite; }
+.scene-underground .scene-scan { position:absolute; z-index:5; left:-10%; right:-10%; top:-12%; height:16%; background:linear-gradient(transparent,rgba(255,255,255,.08),var(--scene-accent),rgba(255,255,255,.08),transparent); filter:blur(2px); box-shadow:0 0 30px var(--scene-accent); animation:undergroundScan var(--ms) cubic-bezier(.3,.1,.2,1) both; }
+.scene-underground .scene-smoke { position:absolute; z-index:2; left:var(--x); top:var(--y); width:var(--s); height:var(--s); margin:calc(var(--s)*-.5); border-radius:50%; background:radial-gradient(circle,rgba(210,240,245,.25),rgba(80,120,135,.09) 48%,transparent 72%); filter:blur(12px); mix-blend-mode:screen; animation:undergroundSmoke 3.5s ease-in-out var(--d) infinite alternate; }
+.scene-underground .scene-frame { border-left:1px solid color-mix(in srgb,var(--scene-accent) 50%,transparent); border-right:1px solid color-mix(in srgb,var(--scene-accent) 50%,transparent); }
+.scene-underground .scene-title { color:#eaffff; font-family:"Arial Narrow",ui-sans-serif,system-ui; font-weight:900; letter-spacing:.02em; text-shadow:-3px 0 #ff176b,3px 0 #00d9ff,0 0 32px var(--scene-accent); animation:sceneTitle var(--ms) cubic-bezier(.2,.85,.25,1) both,undergroundGlitch .9s steps(2) infinite; }
+.scene-underground .scene-label { color:var(--scene-accent); border:1px solid var(--scene-accent); padding:7px 13px; box-shadow:0 0 18px color-mix(in srgb,var(--scene-accent) 55%,transparent),inset 0 0 18px color-mix(in srgb,var(--scene-accent) 18%,transparent); }
+.scene-underground .scene-sub { text-shadow:0 0 14px var(--scene-accent); }
+@keyframes undergroundGrid { to{background-position:0 55px,55px 0} }
+@keyframes undergroundScan { 0%{translate:0 -20vh;opacity:0} 12%{opacity:1} 75%{translate:0 105vh;opacity:.9} 100%{translate:0 118vh;opacity:0} }
+@keyframes undergroundSmoke { from{transform:translate(-18px,15px) scale(.8);opacity:.28} to{transform:translate(22px,-22px) scale(1.45);opacity:.7} }
+@keyframes undergroundFlicker { 50%{opacity:.68} }
+@keyframes undergroundGlitch { 0%,88%,100%{translate:0} 90%{translate:-3px 1px} 94%{translate:4px -1px} }
+
+/* Carry the selected art direction into the existing custom card and river stages. */
+#chaosLayer[data-scene="casino"] .cx-intro { background:radial-gradient(circle at 50% 44%,color-mix(in srgb,var(--c) 35%,#086443),#021d14 73%); box-shadow:inset 0 0 0 5px rgba(233,189,98,.35),inset 0 0 120px #000; }
+#chaosLayer[data-scene="comic"] .cx-intro { background:radial-gradient(circle,rgba(255,255,255,.12) 0 2px,transparent 2px) 0 0/10px 10px,linear-gradient(135deg,color-mix(in srgb,var(--c) 72%,#ef2d56),#27103f); }
+#chaosLayer[data-scene="comic"] .cx-intro .ititle { font-family:Impact,"Arial Black",sans-serif; font-style:italic; transform:rotate(-2deg); text-shadow:7px 7px 0 #111; }
+#chaosLayer[data-scene="underground"] .cx-intro { background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,255,255,.025) 3px 4px),radial-gradient(circle at 50% 44%,color-mix(in srgb,var(--c) 28%,#09242f),#010409 75%); }
+#chaosLayer[data-scene="underground"] .cx-intro .ititle { text-shadow:-3px 0 #ff176b,3px 0 #00d9ff,0 0 28px var(--c); }
+#chaosLayer[data-scene="casino"] .cx-river { background:radial-gradient(ellipse at 50% 55%,rgba(8,114,77,.96),rgba(1,15,10,.98) 72%); box-shadow:inset 0 0 100px #000,inset 0 0 0 4px rgba(233,189,98,.3); }
+#chaosLayer[data-scene="comic"] .cx-river { background:radial-gradient(circle,rgba(0,0,0,.28) 0 2px,transparent 2px) 0 0/10px 10px,#ef2d56; box-shadow:inset 0 0 0 9px #111; }
+#chaosLayer[data-scene="comic"] .cx-river .rcap { padding:7px 12px; color:#111; background:#ffe047; border:4px solid #111; box-shadow:5px 5px 0 #fff; }
+#chaosLayer[data-scene="underground"] .cx-river { background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,255,255,.03) 3px 4px),radial-gradient(circle,#12384a,#010409 76%); box-shadow:inset 0 0 100px #000,inset 0 0 0 2px #00f5d4; }
+#chaosLayer[data-scene="underground"] .cx-river .rcard { box-shadow:-7px 0 28px #ff176b,7px 0 28px #00d9ff; }
+
+@media (prefers-reduced-motion:reduce) {
+  .cx-scene .scene-chip,.cx-scene .scene-speed,.cx-scene .scene-smoke,.cx-scene .scene-spot,.cx-scene .scene-scan,.cx-scene .scene-grid,.cx-scene .scene-panel { display:none; }
+  .cx-scene,.cx-scene .scene-title,.cx-scene .scene-sub,.cx-scene .scene-mark { animation-duration:.8s !important; animation-iteration-count:1 !important; }
+}
+.cx-scene .scene-cards { z-index:8; display:flex; gap:clamp(9px,3vw,18px); margin-top:clamp(22px,5vh,44px); perspective:900px; }
+.cx-scene .scene-card { --tilt:-5deg; width:clamp(68px,22vw,104px); aspect-ratio:5/7; border:clamp(3px,.8vw,5px) solid #fff; border-radius:clamp(9px,3vw,15px); background:linear-gradient(145deg,#fff,#e9ece8); color:#101410; font:950 clamp(27px,9vw,48px)/1 ui-sans-serif,system-ui; display:grid; place-items:center; box-shadow:0 14px 38px #000,0 0 28px var(--scene-accent); transform:rotate(var(--tilt)); animation:sceneCardIn var(--ms) cubic-bezier(.15,.85,.2,1) both; animation-delay:calc(var(--n)*.13s); }
+.cx-scene .scene-card:nth-child(2) { --tilt:5deg; }
+.cx-scene .scene-card.red { color:#d93442; }
+.scene-comic .scene-card { border-color:#111; border-width:6px; border-radius:4px; box-shadow:8px 8px 0 #111,0 0 0 3px #fff; }
+.scene-underground .scene-card { box-shadow:-8px 0 30px #ff176b,8px 0 30px #00d9ff,0 16px 40px #000; }
+@keyframes sceneCardIn { 0%,18%{opacity:0;transform:translateY(65vh) rotateY(150deg) rotate(var(--tilt)) scale(.45)} 42%,82%{opacity:1;transform:translateY(0) rotateY(0) rotate(var(--tilt)) scale(1)} 100%{opacity:0;transform:translateY(-12vh) rotate(var(--tilt)) scale(1.12)} }
+.cx-scene.scene-final .scene-title { transform:translateY(-7vh); }
+.cx-scene.scene-final .scene-sub { order:3; margin-top:12px; }
+
+/* Winner names stay bold through the card reveal; legacy fact bubbles move clear of scenic headers. */
+.cx-scene.scene-final .scene-title { animation:sceneTitleFinal var(--ms) cubic-bezier(.2,.85,.25,1) both; }
+#chaosLayer:has(.cx-scene) .cx-bubble { top:auto; bottom:calc(10px + env(safe-area-inset-bottom)); animation-name:cxBubbleLow; }
+@keyframes sceneTitleFinal { 0%{opacity:0;transform:translateY(-7vh) scale(1.7);filter:blur(12px)} 15%,90%{opacity:1;transform:translateY(-7vh) scale(1);filter:none} 100%{opacity:0;transform:translateY(-9vh) scale(.96)} }

@@ -3135,6 +3135,82 @@
   }
   const esc = t => String(t);
   const rand = (a, b) => a + Math.random() * (b - a);
+
+  // ------------------------------------------------------------------ custom scenic direction
+  // One family stays with the hand from all-in through payout. Selection is supplied by the page from shared hand history,
+  // so all phones use the same family without adding anything to Firebase.
+  const SCENIC_FAMILIES = ['casino', 'comic', 'underground'];
+  const SCENIC_LABELS = { casino: 'CASINO NIGHT', comic: 'PANEL BREAK', underground: 'NEON AFTER DARK' };
+  let scenic = { family: 'casino', variant: 0, hand: 0 };
+  function setScenic(next) {
+    const family = next && SCENIC_FAMILIES.includes(next.family) ? next.family : 'casino';
+    scenic = { family, variant: Math.abs(Number(next && next.variant) || 0) % 3, hand: Number(next && next.hand) || 0 };
+    const L = ensure();
+    if (L) { L.dataset.scene = family; L.dataset.sceneVariant = String(scenic.variant); }
+  }
+  function scenicMark(family) {
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'scene-mark'); svg.setAttribute('viewBox', '0 0 120 120'); svg.setAttribute('aria-hidden', 'true');
+    const add = (tag, attrs) => { const e = document.createElementNS(NS, tag); Object.keys(attrs).forEach(k => e.setAttribute(k, attrs[k])); svg.append(e); return e; };
+    if (family === 'casino') {
+      add('circle', { cx:60, cy:60, r:47, class:'sm-ring' }); add('circle', { cx:60, cy:60, r:34, class:'sm-core' });
+      add('path', { d:'M60 25 C50 42 35 48 35 62 C35 75 46 82 58 76 C55 88 48 94 43 98 H77 C72 94 65 88 62 76 C74 82 85 75 85 62 C85 48 70 42 60 25Z', class:'sm-line' });
+    } else if (family === 'comic') {
+      add('path', { d:'M60 5 L70 29 L96 14 L90 42 L117 45 L94 62 L113 83 L84 80 L82 110 L61 89 L40 115 L38 85 L8 91 L28 66 L3 50 L32 45 L25 17 L51 31 Z', class:'sm-burst' });
+      add('path', { d:'M39 68 L54 81 L84 39', class:'sm-line' });
+    } else {
+      add('path', { d:'M12 60 L35 22 H85 L108 60 L85 98 H35 Z', class:'sm-ring' });
+      add('path', { d:'M28 60 L46 40 H74 L92 60 L74 80 H46 Z', class:'sm-core' });
+      add('path', { d:'M20 88 L47 61 L58 72 L98 31', class:'sm-line' });
+    }
+    return svg;
+  }
+  function scenicStage(kind, title, subtitle, duration, cards) {
+    if (!level || !ensure()) return null;
+    const old = layer.querySelector('.cx-scene'); if (old) drop(old);
+    const ms = reduce ? Math.min(900, duration || 2200) : (duration || 2200);
+    const box = node('cx-scene scene-' + scenic.family + ' scene-' + kind + ' v' + scenic.variant + ' l' + level, '', '--ms:' + ms + 'ms', ms);
+    if (!box) return null;
+    box.dataset.kind = kind;
+    box.append(scenicMark(scenic.family));
+    const frame = el('scene-frame', '', box), label = el('scene-label', SCENIC_LABELS[scenic.family], frame);
+    const main = el('scene-title', title || 'ALL IN', frame), sub = el('scene-sub', subtitle || '', frame);
+    label.setAttribute('aria-hidden', 'true'); main.setAttribute('role', 'presentation');
+    if (!subtitle) sub.remove();
+    if (cards && cards.length) {
+      const hand = el('scene-cards', '', frame);
+      cards.slice(0, 2).forEach((card, index) => { const face = el('scene-card' + (redOf(card) ? ' red' : ''), cardTxt(card), hand); face.style.setProperty('--n', index); });
+    }
+    const count = reduce ? 0 : level === 1 ? 8 : level === 2 ? 16 : 24;
+    if (scenic.family === 'casino') {
+      el('scene-table', '', box); el('scene-spot s1', '', box); el('scene-spot s2', '', box);
+      for (let i = 0; i < count; i++) { const chip = el('scene-chip', '', box); chip.style.setProperty('--i', i); chip.style.setProperty('--x', ((i * 47 + scenic.variant * 31) % 100) + '%'); chip.style.setProperty('--d', ((i % 7) * 0.06) + 's'); }
+    } else if (scenic.family === 'comic') {
+      el('scene-panel p1', '', box); el('scene-panel p2', '', box); el('scene-panel p3', '', box);
+      for (let i = 0; i < Math.max(5, Math.floor(count / 2)); i++) { const line = el('scene-speed', '', box); line.style.setProperty('--a', (i * 29 + scenic.variant * 17) + 'deg'); line.style.setProperty('--d', ((i % 5) * 0.04) + 's'); }
+    } else {
+      el('scene-grid', '', box); el('scene-scan', '', box);
+      for (let i = 0; i < Math.max(5, Math.floor(count / 2)); i++) { const smoke = el('scene-smoke', '', box); smoke.style.setProperty('--x', ((i * 41 + scenic.variant * 19) % 100) + '%'); smoke.style.setProperty('--y', (20 + (i * 37) % 70) + '%'); smoke.style.setProperty('--s', (70 + (i % 4) * 35) + 'px'); smoke.style.setProperty('--d', ((i % 6) * -0.5) + 's'); }
+    }
+    if (['final','rare','shock'].includes(kind)) busyEnd = Math.max(busyEnd, Date.now() + ms);
+    return box;
+  }
+  function scenicMoment(m) {
+    if (!m || !level) return;
+    switch (m.type) {
+      case 'allin': scenicStage('open', 'ALL IN', scenic.family === 'casino' ? 'THE POT TAKES CENTRE STAGE' : scenic.family === 'comic' ? 'NO MORE BETS. TURN THE PAGE.' : 'LOCK THE DOORS. RUN THE BOARD.', level === 1 ? 1800 : 2400); break;
+      case 'suspense': scenicStage('reveal', 'CARDS IN THE DARK', m.name || 'THE TABLE WAITS', Math.min(m.ms || 2400, level === 1 ? 1800 : 2800)); break;
+      case 'reveal': if (level >= 2) scenicStage('reveal', m.name || 'HAND REVEALED', m.hand || 'CARDS UP', 1400); break;
+      case 'showreveal': scenicStage('reveal', m.best ? 'NEW LEADER' : 'CARDS UP', (m.name || '') + (m.hand ? ' · ' + m.hand : ''), 1600); break;
+      case 'card': if (level >= 2) scenicStage('card', m.street === 5 ? 'THE RIVER' : m.street === 4 ? 'THE TURN' : 'THE FLOP', 'THE BOARD CHANGES EVERYTHING', 1250); break;
+      case 'comeback': case 'suckout': case 'badbeat': case 'rivered':
+        scenicStage('shock', m.type === 'badbeat' ? 'BAD BEAT' : m.type === 'rivered' ? 'RIVERED' : m.type === 'suckout' ? 'THE TABLE TURNS' : 'COMEBACK', m.name || m.loser || 'THE ODDS JUST MOVED', level === 1 ? 1900 : 2600); break;
+      case 'chop': scenicStage('final', 'SPLIT POT', 'THE CHIPS DIVIDE', 2300); break;
+      case 'final': scenicStage('final', (m.name || 'WINNER') + ' WINS', m.tier ? m.tier.name : 'POT AWARDED', level === 1 ? 2300 : level === 2 ? 3200 : 4000, m.cards); break;
+      case 'rare': scenicStage('rare', m.title || 'RARE MOMENT', 'FILED UNDER: YOU HAD TO BE HERE', level === 1 ? 2400 : 3600); break;
+      default: break;
+    }
+  }
   // stamps come one after another (never on top of each other); a queue longer than about 2.5 s drops the extra ones
   let nextStamp = 0;
   // ---- Christmas: the Mild effects in Christmas clothes (snow, presents, Santa, coal)
@@ -3314,9 +3390,15 @@
     const L = lvl === undefined ? level : lvl;
     if (theme === 'xmas' && L >= 1) { /* Christmas: always a show */ }
     else if (L < 1) { nextRiver = { key: 'flip', text: 'The river…', burst: ['✨'] }; return 2000; }
-    const mildKeys = new Set(['chest', 'letter', 'magic']);
-    const spicyExtra = new Set(['wheel', 'curtain', 'crystal', 'gacha']);
-    const pool = L === 1 ? RIVERS.filter(item => mildKeys.has(item.key)) : L === 2 ? RIVERS.concat(ACID_RIVERS.filter(item => spicyExtra.has(item.key))) : RIVERS.concat(ACID_RIVERS);
+    const all = RIVERS.concat(ACID_RIVERS);
+    const directed = {
+      casino: ['chest', 'slot', 'wheel', 'scratch', 'curtain'],
+      comic: ['letter', 'magic', 'pinata', 'curtain', 'gacha', 'egg'],
+      underground: ['ufo', 'crystal', 'claw', 'gacha', 'penalty', 'scratch'],
+    }[scenic.family] || ['chest', 'letter', 'magic'];
+    const allowance = L === 1 ? 2 : L === 2 ? 4 : directed.length;
+    const keys = new Set(directed.slice(0, allowance));
+    const pool = all.filter(item => keys.has(item.key));
     let v; do { v = theme === 'xmas' && Math.random() < 0.5 ? PRESENT_SHOW : pool[Math.floor(Math.random() * pool.length)]; } while (v.key === lastRiver && pool.length > 1);
     lastRiver = v.key; nextRiver = v;
     const base = v.ms || (L === 1 ? 2300 : L === 2 ? 3400 : 4600);
@@ -3512,17 +3594,18 @@
     const CRAZY = ['comeback', 'suckout', 'rise', 'worstup', 'badbeat', 'rivered', 'fromdead', 'cooler', 'cracked', 'kingsaces', 'famouswin', 'hero', 'revenge', 'onfire', 'rare'];
     setTimeout(() => { handEmoji = false; }, 0);
     for (const m of moments) {
+      scenicMoment(m);
       if (level === 1) handEmoji = CRAZY.includes(m.type);
       if (theme === 'xmas' && (m.type === 'rivered' || m.type === 'comeback' || m.type === 'suckout' || (m.type === 'final' && m.cat >= 4))) sleigh();
       switch (m.type) {
         case 'rise': stamp('BACK FROM ' + pctOf(m.from), '#22c55e', true); burst(['📈', '🚀', '😤', '⚡'], n(18)); sound('airhorn'); shake(1); emote('shock', 'king'); if (m.me) mood('win'); break;
         case 'worstup': if (m.quiet) { burst(['🐢', '🏁', '🤯'], n(10)); break; }
           stamp('WORST TO FIRST', '#22c55e', true); burst(['🐢', '🏁', '🤯', '🚀'], n(20)); sound('airhorn'); shake(1); emote('laugh', 'goblin'); if (m.me) mood('win'); break;
-        case 'allin': hype('ALL IN'); stamp('ALL IN!!!', '#ef4444', true); rain(['🔥', '💰', '🪙', '😱', '🎰'], n(26)); sound('drumroll', 1.6); shake(1); emote('shock', 'king'); say('allin'); buzz([80, 40, 80]); break;
+        case 'allin': sound('drumroll', 1.6); if (level >= 2) shake(1); say('allin'); buzz([80, 40, 80]); break;
         case 'card': sound(m.street === 5 ? 'boom' : 'whoosh'); if (m.street === 5) { flash('rgba(250,204,21,.35)'); shake(1); } break;
         case 'river': sound('heartbeat'); say('river'); break;
-        case 'comeback': hype('COMEBACK'); stamp('COMEBACK!', '#22c55e', true); burst(['🚀', '🔥', '⚡', '😤'], n(24)); sound('airhorn'); shake(2); emote('rage', 'goblin', 'l'); emote('laugh', 'king', 'r'); say('comeback', { name: m.name }); if (m.me) mood('win'); if (m.victimMe) mood('lose'); buzz(200); break;
-        case 'suckout': hype('SUCK OUT'); stamp('SUCK OUT!!', '#a855f7', true); burst(['🤢', '🤮', '🍀', '🧲', '🤯'], n(30)); rain(['🍀', '🤡'], n(16)); sound('airhorn'); sound('cackle'); shake(2); emote('laugh', 'goblin'); say('sucked', { name: m.name, card: ctx && ctx.cardName ? ctx.cardName(m.card) : 'card' }); if (m.me) mood('win'); if (m.victimMe) mood('lose'); buzz([200, 60, 200]); break;
+        case 'comeback': burst(['🚀', '🔥', '⚡', '😤'], n(6)); sound('airhorn'); shake(2); emote('rage', 'goblin', 'l'); emote('laugh', 'king', 'r'); say('comeback', { name: m.name }); if (m.me) mood('win'); if (m.victimMe) mood('lose'); buzz(200); break;
+        case 'suckout': burst(['🍀', '🤯'], n(7)); sound('airhorn'); sound('cackle'); shake(2); emote('laugh', 'goblin'); say('sucked', { name: m.name, card: ctx && ctx.cardName ? ctx.cardName(m.card) : 'card' }); if (m.me) mood('win'); if (m.victimMe) mood('lose'); buzz([200, 60, 200]); break;
         case 'dead': stamp(m.me ? 'YOU ARE DEAD' : 'DRAWING DEAD', '#9ca3af'); rain(['🪦', '💀', '⚰️', '👻'], n(14)); sound('trombone'); emote('cry', 'skull'); say('dead', { name: m.me ? 'You' : m.name }); if (m.me) mood('lose'); break;
         case 'over': stamp("IT'S OVER", '#f97316'); rain(['👑', '🍳', '🔪'], n(10)); emote('smug', 'king'); say('over', { name: m.name, pct: pctOf(m.pct) }); sound('cackle'); break;
         case 'coinflip': stamp('COIN FLIP', '#38bdf8'); burst(['🪙', '🪙', '🎲'], n(16)); sound('coin'); sound('heartbeat'); say('coinflip'); break;
@@ -3533,8 +3616,8 @@
           else { stamp('NOT ENOUGH', '#9ca3af'); rain(['💀', '🗑️', '🤡'], n(10)); sound('sad'); emote('cry', pick(['goblin', 'chicken'])); say('shownot', { name: m.name, hand: (m.hand || 'nothing').toLowerCase() }); }
           break;
         case 'muck': stamp('MUCKED', '#6b7280'); node('cx-pop', '🗑️', 'left:50%;top:45%;--dx:0px;--dy:-120px;font-size:64px', 1500); sound('boing'); emote('shock', 'chicken'); say('muck', { name: m.name }); break;
-        case 'chop': stamp('CHOP CHOP', '#38bdf8'); burst(['🤝', '🪓', '🥖'], n(18)); sound('coin'); say('chop'); break;
-        case 'badbeat': hype('BAD BEAT'); stamp('BAD BEAT', '#ef4444', true); rain(['😭', '💔', '🧂', '🤬'], n(34)); sound('boom'); sound('trombone'); shake(2); emote('rage', 'king', 'l'); emote('laugh', 'goblin', 'r'); spoke = false; say('badbeat', { loser: m.me ? 'You' : m.loser, pct: pctOf(m.pct) }); if (m.me) mood('lose'); buzz([300, 100, 300]); break;
+        case 'chop': burst(['🤝'], n(4)); sound('coin'); say('chop'); break;
+        case 'badbeat': burst(['💔', '🧂'], n(8)); sound('boom'); sound('trombone'); shake(2); emote('rage', 'king', 'l'); emote('laugh', 'goblin', 'r'); spoke = false; say('badbeat', { loser: m.me ? 'You' : m.loser, pct: pctOf(m.pct) }); if (m.me) mood('lose'); buzz([300, 100, 300]); break;
         case 'youwin': hype('WINNER'); stamp('YOU WIN', '#facc15', true); rain(['🎉', '💰', '🥳', '💸', '👑'], n(40)); sound('fanfare'); mood('win'); emote('love', 'king'); say('youwin'); buzz([60, 40, 60, 40, 200]); break;
         case 'youlose': rain(['🌧️', '😭', '💸'], n(20)); sound('sad'); mood('lose'); emote('cry', pick(WHO)); say('youlose'); break;
         case 'win': rain(['🍿', '🎉'], n(14)); sound('fanfare'); say(m.spectator ? 'win' : 'win', { name: m.name, pot: m.pot }); break;
@@ -3588,12 +3671,10 @@
         case 'final': {
           handEmoji = true; setTimeout(() => { handEmoji = false; }, 0);
           const t = m.tier, pw = t.power, k = pw / 4;               // high card 1 ... royal flush 11
-          // a straight or better takes over the whole screen, like a hand intro: the winner's name, their cards, the hand
-          if (takeover(m)) intro((m.name === 'You' ? 'YOU WIN' : m.name + ' WINS'), m.cards, t.name, t.color, t.emoji, Math.min(10, pw));
+          // the selected scenic family owns the full-screen winner composition; hand emoji are accents only
           if (m.cat >= 8) legend(m.cat >= 9);
-          if (!takeover(m)) stamp(t.name, t.color, pw >= 3);
-          rain(t.emoji, n(6 * k));
-          if (pw >= 3) burst(t.emoji, n(6 * k), 50, 40);
+          rain(t.emoji, n(1.5 * k));
+          if (pw >= 4) burst(t.emoji, n(2 * k), 50, 40);
           pop(t.color, pw);
           if (level >= 2 && pw >= 5) tint();
           if (level >= 2 && pw >= 6) huePulse();
@@ -3604,14 +3685,14 @@
           break;
         }
         case 'rare': {
-          hype(m.title); stamp(m.title, '#facc15', true); sound('fanfare'); sound('boom'); pop('#facc15', 10);
-          burst(['✨', '💎', '🃏', '🔐', '🌌'], n(24));
+          sound('fanfare'); sound('boom'); pop('#facc15', 10);
+          burst(['✨', '💎'], n(7));
           if (level >= 2) { diag(m.title); huePulse(); flash('rgba(250,204,21,.36)'); }
           if (level >= 3) { kaleido(3200); spiral(['✨', '💎', '🃏']); zoom(5); document.body.classList.add('cx-chroma'); setTimeout(() => document.body.classList.remove('cx-chroma'), 2600); }
           spoke = false; say('rare', { title: m.title, name: m.name });
           break;
         }
-        case 'rivered': stamp('RIVERED!', '#a855f7', true); rain(['🌊', '🛶', '🎣', '🤿'], n(20)); sound('airhorn'); if (level >= 2) diag('RIVERED');
+        case 'rivered': burst(['🌊'], n(5)); sound('airhorn'); if (level >= 2) diag('RIVERED');
           spoke = false; say('rivered', { name: m.name, pct: pctOf(m.pct) }); break;
         case 'fromdead': stamp('FROM THE DEAD', '#22c55e', true); rain(['🧟', '⚰️', '🪦', '👻'], n(22)); sound('cackle'); if (level >= 3) zoom(3);
           spoke = false; say('fromdead', { name: m.name, pct: pctOf(m.pct) }); break;
@@ -3714,7 +3795,7 @@
   // tap to skip on this phone: clear the full-screen intro and the suspense (and the river show when asked)
   function skip(withRiver) {
     if (!layer) return;
-    layer.querySelectorAll('.cx-intro, .cx-suspense, .cx-stamp' + (withRiver ? ', .cx-river' : '')).forEach(drop);
+    layer.querySelectorAll('.cx-intro, .cx-suspense, .cx-stamp, .cx-scene' + (withRiver ? ', .cx-river' : '')).forEach(drop);
   }
   function setMuted(m) { muted = !!m; }
   function setBubbleLow(on) { bubbleLow = !!on; }
@@ -3732,11 +3813,11 @@
   function clearCover() {
     busyEnd = 0;
     if (!layer) return;
-    layer.querySelectorAll('.cx-intro, .cx-river, .cx-suspense, .cx-kaleido, .cx-flash, .cx-facts, .cx-stamp').forEach(drop);
+    layer.querySelectorAll('.cx-intro, .cx-river, .cx-suspense, .cx-kaleido, .cx-flash, .cx-facts, .cx-stamp, .cx-scene').forEach(drop);
     if (typeof document !== 'undefined') ['cx-mirror', 'cx-melt', 'cx-breathe', 'cx-zoom', 'cx-chroma', 'cx-wash'].forEach(c => document.body.classList.remove(c));
   }
   const busyMs = () => Math.max(0, busyEnd - Date.now());
-  return { busyMs, setTheme, get theme() { return theme; }, clearCover, riverMs, skip, get calm() { return calm; }, introMs, LEVELS, LINES, FAMOUS, FINAL, RANKING, famous, startPct, tierOf, river, setBubbleLow, scene, leaderOf, play, ambient, setLevel, setMuted, unlock, emoteSvg, fill,
+  return { busyMs, setTheme, setScenic, get scenic() { return scenic; }, get theme() { return theme; }, clearCover, riverMs, skip, get calm() { return calm; }, introMs, LEVELS, LINES, FAMOUS, FINAL, RANKING, famous, startPct, tierOf, river, setBubbleLow, scene, leaderOf, play, ambient, setLevel, setMuted, unlock, emoteSvg, fill,
     get level() { return level; }, get muted() { return muted; } };
 });
 
@@ -5019,6 +5100,22 @@ function chaosPersonalState() {
 function saveChaosPersonal(state) {
   try { localStorage.setItem(CHAOS_STORIES_KEY, JSON.stringify(state)); } catch (e) { /* optional local history */ }
 }
+const SCENIC_FAMILIES = ['casino', 'comic', 'underground'];
+function scenicHash(value) { let h = 2166136261; for (const ch of String(value || 'poker')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function scenicSelection(hand, idle) {
+  const forced = TEST_MODE ? new URL(location.href).searchParams.get('scene') : null;
+  const table = link && link.gid ? link.gid : gameId();
+  let ordinal = 0;
+  try {
+    const hands = (currentStats() || { hands: [] }).hands || [];
+    const allIn = h => (h.actions || []).some(action => /^allin/.test(action.kind)) || Object.values(h.seats || {}).some(seat => seat && seat.allIn);
+    ordinal = hands.filter(allIn).length;
+    if (idle && hands.length && hands[hands.length - 1].no === hand && allIn(hands[hands.length - 1])) ordinal--;
+  } catch (e) { ordinal = Math.max(0, Number(hand) - 1); }
+  const offset = scenicHash(table) % SCENIC_FAMILIES.length;
+  const family = SCENIC_FAMILIES.includes(forced) ? forced : SCENIC_FAMILIES[(offset + Math.max(0, ordinal)) % SCENIC_FAMILIES.length];
+  return { family, variant: scenicHash(table + ':' + hand + ':' + family) % 3, hand };
+}
 function chaosMask(d) {
   const lvl = effectiveChaosLevel(d);
   ui.cxEffectiveLevel = lvl;
@@ -5032,8 +5129,9 @@ function chaosMask(d) {
   const shownNow = Object.keys(real).map(Number);
   const me = mySeat(), now = chaosNow();
   if (ui.cx && ui.cx.hand !== hand && !idle) { CX.clearCover(); CX.skip(true); }   // a new hand: the last hand's show stops at once
-  if (!ui.cx || ui.cx.hand !== hand) ui.cx = { hand, seen: new Set(shownNow), hold: {}, prev: null, lastPhase: d.phase, lastRunout: !!d.runout, queueEnd: 0, boardSeen: idle ? 0 : d.board.length, riverUntil: 0 };
+  if (!ui.cx || ui.cx.hand !== hand) ui.cx = { hand, scenic: scenicSelection(hand, idle), seen: new Set(shownNow), hold: {}, prev: null, lastPhase: d.phase, lastRunout: !!d.runout, queueEnd: 0, boardSeen: idle ? 0 : d.board.length, riverUntil: 0 };
   const cx = ui.cx;
+  CX.setScenic(cx.scenic);
   // newly shown hands are turned up one at a time on this phone: a lead-in, then each hand, with longer intros for famous hands
   const fresh = shownNow.filter(s => !cx.seen.has(s));
   if (fresh.length) {

@@ -97,3 +97,18 @@ These statistics remain local to the phone and are not added to shared Firebase 
 - A required poker decision clears visual obstruction immediately.
 - Reduced-motion and low-performance fallbacks keep information while reducing effects.
 - Turn sound defaults on; every phone may mute All-in Show sound independently.
+
+
+## Rotating scenic direction
+
+Each eligible All-in Show selects one custom-built visual family for the complete hand. The family remains stable from the initial all-in through hand reveals, board runout, river, final hand and payout:
+
+- **Casino broadcast:** dark felt, tracked gold spotlights, polished CSS chip movement, restrained broadcast typography and casino-oriented river stages.
+- **Comic poker:** illustrated panels, halftone ink, speed lines, kinetic lettering, framed cards and comic-oriented river stages.
+- **Cinematic underground:** smoke, neon geometry, scan lines, a perspective light grid, chromatic typography and underground-oriented river stages.
+
+Selection rotates deterministically from the shared table identity and completed all-in ordinal. It is presentation-only and does not add a Firebase event or field. Every family has three deterministic visual variants. The local V3 test table accepts `scene=casino`, `scene=comic`, or `scene=underground` in the query string to force a family for testing; stable V3 ignores this override.
+
+Emoji remain optional accents for special poker moments. The scenic stage, custom vector mark, cards, typography, lighting and motion carry the presentation. Mild uses a clean version, Spicy adds the complete scene and more motion, and Acid Trip applies the strongest transformations. The selected family also curates the river-reveal pool.
+
+Skip, decision-time clearing, sequence caps, reduced-motion behavior, performance fallback, verified poker facts and local mute behavior remain unchanged.

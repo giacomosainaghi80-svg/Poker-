@@ -436,3 +436,21 @@ test('evening UI audit keeps decisions visible and queues Deal taps during the s
   assert.match(css, /v3-idle-table:has\(#lastHands\) \.toprow \{ max-height:none/);
   assert.match(css, /\.mycardtext \.rounds[\s\S]*white-space:nowrap/);
 });
+
+test('All-in Show rotates custom scenic families without shared-state changes', async () => {
+  const cash = await text('cash.html');
+  const css = await text('cash-v3.css');
+  assert.match(cash, /const SCENIC_FAMILIES = \['casino', 'comic', 'underground'\]/);
+  assert.match(cash, /function scenicSelection\(hand, idle\)/);
+  assert.match(cash, /\(offset \+ Math\.max\(0, ordinal\)\) % SCENIC_FAMILIES\.length/);
+  assert.match(cash, /TEST_MODE \? new URL\(location\.href\)\.searchParams\.get\('scene'\)/);
+  assert.match(cash, /setScenic, get scenic\(\)/);
+  assert.match(cash, /function scenicStage\(kind, title, subtitle, duration, cards\)/);
+  assert.match(cash, /scenicMoment\(m\)/);
+  assert.match(cash, /casino: \['chest', 'slot', 'wheel', 'scratch', 'curtain'\]/);
+  assert.match(cash, /underground: \['ufo', 'crystal', 'claw'/);
+  assert.match(cash, /cx-intro, \.cx-suspense, \.cx-stamp, \.cx-scene/);
+  assert.doesNotMatch(cash, /act\('scenic|send\('scenic|type:\s*'scenic/);
+  for (const family of ['scene-casino','scene-comic','scene-underground']) assert.match(css,new RegExp('\\.'+family));
+  assert.match(css, /prefers-reduced-motion:reduce[\s\S]*\.cx-scene/);
+});
