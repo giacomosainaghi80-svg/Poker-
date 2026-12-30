@@ -172,6 +172,7 @@ test('All-in Show and history preserve both Run-it-twice boards and probabilitie
   assert.match(cash, /h\.boards && h\.boards\.length === 2/);
   assert.match(cash, /Split boards/);
   assert.match(cash, /runoutInfo/);
+  assert.doesNotMatch(cash, /SPICY_MS/);
   assert.match(cash, /eqByRun/);
 });
 

@@ -3434,7 +3434,7 @@
   // ---- the full-screen intro of a famous (or top 5%) hand: the player's name on top, the two cards, the nickname, themed emoji
   function intro(who, cards, title, color, emojis, power, long) {
     if (!ensure()) return;
-    const ms = level === 3 || long ? INTRO_MS : SPICY_MS;   // top 5% starting hands: always the long one
+    const ms = introMs(cards, level);
     busyEnd = Math.max(busyEnd, Date.now() + ms);
     const box = node('cx-intro l' + level, '', '--c:' + color + ';--ms:' + ms + 'ms', ms);
     if (!box) return;
