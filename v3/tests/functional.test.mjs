@@ -220,7 +220,7 @@ test('Stage 4 hand review provides replay, combined filters, and public sharing'
   const cash = await text('cash.html');
   assert.match(cash, /function replaySnapshots/);
   assert.match(cash, /Action replay/);
-  assert.match(cash, /move\('⏮',0\)/);
+  assert.match(cash, /move\('Start',0\)/);
   assert.match(cash, /function historyFilterControls/);
   for (const term of ['Bookmarked only','All-in hands','Showdowns only','Minimum pot','Reset all filters']) assert.match(cash,new RegExp(term));
   assert.match(cash, /function sharePublicHand/);
