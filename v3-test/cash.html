@@ -4056,9 +4056,10 @@ const TEST_MODE = DEALT_PAGE && /(^|&)test=1(&|$)/.test(location.search.slice(1)
 const DECK_KEY = 'pokerV3TestDeck';                                              // the dealer's deck for the hand in progress (dealing phone only)
 const KEY = 'pokerV3TestCash', SETUP_KEY = 'pokerV3TestCashSetup', BB_KEY = 'pokerV3TestBB', LAST_TABLE_KEY = 'pokerV3TestLastTable', NAME_KEY = 'pokerV3TestName', HOSTED_KEY = 'pokerV3TestHosting';
 const SCENIC_STYLES = E.SCENIC_STYLES || ['casino', 'comic', 'underground', 'wonderland', 'arcana', 'clockwork', 'grimoire', 'dystopia'];
-const SCENIC_STYLE_LABELS = { random:'Surprise me (random per table)', casino:'Casino broadcast', comic:'Comic poker', underground:'Cinematic underground', wonderland:'Wonderland', arcana:'Midnight Arcana', clockwork:'Clockwork Cardhouse', grimoire:'Elemental Grimoire', dystopia:'Dystopian Signal' };
-function randomScenicStyle() { try { const n = new Uint32Array(1); crypto.getRandomValues(n); return SCENIC_STYLES[n[0] % SCENIC_STYLES.length]; } catch (e) { return SCENIC_STYLES[Math.floor(Math.random() * SCENIC_STYLES.length)]; } }
-function resolvedScenicStyle(value) { return SCENIC_STYLES.includes(value) ? value : randomScenicStyle(); }
+const POLISHED_SCENIC_STYLES = ['casino', 'wonderland', 'clockwork'];
+const SCENIC_STYLE_LABELS = { random:'Surprise me (random per table)', casino:'Private Casino', comic:'Comic poker', underground:'Cinematic underground', wonderland:'Wonderland', arcana:'Midnight Arcana', clockwork:'Clockwork', grimoire:'Elemental Grimoire', dystopia:'Dystopian Signal' };
+function randomScenicStyle() { try { const n = new Uint32Array(1); crypto.getRandomValues(n); return POLISHED_SCENIC_STYLES[n[0] % POLISHED_SCENIC_STYLES.length]; } catch (e) { return POLISHED_SCENIC_STYLES[Math.floor(Math.random() * POLISHED_SCENIC_STYLES.length)]; } }
+function resolvedScenicStyle(value) { return POLISHED_SCENIC_STYLES.includes(value) ? value : randomScenicStyle(); }
 const app = document.getElementById('app');
 
 const el = (tag, props = {}, text) => { const e = document.createElement(tag); Object.assign(e, props); if (text !== undefined) e.textContent = text; return e; };
@@ -4220,7 +4221,7 @@ let setup = (() => {
       if (s.chaos === 4) { s.chaos = 1; s.chaosTheme = 'xmas'; }
       if (!(Number.isInteger(s.chaos) && s.chaos >= 0 && s.chaos <= 3)) s.chaos = 1;
       if (s.chaosTheme !== 'xmas') s.chaosTheme = null;
-      if (s.sceneStyle !== 'random' && !SCENIC_STYLES.includes(s.sceneStyle)) s.sceneStyle = 'random';
+      if (s.sceneStyle !== 'random' && !POLISHED_SCENIC_STYLES.includes(s.sceneStyle)) s.sceneStyle = 'random';
       if (s.runTwiceAllowed === undefined) s.runTwiceAllowed = true;
       if (s.straddleAllowed === undefined) s.straddleAllowed = false;
       return s;
@@ -4391,7 +4392,7 @@ function renderSetup() {
     const sr = el('div', { style: 'margin:8px 0' });
     sr.append(el('label', { className: 'muted', htmlFor: 'inSceneStyle', style: 'display:block;margin-bottom:4px' }, 'All-in Show visual style (fixed for this table)'));
     const ss = el('select', { id: 'inSceneStyle', style: 'width:100%' });
-    ['random'].concat(SCENIC_STYLES).forEach(value => ss.append(el('option', { value, selected: (setup.sceneStyle || 'random') === value }, SCENIC_STYLE_LABELS[value])));
+    ['random'].concat(POLISHED_SCENIC_STYLES).forEach(value => ss.append(el('option', { value, selected: (setup.sceneStyle || 'random') === value }, SCENIC_STYLE_LABELS[value])));
     ss.onchange = () => { setup.sceneStyle = ss.value; saveSetup(); renderSetup(); };
     sr.append(ss, el('div', { className: 'muted small', style: 'margin-top:4px' }, 'Random chooses once when the table is created. The style stays until the table closes.'));
     more.append(sr);
@@ -5184,7 +5185,7 @@ function saveChaosPersonal(state) {
 function tableScenicStyle() {
   if (game && SCENIC_STYLES.includes(game.sceneStyle)) return game.sceneStyle;
   const table = link && link.gid ? link.gid : gameId();
-  return SCENIC_STYLES[scenicHash(table) % SCENIC_STYLES.length];       // stable fallback for tables created before styles existed
+  return POLISHED_SCENIC_STYLES[scenicHash(table) % POLISHED_SCENIC_STYLES.length];       // stable fallback uses only polished worlds
 }
 function scenicHash(value) { let h = 2166136261; for (const ch of String(value || 'poker')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 function visualTableStyle() {

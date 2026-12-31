@@ -43,7 +43,7 @@ test('stable table and full-screen scenes use realistic chapter art', () => {
 });
 
 test('PWA shell advances and caches the story module', () => {
-  assert.match(sw, /poker-score-v3-shell-37/);
+  assert.match(sw, /poker-score-v3-shell-38/);
   assert.match(sw, /\.\/src\/theme-story\.js/);
 });
 
@@ -74,4 +74,14 @@ test('stable visual fixes protect ordinary-play readability', () => {
   assert.match(css, /body\.table-world \.bar \{ background:linear-gradient/);
   assert.match(css, /body\.table-style-wonderland \.toprow \{ background-image:radial-gradient/);
   assert.match(css, /scene-clockwork \.scene-frame \{ background:radial-gradient/);
+});
+
+test('new-table setup hides unpolished themes without breaking legacy tables', () => {
+  assert.match(cash, /const POLISHED_SCENIC_STYLES = \['casino', 'wonderland', 'clockwork'\]/);
+  assert.match(cash, /\['random'\]\.concat\(POLISHED_SCENIC_STYLES\)/);
+  assert.match(cash, /return POLISHED_SCENIC_STYLES\[n\[0\] % POLISHED_SCENIC_STYLES\.length\]/);
+  assert.match(cash, /casino:'Private Casino'/);
+  assert.match(cash, /clockwork:'Clockwork'/);
+  assert.match(cash, /game && SCENIC_STYLES\.includes\(game\.sceneStyle\)/);
+  assert.doesNotMatch(cash, /\['random'\]\.concat\(SCENIC_STYLES\)/);
 });

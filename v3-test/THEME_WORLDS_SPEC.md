@@ -220,3 +220,8 @@ Face-down cards are part of the selected world. Card dimensions and face-up card
 - **Wonderland:** impossible checkerboard, Queen-of-Hearts and Cheshire eyes/grin backs rotate in a three-back cycle.
 
 Selection uses only the immutable table identity and shared completed-all-in count. Every phone therefore shows the same back without a new event or Firebase field. A table’s initial offset is seeded from its identity, so different tables need not start with the same design. Reduced motion keeps the selected artwork but removes its light/hover animation.
+
+
+## New-table polish gate
+
+Until the remaining worlds receive the same art and story pass, new-table setup and **Surprise me** expose only Private Casino, Wonderland and Clockwork. The engine retains all eight historical identifiers so an existing table already fixed to Comic, Underground, Arcana, Grimoire or Dystopian Signal continues to render and replay correctly. Test tooling may still force a hidden legacy style by query parameter for compatibility checks; ordinary hosts cannot select one for a new table.
