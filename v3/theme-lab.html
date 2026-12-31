@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05070a">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="theme-lab.css">
+  <title>All-in Show Theme Lab</title>
+</head>
+<body>
+  <main id="lab" data-theme="casino" data-treatment="vector" data-variant="0" data-moment="quiet" data-level="1" data-copy="full">
+    <section id="preview" aria-label="Theme preview">
+      <div class="world world-vector" aria-hidden="true"><div class="world-image"></div><div class="world-motion"></div></div>
+      <div class="world world-real" aria-hidden="true"><div class="world-image"></div><div class="world-motion"></div></div>
+      <div class="world-veil" aria-hidden="true"></div>
+      <div class="ambient" aria-hidden="true">
+        <i class="spotlight spot-one"></i><i class="spotlight spot-two"></i>
+        <i class="predator predator-one"></i><i class="predator predator-two"></i>
+        <i class="machine-ring ring-one"></i><i class="machine-ring ring-two"></i>
+        <i class="machine-gear gear-one"></i><i class="machine-gear gear-two"></i>
+        <i class="wonder-eye eye-one"></i><i class="wonder-eye eye-two"></i><i class="wonder-grin"></i>
+        <i class="decorative-symbol symbol-one">♠</i><i class="decorative-symbol symbol-two">♥</i>
+      </div>
+
+      <section class="table-demo" aria-label="Example poker table">
+        <header class="demo-header">
+          <a href="index.html" aria-label="Back to V3 Test menu">‹ Games</a>
+          <strong id="worldName">Private Casino</strong>
+          <button id="openControls" type="button">Tune</button>
+        </header>
+        <nav class="demo-tabs" aria-label="Example table sections"><button type="button" class="active">Table</button><button type="button">Stats</button><button type="button">History</button></nav>
+        <section class="demo-felt">
+          <div class="hand-meta"><span>Hand 18 · blinds 10/20</span><span class="live-dot">Live</span></div>
+          <div class="pot"><small>MAIN POT</small><strong>2,480</strong><span>All players are all-in</span></div>
+          <div class="board" aria-label="Example board"><b>10♠</b><b class="red">J♥</b><b>Q♣</b><b class="red">4♦</b><b>?</b></div>
+          <div class="last-action">Anna called 940 and is all-in</div>
+        </section>
+        <section class="demo-seats" aria-label="Example players">
+          <article><span>Anna</span><strong>0</strong><small>45% · A♠ K♠</small></article>
+          <article><span>Marco</span><strong>0</strong><small>35% · Q♥ Q♦</small></article>
+          <article><span>Sofia</span><strong>0</strong><small>20% · J♣ 10♣</small></article>
+          <article class="folded"><span>Luca</span><strong>620</strong><small>Folded</small></article>
+        </section>
+        <section class="demo-action">
+          <div><small>YOUR HAND</small><strong>A♠ K♠</strong><span>Broadway draw · 45% to win</span></div>
+          <button type="button">Waiting for the river…</button>
+        </section>
+      </section>
+
+      <section id="scene" class="scene" aria-live="polite" aria-atomic="true" hidden>
+        <div class="scene-background"></div>
+        <div class="scene-mechanics" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div class="scene-copy">
+          <small id="sceneLabel">PRIVATE TABLE</small>
+          <h1 id="sceneTitle">ALL IN</h1>
+          <p id="sceneSubtitle">The room has gone quiet.</p>
+          <div class="scene-cards"><b>A♠</b><b class="red">A♥</b></div>
+          <div class="scene-fact" id="sceneFact">2,480 chips · 62% before the river</div>
+        </div>
+      </section>
+
+      <button id="skipScene" type="button" hidden>Skip</button>
+      <div id="performance" role="status"><strong>-- FPS</strong><span>Full detail</span></div>
+      <button id="showControls" type="button">Theme controls</button>
+    </section>
+
+    <aside id="controls" aria-label="Theme controls">
+      <header><div><small>ALL-IN SHOW</small><h1>Theme Lab</h1></div><button id="closeControls" type="button" aria-label="Close controls">Done</button></header>
+      <p class="intro">This page is local and Firebase-free. Changes affect only this preview.</p>
+
+      <section class="control-group">
+        <h2>World</h2>
+        <label>Theme<select id="theme"><option value="casino">Private Casino</option><option value="clockwork">Clockwork</option><option value="wonderland">Wonderland benchmark</option></select></label>
+        <label>Art treatment<select id="treatment"><option value="vector">B · Cinematic vector</option><option value="real">C · Realistic WebP</option><option value="compare">Compare B / C</option></select></label>
+        <label>Variant<select id="variant"><option value="0">1 · The Arrival</option><option value="1">2 · The Sharks</option><option value="2">3 · The High Roller</option><option value="rotate">Rotate automatically</option></select></label>
+      </section>
+
+      <section class="control-group">
+        <h2>Moment</h2>
+        <label>Preview<select id="moment"><option value="quiet">Quiet table</option><option value="allin">All-in begins</option><option value="reveal">Cards revealed</option><option value="river">River suspense</option><option value="showdown">Showdown</option><option value="winner">Winner</option></select></label>
+        <label>Intensity<select id="level"><option value="0">Off</option><option value="1">Mild</option><option value="2">Spicy</option><option value="3">Acid Trip</option></select></label>
+        <div class="button-row"><button id="runMoment" type="button" class="primary">Run moment</button><button id="runSequence" type="button">Play full sequence</button></div>
+      </section>
+
+      <section class="control-group ranges">
+        <h2>Visual tuning</h2>
+        <label><span>Art strength <output id="artOut">90%</output></span><input id="art" type="range" min="0" max="130" value="90"></label>
+        <label><span>Darkness <output id="darkOut">28%</output></span><input id="dark" type="range" min="0" max="75" value="28"></label>
+        <label><span>Glow <output id="glowOut">60%</output></span><input id="glow" type="range" min="0" max="150" value="60"></label>
+        <label><span>Texture <output id="textureOut">65%</output></span><input id="texture" type="range" min="0" max="130" value="65"></label>
+        <label><span>Particles <output id="particlesOut">45%</output></span><input id="particles" type="range" min="0" max="150" value="45"></label>
+        <label><span>Motion <output id="motionOut">65%</output></span><input id="motion" type="range" min="0" max="150" value="65"></label>
+        <label><span>Speed <output id="speedOut">100%</output></span><input id="speed" type="range" min="40" max="180" value="100"></label>
+      </section>
+
+      <section class="control-group">
+        <h2>Copy and accents</h2>
+        <label>Theatrical text<select id="copy"><option value="full">Full</option><option value="minimal">Minimal</option><option value="none">None</option></select></label>
+        <label class="toggle"><input id="emoji" type="checkbox" checked><span>Decorative suit marks</span></label>
+        <label class="toggle"><input id="reduced" type="checkbox"><span>Reduced-motion preview</span></label>
+        <label class="toggle"><input id="autoCalm" type="checkbox" checked><span>Automatic performance fallback</span></label>
+      </section>
+
+      <section class="control-group ranges">
+        <h2>Sound</h2>
+        <label class="toggle"><input id="sound" type="checkbox" checked><span>Theme sound</span></label>
+        <label><span>Volume <output id="volumeOut">55%</output></span><input id="volume" type="range" min="0" max="100" value="55"></label>
+        <p class="note">Sound begins only after you tap Run moment or Play full sequence. A phone’s silent mode may still mute it.</p>
+      </section>
+
+      <section class="control-group actions">
+        <h2>Configuration</h2>
+        <div class="button-row"><button id="saveConfig" type="button" class="primary">Save on this phone</button><button id="copyConfig" type="button">Copy JSON</button></div>
+        <button id="resetConfig" type="button" class="quiet">Reset defaults</button>
+        <output id="status" aria-live="polite"></output>
+      </section>
+    </aside>
+  </main>
+  <script type="module" src="src/theme-lab.js"></script>
+</body>
+</html>
