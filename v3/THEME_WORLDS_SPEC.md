@@ -209,3 +209,14 @@ Clockwork horror is mainly industrial and psychological, but rare details may su
 - A mechanism may pulse once before returning to exact rhythm.
 
 These details remain brief, stylized and non-graphic. They never cover cards, names, equities, the board, Skip or required controls. They occur only in the horror chapter or its rare wildcard.
+
+
+## Theme card backs
+
+Face-down cards are part of the selected world. Card dimensions and face-up card design never change.
+
+- **Private Casino:** traditional red and blue lattice backs alternate after every completed all-in. After an all-in, a deterministic two-percent roll may replace the next regular back with a green-and-gold Poker Score prestige back carrying the original spade-chip mark. It lasts until the next completed all-in.
+- **Clockwork:** brass mechanism, cyan calculation orbit and ivory/steel instrument backs rotate in a three-back cycle.
+- **Wonderland:** impossible checkerboard, Queen-of-Hearts and Cheshire eyes/grin backs rotate in a three-back cycle.
+
+Selection uses only the immutable table identity and shared completed-all-in count. Every phone therefore shows the same back without a new event or Firebase field. A table’s initial offset is seeded from its identity, so different tables need not start with the same design. Reduced motion keeps the selected artwork but removes its light/hover animation.

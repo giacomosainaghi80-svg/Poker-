@@ -1003,11 +1003,11 @@ body.table-world .bar { backdrop-filter:blur(2px); -webkit-backdrop-filter:blur(
 
 
 /* ==== Story-driven immersive worlds (stable V3 candidate) ==================================== */
-body.table-world .toprow { width:88%;margin-left:auto;margin-right:auto;background-repeat:no-repeat!important;background-position:center!important;background-size:cover!important;transition:width .25s ease,filter .35s ease; }
-body.table-style-casino .toprow { background-image:linear-gradient(rgba(0,0,0,.16),rgba(0,0,0,.28)),url(themes/table-casino.svg)!important;border-radius:48%; }
-body.table-style-clockwork .toprow { background-image:linear-gradient(rgba(0,0,0,.2),rgba(0,0,0,.34)),url(themes/table-clockwork.svg)!important;border-radius:50%;box-shadow:inset 0 0 0 7px rgba(38,59,76,.82),inset 0 0 48px rgba(0,0,0,.68),0 13px 38px rgba(0,0,0,.45); }
-body.table-style-wonderland .toprow { background-image:linear-gradient(rgba(0,0,0,.14),rgba(0,0,0,.25)),url(themes/table-wonderland.svg)!important;border-radius:42% 54% 46% 50%/50% 42% 56% 48%; }
-@media(max-width:380px),(max-height:700px){body.table-world .toprow{width:94%}}
+body.table-world .toprow { width:92%;margin-left:auto;margin-right:auto;overflow:visible!important;border-radius:30px!important;background-repeat:no-repeat!important;background-position:center!important;background-size:100% 100%!important;transition:width .25s ease,filter .35s ease; }
+body.table-style-casino .toprow { background-image:linear-gradient(rgba(0,0,0,.16),rgba(0,0,0,.28)),url(themes/table-casino.svg)!important;border-radius:30px!important; }
+body.table-style-clockwork .toprow { background-image:linear-gradient(rgba(0,0,0,.2),rgba(0,0,0,.34)),url(themes/table-clockwork.svg)!important;border-radius:30px!important;box-shadow:inset 0 0 0 7px rgba(38,59,76,.82),inset 0 0 48px rgba(0,0,0,.68),0 13px 38px rgba(0,0,0,.45); }
+body.table-style-wonderland .toprow { background-image:linear-gradient(rgba(0,0,0,.14),rgba(0,0,0,.25)),url(themes/table-wonderland.svg)!important;border-radius:30px!important; }
+@media(max-width:380px),(max-height:700px){body.table-world .toprow{width:96%}}
 
 /* Realistic chapter backdrops. Vector layers above them retain cheap, theme-specific motion. */
 #tableArt[data-world=casino][data-tone=cheerful]>.ta-back{background-image:url(themes/casino-arrival-real.webp)}
@@ -1066,3 +1066,35 @@ body.cx-scenic-active #tableArt[data-world=clockwork]>.ta-piston{--ta-dur:2.8s}b
 .cx-scene.tone-dark .scene-world>*.ta-back{filter:saturate(.78) contrast(1.12) brightness(.82)}
 .cx-scene.tone-horror .scene-world>*.ta-back{filter:saturate(.64) contrast(1.24) brightness(.68)}
 .cx-scene.tone-horror.scene-clockwork::after{background:linear-gradient(90deg,transparent 48%,rgba(130,12,20,.3) 50%,transparent 52%);box-shadow:inset 0 0 130px #000}
+
+
+/* Custom card backs rotate deterministically after each completed all-in. Face-up cards are untouched. */
+body[data-card-back=casino-red] .pc.back{background:url(themes/cardback-casino-red.svg) center/cover no-repeat!important}
+body[data-card-back=casino-blue] .pc.back{background:url(themes/cardback-casino-blue.svg) center/cover no-repeat!important}
+body[data-card-back=casino-prestige] .pc.back{background:url(themes/cardback-casino-prestige.svg) center/cover no-repeat!important;box-shadow:0 0 18px rgba(240,204,101,.48),0 5px 14px rgba(0,0,0,.5)!important}
+body[data-card-back=clockwork-brass] .pc.back{background:url(themes/cardback-clockwork-brass.svg) center/cover no-repeat!important}
+body[data-card-back=clockwork-cyan] .pc.back{background:url(themes/cardback-clockwork-cyan.svg) center/cover no-repeat!important}
+body[data-card-back=clockwork-enamel] .pc.back{background:url(themes/cardback-clockwork-enamel.svg) center/cover no-repeat!important}
+body[data-card-back=wonderland-checker] .pc.back{background:url(themes/cardback-wonderland-checker.svg) center/cover no-repeat!important}
+body[data-card-back=wonderland-queen] .pc.back{background:url(themes/cardback-wonderland-queen.svg) center/cover no-repeat!important}
+body[data-card-back=wonderland-cat] .pc.back{background:url(themes/cardback-wonderland-cat.svg) center/cover no-repeat!important}
+body.table-style-clockwork .pc.back{animation:cardBackMechanism 5.5s ease-in-out infinite}
+body.table-style-wonderland .pc.back{animation:cardBackWrongness 7s ease-in-out infinite}
+body.table-style-casino .pc.back{animation:cardBackCasino 8s ease-in-out infinite}
+@keyframes cardBackMechanism{50%{filter:brightness(1.14) drop-shadow(0 0 5px rgba(159,227,234,.34))}}
+@keyframes cardBackWrongness{50%{filter:brightness(1.08) drop-shadow(2px 0 4px rgba(79,242,220,.3));transform:translateY(-1px)}}
+@keyframes cardBackCasino{50%{filter:brightness(1.08) drop-shadow(0 0 4px rgba(233,189,98,.24))}}
+@media(prefers-reduced-motion:reduce){body.table-themed .pc.back{animation:none!important}}
+
+
+/* Independent visual review corrections. */
+body.table-world #tableArt { --ta-art:1;--ta-veil:.16; }
+body.table-world .bar { background:linear-gradient(color-mix(in srgb,var(--theme-deep) 90%,#28332e),var(--theme-deep))!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important; }
+body.table-style-wonderland .toprow { background-image:radial-gradient(ellipse at 50% 48%,rgba(10,5,18,.78) 0 37%,rgba(10,5,18,.18) 68%,transparent 77%),url(themes/table-wonderland.svg)!important; }
+.cx-scene .scene-frame { border-radius:22px;background:radial-gradient(ellipse at 50% 22%,rgba(0,0,0,.76),rgba(0,0,0,.28) 45%,transparent 72%); }
+.scene-wonderland .scene-sub,.scene-clockwork .scene-sub { max-width:70vw;line-height:1.25;text-wrap:balance; }
+.scene-clockwork .scene-frame { background:radial-gradient(ellipse at 50% 28%,rgba(0,0,0,.88),rgba(0,0,0,.48) 50%,transparent 76%); }
+.scene-clockwork .scene-sub,.scene-clockwork .scene-label { background:rgba(2,5,7,.72);padding:6px 10px;border-radius:999px; }
+.scene-casino.scene-final .scene-world::after { top:70%;width:min(112vw,650px);height:min(55vw,300px);background:radial-gradient(ellipse,rgba(255,226,150,.72),rgba(217,181,106,.2) 48%,transparent 74%); }
+.scene-casino.tone-dark .scene-world>.ta-m2,.scene-casino.tone-dark .scene-world>.ta-m3,.scene-casino.tone-horror .scene-world>.ta-m2,.scene-casino.tone-horror .scene-world>.ta-m3 { opacity:.9;filter:drop-shadow(0 0 12px rgba(217,181,106,.38)); }
+@media(max-height:700px){.scene-wonderland .scene-sub,.scene-clockwork .scene-sub{max-width:82vw}}

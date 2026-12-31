@@ -68,3 +68,28 @@ test('theme chapters map tone to distinct visual variants', () => {
   assert.equal(Story.CHAPTERS.wonderland.horror.variant, 2);
   assert.equal(Story.CHAPTERS.casino.mild.variant, 2);
 });
+
+test('card backs rotate after completed all-ins and agree across phones', () => {
+  for (const theme of ['casino','clockwork','wonderland']) {
+    const sequence=[];
+    for(let count=0;count<7;count++){
+      const first=Story.cardBack(theme,'TABLE-ABC',count),second=Story.cardBack(theme,'TABLE-ABC',count);
+      assert.deepEqual(first,second);
+      if(!first.rare)sequence.push(first.key);
+    }
+    assert.ok(new Set(sequence).size >= 2, theme);
+  }
+});
+
+test('Casino regular backs alternate red and blue; prestige is about two percent after an all-in', () => {
+  assert.equal(Story.cardBack('casino','no-all-in',0).rare,false);
+  let rare=0,total=5000;
+  for(let i=0;i<total;i++)if(Story.cardBack('casino','table-'+i,1).rare)rare++;
+  assert.ok(rare>=60&&rare<=140,`rare=${rare}`);
+  let checked=0;
+  for(let count=0;count<20;count++){
+    const a=Story.cardBack('casino','rotation-table',count),b=Story.cardBack('casino','rotation-table',count+1);
+    if(!a.rare&&!b.rare){assert.notEqual(a.key,b.key);checked++;}
+  }
+  assert.ok(checked>=15);
+});

@@ -179,9 +179,10 @@ function asset(theme,treatment,variant){const file=THEMES[theme][treatment==='re
 function applyState(){
   const story=chooseStory(false),variant=activeVariant(false),scenario=scenarioData();
   lab.dataset.theme=state.theme;lab.dataset.treatment=state.treatment;lab.dataset.variant=String(variant);lab.dataset.moment=state.moment;lab.dataset.level=state.level;lab.dataset.copy=state.copy;lab.dataset.emoji=String(state.emoji);lab.dataset.tone=story.tone;
+  const cardBack=Story.cardBack(state.theme,'theme-lab',state.allInsSeen);lab.dataset.cardBack=cardBack.key;lab.dataset.cardBackRare=cardBack.rare?'1':'0';
   lab.classList.toggle('reduced',state.reduced);lab.classList.toggle('force-motion',!state.reduced);lab.classList.toggle('table-art-off',!state.tableArt);
   lab.style.setProperty('--vector-image',asset(state.theme,'vector',variant));lab.style.setProperty('--real-image',asset(state.theme,'real',variant));lab.style.setProperty('--table-image',`url("themes/${THEMES[state.theme].table}")`);lab.style.setProperty('--table-scale',state.tableScale/100);
-  lab.style.setProperty('--art-strength',state.art/100);lab.style.setProperty('--darkness',state.dark/100);lab.style.setProperty('--glow',state.glow/100);lab.style.setProperty('--texture',state.texture/100);
+  lab.style.setProperty('--art-strength',state.art/100);lab.style.setProperty('--art-light',.55+state.art/100*.55);lab.style.setProperty('--darkness',state.dark/100);lab.style.setProperty('--glow',state.glow/100);lab.style.setProperty('--texture',state.texture/100);
   const levelScale=[0,.78,1.12,1.42][Number(state.level)]||0;lab.style.setProperty('--particles',Math.min(1.7,state.particles/100*levelScale));lab.style.setProperty('--motion',Math.min(1.7,state.motion/100*levelScale));lab.style.setProperty('--speed',state.speed/100);lab.style.setProperty('--story-pressure',story.pressure);lab.style.setProperty('--pressure-scale',1+story.pressure*.06);lab.style.setProperty('--pressure-contrast',1+story.pressure*.24);lab.style.setProperty('--piston-travel',(12+story.pressure*18)+'%');lab.style.setProperty('--steam-alpha',.18+story.pressure*.48);lab.style.setProperty('--steam-scale',1+story.pressure*.6);
   document.querySelector('#worldName').textContent=THEMES[state.theme].name+' · '+story.chapter;
   document.querySelector('#storyChapter').textContent=story.chapter;
@@ -213,12 +214,14 @@ document.querySelector('#showControls').addEventListener('click',()=>openControl
 
 function makeCard(text,className='') { const card=document.createElement('b');card.className=className+(redCard(text)?' red':'');card.textContent=text;return card; }
 function renderBoard(container,cards,hiddenRiver=false){container.replaceChildren();cards.forEach(card=>container.append(makeCard(card)));if(hiddenRiver)container.append(makeCard('?','hidden-card'));}
-function renderTableScenario(scenario){
-  const tableBoard=document.querySelector('.board');renderBoard(tableBoard,scenario.board.slice(0,4),true);
+function renderTableScenario(scenario,stage='turn'){
+  const boards={allin:scenario.board.slice(0,scenario.allInBoard),flop:scenario.board.slice(0,3),turn:scenario.board.slice(0,4),river:scenario.board.slice(0,4),final:scenario.board.slice()};
+  const shown=boards[stage]||boards.turn,hiddenRiver=stage!=='final';
+  const tableBoard=document.querySelector('.board');renderBoard(tableBoard,shown,hiddenRiver);
   document.querySelector('.pot strong').textContent=scenario.pot.toLocaleString();document.querySelector('.pot span').textContent=scenario.name;
-  const seatBox=document.querySelector('.demo-seats');seatBox.replaceChildren();const eq=scenarioOdds(scenario,scenario.board.slice(0,4));
+  const seatBox=document.querySelector('.demo-seats');seatBox.replaceChildren();const eq=scenarioOdds(scenario,shown);
   scenario.players.forEach((player,index)=>{const row=document.createElement('article'),name=document.createElement('span'),stack=document.createElement('strong'),detail=document.createElement('small');name.textContent=player.name;stack.textContent=player.stack.toLocaleString();detail.textContent=percent(eq.eq[index])+' · '+player.cards.join(' ');row.append(name,stack,detail);seatBox.append(row);});
-  const hero=scenario.players[0];document.querySelector('.demo-action strong').textContent=hero.cards.join(' ');document.querySelector('.demo-action span').textContent=percent(eq.eq[0])+' to win before the river';document.querySelector('.last-action').textContent=scenario.name+' · '+scenario.pot.toLocaleString()+' chips';
+  const hero=scenario.players[0];document.querySelector('.demo-action strong').textContent=hero.cards.join(' ');document.querySelector('.demo-action span').textContent=percent(eq.eq[0])+' to win'+(stage==='final'?' on the final board':' from here');document.querySelector('.last-action').textContent=(stage==='river'?'River card face down · ':stage==='final'?'Final board · ':stage[0].toUpperCase()+stage.slice(1)+' · ')+scenario.pot.toLocaleString()+' chips';
 }
 
 function momentBoard(scenario,moment){if(moment==='allin'||moment==='reveal')return scenario.board.slice(0,scenario.allInBoard);if(moment==='river')return scenario.board.slice(0,4);return scenario.board.slice();}
@@ -238,7 +241,7 @@ function renderShowdown(moment){
 function sceneDuration(moment){const level=Number(state.level);if(!level)return 600;const base={allin:[0,2100,2900,3900],reveal:[0,1900,2700,3600],river:[0,2700,4000,5200],showdown:[0,2500,3800,5000],winner:[0,2800,4200,5500]}[moment];return Math.round((base?base[level]:2400)/(state.speed/100));}
 function setSceneCopy(moment){
   const story=currentStory||chooseStory(false),scenario=scenarioData();
-  const titles={allin:'ALL IN',reveal:'CARDS LOCKED',river:'ONE CARD REMAINS',showdown:'FINAL SHOWDOWN',winner:(winners(scenario).map(index=>scenario.players[index].name).join(' & ')+' WIN')};
+  const winnerNames=winners(scenario).map(index=>scenario.players[index].name);const titles={allin:'ALL IN',reveal:'CARDS LOCKED',river:'ONE CARD REMAINS',showdown:'FINAL SHOWDOWN',winner:winnerNames.join(' & ')+(winnerNames.length===1?' WINS':' WIN')};
   document.querySelector('#sceneLabel').textContent=THEMES[state.theme].variants[momentVariant(moment)].toUpperCase();document.querySelector('#sceneTitle').textContent=titles[moment]||'ALL IN';document.querySelector('#sceneSubtitle').textContent=story.line;renderShowdown(moment);
 }
 function clearTimers(){sequenceTimers.forEach(clearTimeout);sequenceTimers=[];clearTimeout(sceneTimer);}
@@ -248,8 +251,23 @@ function showMoment(moment,fromSequence=false){
   if(!fromSequence)applyState();
   state.moment=moment;inputs.moment.value=moment;lab.dataset.moment=moment;updateSceneImage();setSceneCopy(moment);const duration=sceneDuration(moment);scene.style.setProperty('--scene-ms',duration+'ms');scene.hidden=true;void scene.offsetWidth;scene.hidden=false;document.querySelector('#skipScene').hidden=false;playSound(moment);sceneTimer=setTimeout(()=>{if(!fromSequence)hideScene();},duration+80);
 }
-document.querySelector('#runMoment').addEventListener('click',()=>{openControls(false);showMoment(inputs.moment.value==='quiet'?'allin':inputs.moment.value);});
-document.querySelector('#runSequence').addEventListener('click',()=>{clearTimers();openControls(false);activeVariant(true);applyState();const events=['allin','reveal','river','showdown','winner'],target=[0,12000,19000,28000][Number(state.level)]||1200,weights=[.15,.17,.25,.2,.23];let elapsed=0;events.forEach((moment,index)=>{sequenceTimers.push(setTimeout(()=>showMoment(moment,true),elapsed));elapsed+=Math.round(target*weights[index]/(state.speed/100));});sequenceTimers.push(setTimeout(hideScene,elapsed+100));});
+document.querySelector('#runMoment').addEventListener('click',()=>{openControls(false);showMoment(inputs.moment.value);});
+function showNormalRunout(stage){clearTimeout(sceneTimer);scene.hidden=true;document.querySelector('#skipScene').hidden=true;lab.dataset.moment=stage;renderTableScenario(scenarioData(),stage);}
+document.querySelector('#runSequence').addEventListener('click',()=>{
+  clearTimers();openControls(false);activeVariant(true);applyState();
+  const target=[0,12000,19000,28000][Number(state.level)]||12000;
+  const schedule=(fraction,fn)=>sequenceTimers.push(setTimeout(fn,Math.round(target*fraction/(state.speed/100))));
+  schedule(0,()=>showMoment('allin',true));
+  schedule(.11,()=>showMoment('reveal',true));
+  schedule(.28,()=>showNormalRunout('flop'));
+  schedule(.45,()=>showNormalRunout('turn'));
+  schedule(.59,()=>showNormalRunout('river'));
+  schedule(.65,()=>showMoment('river',true));
+  schedule(.80,()=>showNormalRunout('final'));
+  schedule(.84,()=>showMoment('showdown',true));
+  schedule(.94,()=>showMoment('winner',true));
+  schedule(1.08,()=>{hideScene();renderTableScenario(scenarioData(),'turn');});
+});
 document.querySelector('#skipScene').addEventListener('click',()=>{clearTimers();hideScene();setStatus('Presentation skipped on this phone.');});
 
 function audioContext(){if(!audio)audio=new(window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();return audio;}

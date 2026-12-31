@@ -16,6 +16,9 @@ const assets = [
   'casino-arrival-real.webp','casino-predators-real.webp','casino-highroller-real.webp',
   'clockwork-calibration-real.webp','clockwork-pressure-real.webp','clockwork-verdict-real.webp',
   'wonderland-tea-real.webp','wonderland-queen-real.webp','wonderland-abyss-real.webp',
+  'cardback-casino-red.svg','cardback-casino-blue.svg','cardback-casino-prestige.svg',
+  'cardback-clockwork-brass.svg','cardback-clockwork-cyan.svg','cardback-clockwork-enamel.svg',
+  'cardback-wonderland-checker.svg','cardback-wonderland-queen.svg','cardback-wonderland-cat.svg',
 ];
 
 test('stable V3 loads and uses the shared story selector', () => {
@@ -40,7 +43,7 @@ test('stable table and full-screen scenes use realistic chapter art', () => {
 });
 
 test('PWA shell advances and caches the story module', () => {
-  assert.match(sw, /poker-score-v3-shell-35/);
+  assert.match(sw, /poker-score-v3-shell-37/);
   assert.match(sw, /\.\/src\/theme-story\.js/);
 });
 
@@ -48,4 +51,27 @@ test('story promotion adds no Firebase path or event type', () => {
   const storyBlock = cash.slice(cash.indexOf('function themeAllInHand'), cash.indexOf('function chaosMask'));
   assert.doesNotMatch(storyBlock, /send\s*\(|act\s*\(|v3\/tables|firebase|joinCodes|claims/);
   assert.doesNotMatch(read('v3/src/theme-story.js'), /firebase|fetch\s*\(|WebSocket|EventSource/);
+});
+
+test('production sequence keeps normal all-in view and restores the dedicated river stage', () => {
+  assert.match(cash, /case 'allin': scenicBeat\('allin'\)/);
+  assert.doesNotMatch(cash, /case 'allin': scenicStage\('open'/);
+  assert.match(cash, /!idle && d\.runout && d\.board\.length === 5 && seenBefore === 4/);
+  assert.match(cash, /cx\.riverShown=true/);
+  assert.match(cash, /if \(liveRiverHeld\) m = Object\.assign\(m, \{ board: d\.board\.slice\(0, 4\)/);
+});
+
+test('stable V3 derives card backs from shared table identity and completed all-ins', () => {
+  assert.match(cash, /TS\.cardBack\(style,table,story\.allInsSeen\|\|0\)/);
+  assert.match(cash, /dataset\.cardBack=back\.key/);
+  assert.match(css, /data-card-back=casino-prestige/);
+  assert.match(css, /data-card-back=clockwork-brass/);
+  assert.match(css, /data-card-back=wonderland-cat/);
+});
+
+test('stable visual fixes protect ordinary-play readability', () => {
+  assert.match(css, /body\.table-world #tableArt \{ --ta-art:1;--ta-veil:\.16; \}/);
+  assert.match(css, /body\.table-world \.bar \{ background:linear-gradient/);
+  assert.match(css, /body\.table-style-wonderland \.toprow \{ background-image:radial-gradient/);
+  assert.match(css, /scene-clockwork \.scene-frame \{ background:radial-gradient/);
 });

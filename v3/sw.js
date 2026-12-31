@@ -1,4 +1,4 @@
-const CACHE = 'poker-score-v3-shell-35';
+const CACHE = 'poker-score-v3-shell-37';
 const SHELL = [
   './',
   './index.html',
@@ -23,6 +23,15 @@ const SHELL = [
   './themes/table-casino.svg',
   './themes/table-clockwork.svg',
   './themes/table-wonderland.svg',
+  './themes/cardback-casino-red.svg',
+  './themes/cardback-casino-blue.svg',
+  './themes/cardback-casino-prestige.svg',
+  './themes/cardback-clockwork-brass.svg',
+  './themes/cardback-clockwork-cyan.svg',
+  './themes/cardback-clockwork-enamel.svg',
+  './themes/cardback-wonderland-checker.svg',
+  './themes/cardback-wonderland-queen.svg',
+  './themes/cardback-wonderland-cat.svg',
   './themes/casino-arrival-real.webp',
   './themes/casino-predators-real.webp',
   './themes/casino-highroller-real.webp',

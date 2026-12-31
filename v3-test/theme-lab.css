@@ -33,7 +33,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
 #lab, #preview { width: 100%; height: 100vh; height: 100dvh; overflow: hidden; }
 #preview { position: relative; isolation: isolate; background: #030406; }
 .world, .world-image, .world-motion, .world-veil, .ambient { position: absolute; inset: 0; pointer-events: none; }
-.world { z-index: -4; opacity: var(--art-strength); }
+.world { z-index: -4; opacity: var(--art-strength); filter:brightness(var(--art-light,1)); }
 .world-image { background: var(--world-image) no-repeat 50% 45% / cover; transform: scale(1.03); animation: worldBreathe calc(22s / var(--speed)) ease-in-out infinite alternate; }
 .world-vector { --world-image: var(--vector-image); }
 .world-real { --world-image: var(--real-image); opacity: 0; }
@@ -118,7 +118,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
 /* Full-screen presentation */
 .scene { position:absolute;inset:0;z-index:30;overflow:hidden;background:#030406;animation:sceneLife var(--scene-ms,2400ms) ease both; }
 .scene[hidden] { display:none; }
-.scene-background { position:absolute;inset:0;background:var(--scene-image) no-repeat 50% 45%/cover;filter:saturate(calc(.8 + var(--glow))) contrast(calc(.9 + var(--texture)*.2));transform:scale(1.06);animation:sceneCamera var(--scene-ms,2400ms) cubic-bezier(.15,.7,.18,1) both; }
+.scene-background { position:absolute;inset:0;background:var(--scene-image) no-repeat 50% 45%/cover;filter:brightness(var(--art-light,1)) saturate(calc(.8 + var(--glow))) contrast(calc(.9 + var(--texture)*.2));transform:scale(1.06);animation:sceneCamera var(--scene-ms,2400ms) cubic-bezier(.15,.7,.18,1) both; }
 .scene-background::after { content:"";position:absolute;inset:0;background:rgba(0,0,0,calc(var(--darkness)*.65));box-shadow:inset 0 0 20vw rgba(0,0,0,.8); }
 .scene-mechanics { position:absolute;inset:0;pointer-events:none;opacity:var(--particles); }
 .scene-mechanics i { position:absolute;display:block; }
@@ -285,3 +285,39 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
 @media (orientation:landscape) and (max-height:520px) {
   #storyBadge{left:auto;right:78px;top:calc(5px + env(safe-area-inset-top));max-width:34vw}.scene-copy{padding:calc(3vh + env(safe-area-inset-top)) 14px}.scene-copy h1{font-size:31px}.showdown-players{max-width:460px;margin-top:5px}.showdown-players article{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:6px}.showdown-players article>div{margin:0}.showdown-players article>span{margin:0}.showdown-board{margin-top:6px}.scene-fact{display:none}
 }
+
+
+/* Owner phone review: table art is a background, never a clipping container. */
+.table-demo { grid-template-rows:auto auto minmax(270px,42vh) auto auto;align-content:start; }
+.demo-felt { width:calc(100% * var(--table-scale));height:min(42vh,370px);min-height:270px;justify-self:center;overflow:visible!important;border-radius:34px!important;background-size:100% 100%!important;background-position:center!important; }
+#lab[data-theme=clockwork] .demo-felt,#lab[data-theme=casino] .demo-felt,#lab[data-theme=wonderland] .demo-felt { border-radius:34px!important; }
+.demo-felt .pot { align-self:center;transform:translateY(-22px); }
+.demo-felt .board { position:absolute;z-index:3;left:50%;top:64%;transform:translate(-50%,-50%);width:max-content; }
+.demo-felt .last-action { position:absolute;z-index:3;left:12px;right:12px;bottom:9px;margin:0; }
+#storyBadge,#showControls { display:none!important; }
+#performance { bottom:calc(8px + env(safe-area-inset-bottom)); }
+@media(max-height:680px){.table-demo{grid-template-rows:auto auto minmax(235px,39vh) auto auto}.demo-felt{height:min(39vh,300px);min-height:235px}.demo-felt .board{top:63%}}
+@media(orientation:landscape) and (max-height:520px){.table-demo{grid-template-columns:1.3fr .9fr;grid-template-rows:auto auto 1fr auto}.demo-felt{width:94%;height:auto;min-height:0}.demo-felt .board{top:65%}}
+
+
+/* Theme Lab card-back preview: the hidden river uses the same back stable V3 will deal. */
+#lab[data-card-back=casino-red] .hidden-card{background:url(themes/cardback-casino-red.svg) center/cover no-repeat!important;color:transparent!important}
+#lab[data-card-back=casino-blue] .hidden-card{background:url(themes/cardback-casino-blue.svg) center/cover no-repeat!important;color:transparent!important}
+#lab[data-card-back=casino-prestige] .hidden-card{background:url(themes/cardback-casino-prestige.svg) center/cover no-repeat!important;color:transparent!important;box-shadow:0 0 18px rgba(240,204,101,.5)!important}
+#lab[data-card-back=clockwork-brass] .hidden-card{background:url(themes/cardback-clockwork-brass.svg) center/cover no-repeat!important;color:transparent!important}
+#lab[data-card-back=clockwork-cyan] .hidden-card{background:url(themes/cardback-clockwork-cyan.svg) center/cover no-repeat!important;color:transparent!important}
+#lab[data-card-back=clockwork-enamel] .hidden-card{background:url(themes/cardback-clockwork-enamel.svg) center/cover no-repeat!important;color:transparent!important}
+#lab[data-card-back=wonderland-checker] .hidden-card{background:url(themes/cardback-wonderland-checker.svg) center/cover no-repeat!important;color:transparent!important}
+#lab[data-card-back=wonderland-queen] .hidden-card{background:url(themes/cardback-wonderland-queen.svg) center/cover no-repeat!important;color:transparent!important}
+#lab[data-card-back=wonderland-cat] .hidden-card{background:url(themes/cardback-wonderland-cat.svg) center/cover no-repeat!important;color:transparent!important}
+
+
+/* Independent visual review: protect copy from background props and use more of the vertical stage. */
+.scene-copy { padding-top:13vh; }
+.scene-copy::before { content:"";position:absolute;z-index:0;left:5%;right:5%;top:5%;height:31%;border-radius:50%;background:radial-gradient(ellipse,rgba(0,0,0,.78),rgba(0,0,0,.48) 52%,transparent 76%);filter:blur(8px);pointer-events:none; }
+.scene-copy>* { position:relative;z-index:1; }
+.scene-copy p { max-width:70vw;line-height:1.28;text-wrap:balance; }
+#lab[data-theme=clockwork] .showdown-pot,#lab[data-theme=clockwork] .scene-fact,#lab[data-theme=clockwork] .showdown-players article { background:rgba(3,6,8,.9);backdrop-filter:blur(8px); }
+#lab[data-theme=casino][data-moment=winner] .scene::before,#lab[data-theme=casino][data-moment=showdown] .scene::before { content:"";position:absolute;z-index:2;left:8%;right:8%;bottom:7%;height:42%;border-radius:50%;background:radial-gradient(ellipse,rgba(255,222,143,.52),rgba(214,179,107,.13) 52%,transparent 72%);filter:blur(3px);pointer-events:none; }
+#lab[data-theme=wonderland] .demo-felt { background-image:radial-gradient(ellipse at 50% 48%,rgba(10,5,18,.78) 0 38%,rgba(10,5,18,.2) 68%,transparent 76%),var(--table-image); }
+@media(max-height:680px){.scene-copy{padding-top:7vh}.scene-copy::before{top:2%;height:28%}.scene-copy p{max-width:82vw}}

@@ -27,11 +27,27 @@
       horror: { name: 'The Cheshire Abyss', variant: 2, line: 'The eyes arrive before the world understands why.' },
     },
   };
+  const CARD_BACKS = {
+    casino: ['casino-red', 'casino-blue'],
+    clockwork: ['clockwork-brass', 'clockwork-cyan', 'clockwork-enamel'],
+    wonderland: ['wonderland-checker', 'wonderland-queen', 'wonderland-cat'],
+  };
 
   function hash(value) {
     let h = 2166136261;
     for (const ch of String(value || 'poker')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
     return h >>> 0;
+  }
+
+  function cardBack(theme, table, allInsSeen) {
+    const family = CARD_BACKS[theme] ? theme : 'casino';
+    const count = Math.max(0, Math.floor(Number(allInsSeen) || 0));
+    if (family === 'casino' && count > 0 && hash(`${table}:${count}:casino-prestige`) % 100 < 2) {
+      return { key: 'casino-prestige', family, index: -1, rare: true, allInsSeen: count };
+    }
+    const choices = CARD_BACKS[family], offset = hash(`${table}:${family}:card-backs`) % choices.length;
+    const index = (offset + count) % choices.length;
+    return { key: choices[index], family, index, rare: false, allInsSeen: count };
   }
 
   function random(seed) {
@@ -157,5 +173,5 @@
     return { previousTone: story ? story.tone : current.previousTone || null, seenToneCounts: counts };
   }
 
-  return { TONES, CHAPTERS, hash, signals, transitionAllows, chooseTone, select, nextHistory };
+  return { TONES, CHAPTERS, CARD_BACKS, hash, cardBack, signals, transitionAllows, chooseTone, select, nextHistory };
 });

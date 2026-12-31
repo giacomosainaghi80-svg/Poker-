@@ -71,3 +71,24 @@ test('stable navigation stays unchanged and V3 Test gains the lab', () => {
 test('the world specification records approved variants and safety rules', () => {
   for (const phrase of ['The Arrival','The Sharks','The High Roller','Calibration','Pressure','Verdict','about 12 seconds','about 19 seconds','about 28 seconds','Firebase-free']) assert.match(spec, new RegExp(phrase));
 });
+
+test('Theme Lab full sequence returns to normal probabilities between major moments', () => {
+  assert.match(script, /showNormalRunout\('flop'\)/);
+  assert.match(script, /showNormalRunout\('turn'\)/);
+  assert.match(script, /showNormalRunout\('river'\)/);
+  assert.match(script, /showMoment\('river',true\)/);
+  assert.match(script, /showMoment\('showdown',true\)/);
+});
+
+test('all custom card backs are available to Theme Lab', () => {
+  for (const name of ['casino-red','casino-blue','casino-prestige','clockwork-brass','clockwork-cyan','clockwork-enamel','wonderland-checker','wonderland-queen','wonderland-cat']) {
+    assert.ok(fs.existsSync(path.join(root,'v3','themes','cardback-'+name+'.svg')),name);
+  }
+  assert.match(script,/Story\.cardBack/);
+});
+
+test('quiet preview stays quiet and singular winner copy says WINS', () => {
+  assert.match(script, /showMoment\(inputs\.moment\.value\)/);
+  assert.doesNotMatch(script, /inputs\.moment\.value==='quiet'\?'allin'/);
+  assert.match(script, /winnerNames\.length===1\?' WINS':' WIN'/);
+});

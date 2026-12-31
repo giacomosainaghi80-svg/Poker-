@@ -3253,7 +3253,7 @@
   function scenicMoment(m) {
     if (!m || !level) return;
     switch (m.type) {
-      case 'allin': scenicStage('open', 'ALL IN', scenic.family === 'casino' ? 'THE POT TAKES CENTRE STAGE' : scenic.family === 'comic' ? 'NO MORE BETS. TURN THE PAGE.' : 'LOCK THE DOORS. RUN THE BOARD.', level === 1 ? 1800 : 2400); break;
+      case 'allin': scenicBeat('allin'); scenicAmbient(); break;
       case 'suspense': scenicStage('reveal', 'CARDS IN THE DARK', m.name || 'THE TABLE WAITS', Math.min(m.ms || 2400, level === 1 ? 1800 : 2800)); break;
       case 'reveal': scenicStage('reveal', m.name || 'HAND REVEALED', m.hand || 'CARDS UP', level === 1 ? 1200 : 1600, m.cards); break;
       case 'showreveal': scenicStage('reveal', m.best ? 'NEW LEADER' : 'CARDS UP', (m.name || '') + (m.hand ? ' · ' + m.hand : ''), level === 1 ? 1400 : 1800, m.cards); break;
@@ -5235,8 +5235,8 @@ function productionStorySelection(d, hand, result) {
   completed.forEach((past,index) => { const selected = TS.select(family,themeContextFromHand(past,index,history,rivalry,family,table)); Object.assign(history,TS.nextHistory(history,selected)); lastStory=selected; });
   const activeAllIn = d && (d.runout || d.players.some(player => player.inHand && !player.folded && player.allIn));
   if (!activeAllIn) {
-    if (lastStory) return remember(Object.assign({ family, hand }, lastStory));
-    const opening = TS.select(family,{ seed:table+':'+family, handNo:hand||0, allInsSeen:0, equitySpread:.1, stackRatio:1.2, previousTone:null, seenToneCounts:history.seenToneCounts });
+    if (lastStory) { lastStory.allInsSeen=completed.length; return remember(Object.assign({ family, hand }, lastStory)); }
+    const opening = TS.select(family,{ seed:table+':'+family, handNo:hand||0, allInsSeen:0, equitySpread:.1, stackRatio:1.2, previousTone:null, seenToneCounts:history.seenToneCounts }); opening.allInsSeen=0;
     return remember(Object.assign({ family, hand }, opening));
   }
   const relevance = chaosRelevance(d), live = d.players.filter(player => player.inHand && !player.folded), bb = Math.max(1,game.bb||1);
@@ -5254,6 +5254,7 @@ function productionStorySelection(d, hand, result) {
   if (result && family === 'clockwork' && ((result.cat||0)>=2 || selected.tone==='horror')) selected.variant = 2;
   if (result && family === 'wonderland' && selected.tone==='dark') selected.variant = 1;
   if (result && family === 'wonderland' && (selected.tone==='horror' || Object.values(result.cards||{}).some(cards=>cards&&cards.length===2&&PokerChaos.famous&&PokerChaos.famous(cards)&&PokerChaos.famous(cards).key==='J5h'))) selected.variant = 2;
+  selected.allInsSeen=completed.length;
   return remember(Object.assign({ family, hand }, selected));
 }
 function applyTableTheme() {
@@ -5266,6 +5267,7 @@ function applyTableTheme() {
   document.body.classList.add('table-themed', 'table-style-' + style, 'table-intensity-' + intensity);
   document.body.classList.add('table-tone-' + story.tone);
   document.body.dataset.tableStyle = style; document.body.dataset.tableIntensity = String(intensity); document.body.dataset.tableTone=story.tone; document.body.dataset.tableChapter=story.chapter||'';
+  if(['casino','clockwork','wonderland'].includes(style)){const table=link&&link.gid?link.gid:gameId(),back=TS.cardBack(style,table,story.allInsSeen||0);document.body.dataset.cardBack=back.key;document.body.dataset.cardBackRare=back.rare?'1':'0';}else{delete document.body.dataset.cardBack;delete document.body.dataset.cardBackRare;}
   syncTableWorld(style,story.tone);
 }
 // One continuous scene behind the table. Decorative layers are aria-hidden and never receive taps.
@@ -5291,7 +5293,7 @@ function clearTableTheme() {
   SCENIC_STYLES.forEach(name => document.body.classList.remove('table-style-' + name));
   [0,1,2,3].forEach(value => document.body.classList.remove('table-intensity-' + value));
   if(TS)TS.TONES.forEach(tone=>document.body.classList.remove('table-tone-'+tone));
-  delete document.body.dataset.tableStyle; delete document.body.dataset.tableIntensity; delete document.body.dataset.tableTone; delete document.body.dataset.tableChapter;
+  delete document.body.dataset.tableStyle; delete document.body.dataset.tableIntensity; delete document.body.dataset.tableTone; delete document.body.dataset.tableChapter; delete document.body.dataset.cardBack; delete document.body.dataset.cardBackRare;
   document.body.classList.remove('table-world');
   const art = document.getElementById('tableArt'); if (art) art.remove();
 }
@@ -5330,6 +5332,14 @@ function chaosMask(d) {
   }
   const seenBefore = cx.boardSeen;
   if (d.phase !== 'idle') { cx.lastPhase = d.phase; cx.lastRunout = !!d.runout; cx.boardSeen = Math.max(cx.boardSeen, d.board.length); }
+  // All-in river: the normal probability panel remains underneath while this phone briefly holds the river face down.
+  if (!idle && d.runout && d.board.length === 5 && seenBefore === 4 && !cx.riverUntil && !cx.riverShown) {
+    const c=d.board[4], ms=CX.riverMs(lvl,-1), start=Math.max(now,cx.queueEnd||0);
+    cx.riverUntil=start+ms;cx.riverLive=true;cx.riverShown=true;
+    const go=()=>CX.river({text:PokerOdds.cardName(c),red:PokerOdds.isRed(c),c,outs:cx.outsTurn||[]},Math.max(400,cx.riverUntil-chaosNow()));
+    if(start>now)setTimeout(go,start-now);else go();
+    setTimeout(render,cx.riverUntil-now+30);
+  }
   // Spicy and Acid trip: the river of every hand gets a show too (Spicy 2 s, Acid the normal length); the table waits for it
   // Acid trip on every river; Spicy when the pot is at least one starting stack (the same rule as its showdown takeover)
   const bigRiver = lvl === 3 || (lvl === 2 && (d.pot || 0) >= (game.startChips || 20 * (game.bb || 1)));
@@ -5343,7 +5353,8 @@ function chaosMask(d) {
   // the river of an all-in run-out: this phone keeps it face down for a short show (one of 7, rotating), then turns it up
   const r0 = game.lastResult;
   const riverUncertain = !cx.eqTurn || Object.values(cx.eqTurn).filter(value => value > 0.001).length > 1;
-  if (idle && riverUncertain && r0 && r0.hand === hand && r0.info && r0.info.runout && r0.board && r0.board.length === 5 && cx.boardSeen === 4 && !cx.riverUntil) {
+  if (idle && riverUncertain && r0 && r0.hand === hand && r0.info && r0.info.runout && r0.board && r0.board.length === 5 && !cx.riverShown && !cx.riverUntil) {
+    cx.riverShown=true;
     // the best hand shown at the end (Mild gets a river show only for a full house or better)
     let best = -1; Object.keys(r0.cards || {}).forEach(k => { const h = r0.cards[k]; if (h && h.length === 2) best = Math.max(best, PokerOdds.category(PokerOdds.evalHand(h.concat(r0.board)))); });
     const ms = CX.riverMs(lvl, best), start = Math.max(game.now || now, cx.queueEnd || 0);
