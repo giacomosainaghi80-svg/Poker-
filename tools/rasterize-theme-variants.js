@@ -16,6 +16,9 @@ const NAMES = [
   'clockwork-calibration-real',
   'clockwork-pressure-real',
   'clockwork-verdict-real',
+  'wonderland-tea-real',
+  'wonderland-queen-real',
+  'wonderland-abyss-real',
 ];
 const check = process.argv.includes('--check');
 

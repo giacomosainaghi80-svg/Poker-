@@ -126,3 +126,7 @@ Skip, decision-time clearing, sequence caps, reduced-motion behavior, performanc
 The selected style remains visible throughout the active all-in through the page background, felt edge, all-in panel, family-specific ambient objects and transitions. It is not limited to opening and payout title cards. Required decisions still clear the themed movement immediately.
 
 Ordinary flop and turn arrivals do not display a full-screen round announcement. They receive only a silent, non-text themed background pulse. The dedicated river suspense/reveal animation remains enabled, including each family's curated river pool and interactive river stages.
+
+## Immersive table skin
+
+The fixed style applies during ordinary play as well as All-in Show. It changes the page background, felt/table surface, rails, seat panels, card backs, tabs, action surface, lighting and subtle non-blocking background motion. Face-card colors and suits are never filtered. Fold/All-in remain red, Check/Call remain light, and action geometry never changes between styles. Reduced motion disables table-skin animation.

@@ -2956,7 +2956,7 @@
     const pShown = new Set(p ? p.shown : []);
     for (const s of now.shown || []) if (!pShown.has(s) && p) {
       const fam = now.cards ? famous(now.cards[s]) : null;
-      out.push({ type: now.showdown ? 'showreveal' : 'reveal', seat: s, name: name(s), hand: now.hands && now.hands[s], best: now.bestSeat === s, me: s === now.me });
+      out.push({ type: now.showdown ? 'showreveal' : 'reveal', seat: s, name: name(s), hand: now.hands && now.hands[s], cards: now.cards && now.cards[s] ? now.cards[s].slice() : null, best: now.bestSeat === s, me: s === now.me });
       if (fam) out.push({ type: 'famous', seat: s, name: s === now.me ? 'You' : name(s), fam, me: s === now.me, preflop: !now.board.length, cards: now.cards[s] });
       else if (now.cards && tierOf(now.cards[s]) === 10) out.push({ type: 'premium', seat: s, name: s === now.me ? 'You' : name(s), me: s === now.me, cards: now.cards[s] });
     }
@@ -3148,9 +3148,10 @@
   let scenic = { family: 'casino', variant: 0, hand: 0 };
   function setScenic(next) {
     const family = next && SCENIC_FAMILIES.includes(next.family) ? next.family : 'casino';
-    scenic = { family, variant: Math.abs(Number(next && next.variant) || 0) % 3, hand: Number(next && next.hand) || 0 };
+    const tone = next && TS && TS.TONES.includes(next.tone) ? next.tone : 'mild';
+    scenic = { family, variant: Math.abs(Number(next && next.variant) || 0) % 3, hand: Number(next && next.hand) || 0, tone };
     const L = ensure();
-    if (L) { L.dataset.scene = family; L.dataset.sceneVariant = String(scenic.variant); }
+    if (L) { L.dataset.scene = family; L.dataset.sceneVariant = String(scenic.variant); L.dataset.sceneTone = tone; }
     if (typeof document !== 'undefined') { SCENIC_FAMILIES.forEach(name => document.body.classList.remove('cx-style-' + name)); document.body.classList.add('cx-style-' + family); }
   }
   function scenicMark(family) {
@@ -3195,9 +3196,11 @@
     if (!level || !ensure()) return null;
     const old = layer.querySelector('.cx-scene'); if (old) drop(old);
     const ms = reduce ? Math.min(900, duration || 2200) : (duration || 2200);
-    const box = node('cx-scene scene-' + scenic.family + ' scene-' + kind + ' v' + scenic.variant + ' l' + level, '', '--ms:' + ms + 'ms', ms);
+    const box = node('cx-scene scene-' + scenic.family + ' scene-' + kind + ' v' + scenic.variant + ' l' + level + ' tone-' + scenic.tone, '', '--ms:' + ms + 'ms', ms);
     if (!box) return null;
     box.dataset.kind = kind;
+    const worldLayers = { wonderland: 3, casino: 3, clockwork: 4 }[scenic.family];   // same art as the table world, bigger
+    if (worldLayers) { const world = el('scene-world', '', box); el('ta-back', '', world); for (let i = 1; i <= worldLayers; i++) el('ta-m' + i, '', world); }
     box.append(scenicMark(scenic.family));
     const frame = el('scene-frame', '', box), label = el('scene-label', SCENIC_LABELS[scenic.family], frame);
     const main = el('scene-title', title || 'ALL IN', frame), sub = el('scene-sub', subtitle || '', frame);
@@ -3252,8 +3255,8 @@
     switch (m.type) {
       case 'allin': scenicStage('open', 'ALL IN', scenic.family === 'casino' ? 'THE POT TAKES CENTRE STAGE' : scenic.family === 'comic' ? 'NO MORE BETS. TURN THE PAGE.' : 'LOCK THE DOORS. RUN THE BOARD.', level === 1 ? 1800 : 2400); break;
       case 'suspense': scenicStage('reveal', 'CARDS IN THE DARK', m.name || 'THE TABLE WAITS', Math.min(m.ms || 2400, level === 1 ? 1800 : 2800)); break;
-      case 'reveal': if (level >= 2) scenicStage('reveal', m.name || 'HAND REVEALED', m.hand || 'CARDS UP', 1400); break;
-      case 'showreveal': scenicStage('reveal', m.best ? 'NEW LEADER' : 'CARDS UP', (m.name || '') + (m.hand ? ' · ' + m.hand : ''), 1600); break;
+      case 'reveal': scenicStage('reveal', m.name || 'HAND REVEALED', m.hand || 'CARDS UP', level === 1 ? 1200 : 1600, m.cards); break;
+      case 'showreveal': scenicStage('reveal', m.best ? 'NEW LEADER' : 'CARDS UP', (m.name || '') + (m.hand ? ' · ' + m.hand : ''), level === 1 ? 1400 : 1800, m.cards); break;
       case 'famous': if (scenic.family === 'wonderland' && m.fam && m.fam.key === 'J5h') scenicStage('creator', 'THE CREATOR', 'WE ARE ALL MAD HERE', level === 1 ? 2600 : 4200, m.cards); break;
       case 'card': scenicBeat(m.street === 5 ? 'river' : m.street === 4 ? 'turn' : 'flop'); break;
       case 'comeback': case 'suckout': case 'badbeat': case 'rivered':
@@ -4033,9 +4036,10 @@ class FakeServer {
 });
 
 </script>
+<script src="src/theme-story.js"></script>
 <script>
 'use strict';
-const E = PokerEngine, SY = PokerSync, ST = PokerStats, DL = PokerDealer, CX = PokerChaos;
+const E = PokerEngine, SY = PokerSync, ST = PokerStats, DL = PokerDealer, CX = PokerChaos, TS = PokerThemeStory;
 // Firebase web config: public identifiers, not secrets. Access is enforced by the database rules (v2/firebase-rules.v2.json).
 const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyD9_A2dBiGV_FJduMcqtxKPZ41ipDNkLbY',
@@ -4263,6 +4267,7 @@ function numberRow(parent, label, id, value, onChange) {
 }
 
 function renderSetup() {
+  clearTableTheme();
   const wasMore = document.getElementById('moreOptions');            // keep "More options" open while changing its options
   if (wasMore) ui.setupMore = wasMore.open;
   app.replaceChildren();
@@ -4804,6 +4809,7 @@ function renderMulti() {
 }
 
 function messageCard(text, isErr) {
+  if (!game) clearTableTheme();
   const c = el('div', { className: 'card' });
   c.append(el('div', { className: isErr ? 'neg' : 'muted', id: 'statusMsg', style: 'margin-bottom:10px' }, text));
   const b = el('button', { className: 'sec' }, 'Back to the setup');
@@ -5181,12 +5187,115 @@ function tableScenicStyle() {
   return SCENIC_STYLES[scenicHash(table) % SCENIC_STYLES.length];       // stable fallback for tables created before styles existed
 }
 function scenicHash(value) { let h = 2166136261; for (const ch of String(value || 'poker')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
-function scenicSelection(hand) {
+function visualTableStyle() {
   const forced = TEST_MODE ? new URL(location.href).searchParams.get('scene') : null;
-  const family = SCENIC_STYLES.includes(forced) ? forced : tableScenicStyle();
-  const table = link && link.gid ? link.gid : gameId();
-  return { family, variant: scenicHash(table + ':' + hand + ':' + family) % 3, hand };
+  return SCENIC_STYLES.includes(forced) ? forced : tableScenicStyle();
 }
+function themeAllInHand(hand) {
+  return !!(hand && ((hand.actions || []).some(action => /^allin/.test(action.kind)) || Object.values(hand.seats || {}).some(seat => seat && seat.allIn)));
+}
+function themeWinner(hand) {
+  let winner = null, best = 0;
+  Object.keys((hand && hand.net) || {}).forEach(key => { const value = hand.net[key] || 0; if (value > best) { best = value; winner = Number(key); } });
+  return winner;
+}
+function themeContextFromHand(hand, index, history, rivalry, family, table) {
+  const starts = (hand.players || []).map(player => Math.max(1, player.start || 1)).sort((a,b)=>a-b);
+  const median = starts.length ? starts.length % 2 ? starts[(starts.length-1)/2] : (starts[starts.length/2-1]+starts[starts.length/2])/2 : game.startChips || 1;
+  const winner = themeWinner(hand), losers = (hand.players || []).map(player => player.seat).filter(seat => seat !== winner && (hand.net && hand.net[seat] < 0));
+  let rivered = false, lostWhileAhead = false;
+  try {
+    if (winner !== null && hand.cards && hand.board && hand.board.length === 5) {
+      const order = Object.keys(hand.cards).map(Number).filter(seat => Array.isArray(hand.cards[seat]) && hand.cards[seat].length === 2);
+      if (order.length >= 2 && order.includes(winner)) {
+        const turn = PokerOdds.runout(order.map(seat => hand.cards[seat]), hand.board.slice(0,4), []);
+        const wi = order.indexOf(winner); rivered = turn.eq[wi] < .5;
+        lostWhileAhead = order.some((seat,i) => losers.includes(seat) && turn.eq[i] >= .6);
+      }
+    }
+  } catch (e) { /* story facts are optional; poker state is untouched */ }
+  let rivalryLosses = 0;
+  if (winner !== null) losers.forEach(loser => { const key = winner + ':' + loser; rivalry[key] = (rivalry[key] || 0) + 1; rivalryLosses = Math.max(rivalryLosses, rivalry[key]); });
+  const shortStackBB = starts.length ? Math.min(...starts) / Math.max(1, hand.bb || game.bb || 1) : 100;
+  const bustOut = (hand.players || []).some(player => (hand.net && hand.net[player.seat] <= -(player.start || 0)));
+  return { seed:table+':'+family, handNo:hand.no, allInsSeen:index, potSignificance:(hand.pot || 0)/Math.max(1,median), shortStackBB, stackRatio:starts.length?Math.max(...starts)/Math.max(1,Math.min(...starts)):1,
+    playerCount:(hand.players || []).length, atRisk:true, bustOut, lostInitialBuyIn:bustOut, rivered, lostWhileAhead, rivalryLosses,
+    previousTone:history.previousTone, seenToneCounts:history.seenToneCounts };
+}
+function productionStorySelection(d, hand, result) {
+  const family = visualTableStyle(), table = link && link.gid ? link.gid : gameId();
+  const cacheKey=[family,hand,(d&&d.phase)||'',effNow.len,result?'final':'base'].join(':');
+  ui.themeStoryCache=ui.themeStoryCache||{};
+  if(ui.themeStoryCache[cacheKey])return Object.assign({},ui.themeStoryCache[cacheKey]);
+  const remember=value=>(ui.themeStoryCache={[cacheKey]:Object.assign({},value)},value);
+  if (!['casino','clockwork','wonderland'].includes(family) || !TS) return remember({ family, variant:scenicHash(table+':'+hand+':'+family)%3, hand, tone:'mild' });
+  let stats = null; try { stats = currentStats(); } catch (e) { /* keep the table playable */ }
+  const completed = ((stats && stats.hands) || []).filter(themeAllInHand), history = { previousTone:null, seenToneCounts:{ cheerful:0,mild:0,dark:0,horror:0 } }, rivalry = {};
+  let lastStory = null;
+  completed.forEach((past,index) => { const selected = TS.select(family,themeContextFromHand(past,index,history,rivalry,family,table)); Object.assign(history,TS.nextHistory(history,selected)); lastStory=selected; });
+  const activeAllIn = d && (d.runout || d.players.some(player => player.inHand && !player.folded && player.allIn));
+  if (!activeAllIn) {
+    if (lastStory) return remember(Object.assign({ family, hand }, lastStory));
+    const opening = TS.select(family,{ seed:table+':'+family, handNo:hand||0, allInsSeen:0, equitySpread:.1, stackRatio:1.2, previousTone:null, seenToneCounts:history.seenToneCounts });
+    return remember(Object.assign({ family, hand }, opening));
+  }
+  const relevance = chaosRelevance(d), live = d.players.filter(player => player.inHand && !player.folded), bb = Math.max(1,game.bb||1);
+  const stacks = live.map(player => Math.max(0,(player.chips||0)+(player.total||0))), shortStackBB = stacks.length?Math.min(...stacks)/bb:100;
+  const rebuyCount = game.players.reduce((sum,player)=>sum+Math.max(0,Math.floor((player.buyIn||0)/Math.max(1,game.startChips||1))-1),0);
+  const eq = ui.cx && ui.cx.eqStart ? Object.values(ui.cx.eqStart) : [];
+  const context = { seed:table+':'+family, handNo:hand, allInsSeen:completed.length, potSignificance:relevance.significance, shortStackBB,
+    stackRatio:stacks.length?Math.max(...stacks)/Math.max(1,Math.min(...stacks)):1, playerCount:live.length, atRisk:true, rebuyCount,
+    lostInitialBuyIn:rebuyCount>0, bustOut:!!(result&&result.inHand&&result.inHand.some(seat=>game.players[seat]&&game.players[seat].chips===0)),
+    equitySpread:eq.length?Math.max(...eq)-Math.min(...eq):.2, rivered:!!(result&&result.eqTurn&&result.winners&&result.winners.some(seat=>result.eqTurn[seat]<.5)),
+    lostWhileAhead:!!(result&&result.eqTurn&&result.inHand&&result.inHand.some(seat=>!result.winners.includes(seat)&&result.eqTurn[seat]>=.6)),
+    previousTone:history.previousTone, seenToneCounts:history.seenToneCounts };
+  const selected = TS.select(family,context);
+  if (result && family === 'casino') selected.variant = 2;
+  if (result && family === 'clockwork' && ((result.cat||0)>=2 || selected.tone==='horror')) selected.variant = 2;
+  if (result && family === 'wonderland' && selected.tone==='dark') selected.variant = 1;
+  if (result && family === 'wonderland' && (selected.tone==='horror' || Object.values(result.cards||{}).some(cards=>cards&&cards.length===2&&PokerChaos.famous&&PokerChaos.famous(cards)&&PokerChaos.famous(cards).key==='J5h'))) selected.variant = 2;
+  return remember(Object.assign({ family, hand }, selected));
+}
+function applyTableTheme() {
+  const d=arguments[0]||E.describe(game);
+  if (typeof document === 'undefined' || !game || !game.dealt || !(game.chaos > 0)) return clearTableTheme();
+  SCENIC_STYLES.forEach(name => document.body.classList.remove('table-style-' + name));
+  [0,1,2,3].forEach(value => document.body.classList.remove('table-intensity-' + value));
+  TS.TONES.forEach(tone=>document.body.classList.remove('table-tone-'+tone));
+  const style = visualTableStyle(), intensity = Math.max(0, Math.min(3, chaosPick())), story = productionStorySelection(d || E.describe(game),(d&&d.handNo)||game.handNo);
+  document.body.classList.add('table-themed', 'table-style-' + style, 'table-intensity-' + intensity);
+  document.body.classList.add('table-tone-' + story.tone);
+  document.body.dataset.tableStyle = style; document.body.dataset.tableIntensity = String(intensity); document.body.dataset.tableTone=story.tone; document.body.dataset.tableChapter=story.chapter||'';
+  syncTableWorld(style,story.tone);
+}
+// One continuous scene behind the table. Decorative layers are aria-hidden and never receive taps.
+const TABLE_WORLD_LAYERS = {
+  wonderland:['ta-back','ta-m1','ta-m2','ta-m3'],
+  casino:['ta-back','ta-m1','ta-m2','ta-m3','ta-crystal','ta-chips'],
+  clockwork:['ta-back','ta-m1','ta-m2','ta-m3','ta-m4','ta-piston p1','ta-piston p2','ta-lever','ta-steam s1','ta-steam s2','ta-organic','ta-oil'],
+};
+function syncTableWorld(style,tone) {
+  let art = document.getElementById('tableArt');
+  const layers = TABLE_WORLD_LAYERS[style];
+  document.body.classList.toggle('table-world', !!layers);
+  if (!layers) { if (art) art.remove(); return; }
+  if (art && art.dataset.world === style) { art.dataset.tone=tone||'mild'; return; }
+  if (art) art.remove();
+  art = document.createElement('div'); art.id = 'tableArt'; art.dataset.world = style; art.dataset.tone=tone||'mild'; art.setAttribute('aria-hidden', 'true');
+  layers.forEach(name => { const layer = document.createElement('i'); layer.className = name; art.append(layer); });
+  document.body.prepend(art);
+}
+function clearTableTheme() {
+  if (typeof document === 'undefined') return;
+  document.body.classList.remove('table-themed');
+  SCENIC_STYLES.forEach(name => document.body.classList.remove('table-style-' + name));
+  [0,1,2,3].forEach(value => document.body.classList.remove('table-intensity-' + value));
+  if(TS)TS.TONES.forEach(tone=>document.body.classList.remove('table-tone-'+tone));
+  delete document.body.dataset.tableStyle; delete document.body.dataset.tableIntensity; delete document.body.dataset.tableTone; delete document.body.dataset.tableChapter;
+  document.body.classList.remove('table-world');
+  const art = document.getElementById('tableArt'); if (art) art.remove();
+}
+function scenicSelection(hand) { return productionStorySelection(arguments[1]||E.describe(game),hand,arguments[2]); }
 function chaosMask(d) {
   const lvl = effectiveChaosLevel(d);
   ui.cxEffectiveLevel = lvl;
@@ -5200,7 +5309,7 @@ function chaosMask(d) {
   const shownNow = Object.keys(real).map(Number);
   const me = mySeat(), now = chaosNow();
   if (ui.cx && ui.cx.hand !== hand && !idle) { CX.clearCover(); CX.skip(true); }   // a new hand: the last hand's show stops at once
-  if (!ui.cx || ui.cx.hand !== hand) ui.cx = { hand, scenic: scenicSelection(hand), seen: new Set(shownNow), hold: {}, prev: null, lastPhase: d.phase, lastRunout: !!d.runout, queueEnd: 0, boardSeen: idle ? 0 : d.board.length, riverUntil: 0 };
+  if (!ui.cx || ui.cx.hand !== hand) ui.cx = { hand, scenic: scenicSelection(hand,d), seen: new Set(shownNow), hold: {}, prev: null, lastPhase: d.phase, lastRunout: !!d.runout, queueEnd: 0, boardSeen: idle ? 0 : d.board.length, riverUntil: 0 };
   const cx = ui.cx;
   CX.setScenic(cx.scenic);
   // newly shown hands are turned up one at a time on this phone: a lead-in, then each hand, with longer intros for famous hands
@@ -5391,6 +5500,7 @@ function chaosScene(d) {
   const snap = { hand: ui.cx.hand, phase: d.phase, allin: showdownView(d) && !!d.runout, board: idle ? (r && r.board) || [] : d.board.slice(),
     eq: info ? info.eq : null, outs: info ? info.outs : null, shown: Object.keys(cards).map(Number), hands, names, me: mySeat(),
     showdown: d.phase === 'show' || (d.phase === 'reveal' && !d.runout), bestSeat, mucked: Object.keys(idle ? {} : d.mucked).map(Number), result, cards };
+  if (result) { ui.cx.scenic = scenicSelection(ui.cx.hand,d,result); CX.setScenic(ui.cx.scenic); }
   CX.setBubbleLow(snap.allin);
   const moments = CX.scene(ui.cx.prev, snap);
   ui.cx.prev = snap;
@@ -5427,7 +5537,9 @@ function dialogChaosPhone() {
 document.addEventListener('pointerdown', () => { if (chaosLevel()) CX.unlock(); }, true);
 
 function renderGame() {
-  const d = chaosMask(E.describe(game));
+  const described = E.describe(game);
+  applyTableTheme(described);
+  const d = chaosMask(described);
   if (tabLocked(ui.tab, d)) ui.tab = 'table';
   const activeHandScreen = ui.tab === 'table' && d.phase !== 'idle' && (!isMulti() || inHandPlayer(d));
   document.body.classList.toggle('v3-active-hand', activeHandScreen);
@@ -8096,6 +8208,7 @@ function showResults() {
 }
 
 function renderFinal(deleted) {
+  applyTableTheme();
   app.replaceChildren();
   const c = el('div', { className: 'card', id: 'finalCard' });
   c.append(el('div', { className: 'turnbanner' }, 'Game over'));

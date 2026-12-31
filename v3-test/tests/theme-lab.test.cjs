@@ -27,7 +27,7 @@ test('Theme Lab is Firebase-free and blocks runtime connections', () => {
 });
 
 test('Theme Lab exposes every approved tuning control', () => {
-  for (const id of ['theme','treatment','variant','moment','level','art','dark','glow','texture','particles','motion','speed','copy','emoji','reduced','autoCalm','sound','volume','saveConfig','copyConfig','resetConfig']) {
+  for (const id of ['theme','treatment','variant','scenario','storyTone','previousTone','allInsSeen','tableScale','tableArt','moment','level','art','dark','glow','texture','particles','motion','speed','copy','emoji','reduced','autoCalm','sound','volume','saveConfig','copyConfig','resetConfig']) {
     assert.match(html, new RegExp(`id="${id}"`), id);
   }
   assert.match(script, /pokerV3TestThemeLab/);
@@ -48,6 +48,17 @@ test('Casino and Clockwork have three vector and three realistic candidates', ()
     assert.ok(fs.statSync(realWebp).size > 10000, name + ' WebP has content');
     assert.match(script, new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
+});
+
+test('story chapters have themed tables and realistic Wonderland assets', () => {
+  for (const name of ['table-casino.svg','table-clockwork.svg','table-wonderland.svg','wonderland-tea-real.webp','wonderland-queen-real.webp','wonderland-abyss-real.webp']) {
+    assert.ok(fs.existsSync(path.join(root, 'v3', 'themes', name)), name);
+  }
+  assert.ok(fs.existsSync(path.join(root, 'v3', 'src', 'theme-story.js')));
+  assert.match(html, /src\/core\/odds\.js/);
+  assert.match(html, /src\/theme-story\.js/);
+  assert.match(script, /PokerThemeStory/);
+  assert.match(script, /PokerOdds/);
 });
 
 test('stable navigation stays unchanged and V3 Test gains the lab', () => {

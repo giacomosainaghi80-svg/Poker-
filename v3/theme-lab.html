@@ -20,7 +20,10 @@
         <i class="predator predator-one"></i><i class="predator predator-two"></i>
         <i class="machine-ring ring-one"></i><i class="machine-ring ring-two"></i>
         <i class="machine-gear gear-one"></i><i class="machine-gear gear-two"></i>
-        <i class="wonder-eye eye-one"></i><i class="wonder-eye eye-two"></i><i class="wonder-grin"></i>
+        <i class="piston piston-one"></i><i class="piston piston-two"></i><i class="lever"></i>
+        <i class="steam steam-one"></i><i class="steam steam-two"></i><i class="organic-tell"></i><i class="red-oil"></i>
+        <i class="wonder-eye eye-one"></i><i class="wonder-eye eye-two"></i><i class="wonder-grin"></i><i class="wonder-rise"></i>
+        <i class="casino-crystal"></i><i class="casino-chips"></i>
         <i class="decorative-symbol symbol-one">♠</i><i class="decorative-symbol symbol-two">♥</i>
       </div>
 
@@ -56,12 +59,16 @@
           <small id="sceneLabel">PRIVATE TABLE</small>
           <h1 id="sceneTitle">ALL IN</h1>
           <p id="sceneSubtitle">The room has gone quiet.</p>
-          <div class="scene-cards"><b>A♠</b><b class="red">A♥</b></div>
-          <div class="scene-fact" id="sceneFact">2,480 chips · 62% before the river</div>
+          <div class="showdown-pot" id="scenePot">Main pot · 2,480</div>
+          <div class="showdown-players" id="scenePlayers"></div>
+          <div class="showdown-board" id="sceneBoard" aria-label="Scenario board"></div>
+          <div class="showdown-result" id="sceneResult">Two players remain.</div>
+          <div class="scene-fact" id="sceneFact">62% before the river</div>
         </div>
       </section>
 
       <button id="skipScene" type="button" hidden>Skip</button>
+      <div id="storyBadge"><strong id="storyChapter">The Arrival</strong><span id="storyReason">Balanced game · cheerful chapter</span></div>
       <div id="performance" role="status"><strong>-- FPS</strong><span>Full detail</span></div>
       <button id="showControls" type="button">Theme controls</button>
     </section>
@@ -77,9 +84,20 @@
         <label>Variant<select id="variant"><option value="0">1 · The Arrival</option><option value="1">2 · The Sharks</option><option value="2">3 · The High Roller</option><option value="rotate">Rotate automatically</option></select></label>
       </section>
 
+      <section class="control-group story-controls">
+        <h2>Hand story</h2>
+        <label>Scenario<select id="scenario"><option value="balanced">Balanced coin flip</option><option value="short">Short-stack survival</option><option value="cooler">Aces against kings</option><option value="rivalry">Repeated rival · Creator hand</option><option value="multiway">Three-way pressure</option><option value="bustout">Player faces elimination</option></select></label>
+        <label>Chapter selection<select id="storyTone"><option value="auto">Automatic from the game</option><option value="cheerful">Force cheerful</option><option value="mild">Force mild</option><option value="dark">Force dark</option><option value="horror">Force horror</option></select></label>
+        <label>Previous chapter<select id="previousTone"><option value="auto">Use story history</option><option value="cheerful">Cheerful</option><option value="mild">Mild</option><option value="dark">Dark</option><option value="horror">Horror</option></select></label>
+        <label><span>All-ins already seen <output id="allInsSeenOut">4</output></span><input id="allInsSeen" type="range" min="0" max="15" value="4"></label>
+        <label><span>Table size <output id="tableScaleOut">88%</output></span><input id="tableScale" type="range" min="78" max="100" value="88"></label>
+        <label class="toggle"><input id="tableArt" type="checkbox" checked><span>Themed image on the table</span></label>
+        <div class="story-decision"><strong id="decisionTone">Cheerful · The Arrival</strong><span id="decisionWhy">Selected because the game is balanced.</span></div>
+      </section>
+
       <section class="control-group">
         <h2>Moment</h2>
-        <label>Preview<select id="moment"><option value="quiet">Quiet table</option><option value="allin">All-in begins</option><option value="reveal">Cards revealed</option><option value="river">River suspense</option><option value="showdown">Showdown</option><option value="winner">Winner</option></select></label>
+        <label>Preview<select id="moment"><option value="quiet">Quiet table</option><option value="allin">All-in commitment</option><option value="reveal">All-in cards revealed</option><option value="river">River tension</option><option value="showdown">Final showdown</option><option value="winner">Winner and payout</option></select></label>
         <label>Intensity<select id="level"><option value="0">Off</option><option value="1">Mild</option><option value="2">Spicy</option><option value="3">Acid Trip</option></select></label>
         <div class="button-row"><button id="runMoment" type="button" class="primary">Run moment</button><button id="runSequence" type="button">Play full sequence</button></div>
       </section>
@@ -118,6 +136,8 @@
       </section>
     </aside>
   </main>
+  <script src="src/core/odds.js"></script>
+  <script src="src/theme-story.js"></script>
   <script type="module" src="src/theme-lab.js"></script>
 </body>
 </html>

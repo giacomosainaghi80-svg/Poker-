@@ -163,3 +163,49 @@ Escapement ticks, ratchets, servo movement, tuned metal, flywheel acceleration, 
 - The lab and production renderer use no external runtime media.
 - Performance fallback reduces particles first, then nonessential motion, while preserving the world, cards and poker facts.
 - Primary review size: approximately 393 × 852 CSS pixels. Compact review size: 360 × 640. Landscape remains supported.
+
+
+## Context-driven chapter model
+
+Variants are chapters selected from the game, not arbitrary palette changes. Selection is deterministic from shared hand/session facts plus seeded variation, so every phone can make the same choice without a new Firebase event.
+
+Inputs include:
+
+- Number of all-ins already seen.
+- Pot significance relative to median buy-in.
+- Shortest involved stack in big blinds.
+- Whether a player risks elimination or has lost the initial buy-in.
+- Rebuy count, when the game uses rebuys.
+- Equity balance, multi-way pressure and final-hand rarity.
+- River reversals, losses while ahead and repeated losses to the same opponent.
+- Chapters seen recently on this phone.
+
+Tone ladder:
+
+1. **Cheerful:** balanced game, curiosity, luxury, wonder or clean precision.
+2. **Mild:** meaningful all-in and visible pressure without menace.
+3. **Dark:** a short stack, large risk, repeated rivalry, reversal or unusually large pot.
+4. **Horror:** accumulated session history plus meaningful harm, or a long session that has earned the deepest chapter.
+
+The first all-in remains cheerful or mild. Dark normally unlocks after three all-ins, a rebuy, elimination risk or the loss of an initial buy-in. Horror normally needs at least five all-ins plus strong risk, or eight all-ins regardless of rebuys. A deterministic five-percent wildcard after the first all-in may reveal a normally locked dark chapter; when tone continuity allows, it may reveal horror. This keeps rare chapters discoverable in games without rebuys.
+
+Tone continuity is mandatory:
+
+- Horror may move only to horror or dark.
+- Dark may move to horror, dark or mild, never directly to cheerful.
+- Cheerful never jumps directly to horror.
+- Seeded novelty weighting keeps every unlocked tone discoverable and favors chapters seen less often.
+
+The ordinary table remains stable. Flop and turn increase background pressure only. Full scene changes are reserved for all-in commitment, card reveal, river tension, final showdown and payout.
+
+## Restrained organic horror
+
+Clockwork horror is mainly industrial and psychological, but rare details may suggest that the machine is becoming alive:
+
+- A gauge briefly behaves like an eye.
+- A piston joint curls like a finger.
+- Steam resembles breath for a moment.
+- Red oil may resemble a small blood trace.
+- A mechanism may pulse once before returning to exact rhythm.
+
+These details remain brief, stylized and non-graphic. They never cover cards, names, equities, the board, Skip or required controls. They occur only in the horror chapter or its rare wildcard.

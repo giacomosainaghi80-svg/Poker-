@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(__dirname,'..'),pagePath=path.join(root,'v3','cash.html'),core=path.join(root,'v3','src','core');
 const sections=[
- ['odds.js','// ---- engine.js'],['engine.js','// ---- dealer.js'],['dealer.js','// ---- stats.js'],['stats.js','// ---- sync.js'],['sync.js','// ---- backend-firebase.js'],['fake-server.js','</script>\n<script>'],
+ ['odds.js','// ---- engine.js'],['engine.js','// ---- dealer.js'],['dealer.js','// ---- stats.js'],['stats.js','// ---- sync.js'],['sync.js','// ---- backend-firebase.js'],['fake-server.js','</script>\n<script src="src/theme-story.js"></script>\n<script>'],
 ];
 function build(input){
  let page=input;

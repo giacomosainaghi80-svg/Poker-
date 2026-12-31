@@ -1,4 +1,4 @@
-const CACHE = 'poker-score-v3-shell-33';
+const CACHE = 'poker-score-v3-shell-35';
 const SHELL = [
   './',
   './index.html',
@@ -19,6 +19,30 @@ const SHELL = [
   './src/core/dealer.js',
   './src/core/stats.js',
   './src/core/sync.js',
+  './src/theme-story.js',
+  './themes/table-casino.svg',
+  './themes/table-clockwork.svg',
+  './themes/table-wonderland.svg',
+  './themes/casino-arrival-real.webp',
+  './themes/casino-predators-real.webp',
+  './themes/casino-highroller-real.webp',
+  './themes/clockwork-calibration-real.webp',
+  './themes/clockwork-pressure-real.webp',
+  './themes/clockwork-verdict-real.webp',
+  './themes/wonderland-tea-real.webp',
+  './themes/wonderland-queen-real.webp',
+  './themes/wonderland-abyss-real.webp',
+  './themes/wonderland-back.svg',
+  './themes/wonderland-eyes.svg',
+  './themes/wonderland-grin.svg',
+  './themes/wonderland-rise.svg',
+  './themes/casino-back.svg',
+  './themes/casino-spot.svg',
+  './themes/casino-fin.svg',
+  './themes/clockwork-back.svg',
+  './themes/clockwork-ring.svg',
+  './themes/clockwork-orbit.svg',
+  './themes/clockwork-gear.svg',
 ];
 
 self.addEventListener('install', (event) => {

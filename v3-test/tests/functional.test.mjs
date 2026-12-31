@@ -450,6 +450,9 @@ test('All-in Show fixes one selected scenic style for the life of a table', asyn
   assert.match(cash, /setScenic, get scenic\(\)/);
   assert.match(cash, /function scenicStage\(kind, title, subtitle, duration, cards\)/);
   assert.match(cash, /scenicMoment\(m\)/);
+  assert.match(cash, /type: now\.showdown \? 'showreveal' : 'reveal'[\s\S]*cards: now\.cards/);
+  assert.match(cash, /case 'reveal':[\s\S]*scenicStage\('reveal'[\s\S]*m\.cards/);
+  assert.match(cash, /case 'showreveal':[\s\S]*m\.cards/);
   assert.match(cash, /f\.key === 'J5h'/);
   assert.match(cash, /THE CHESHIRE CAT|Cheshire Cat/);
   assert.match(cash, /cx-intro, \.cx-suspense, \.cx-stamp, \.cx-scene/);
@@ -461,4 +464,31 @@ test('All-in Show fixes one selected scenic style for the life of a table', asyn
   assert.match(cash, /CX\.river\(\{ text: PokerOdds\.cardName\(c\)/);
   assert.match(cash, /function riverMs\(lvl, cat, notAllIn\)/);
   assert.match(css, /prefers-reduced-motion:reduce[\s\S]*\.cx-scene/);
+});
+
+test('fixed scenic style skins the ordinary table without changing action safety hierarchy', async () => {
+  const cash=await text('cash.html'),css=await text('cash-v3.css');
+  assert.match(cash,/function applyTableTheme\(\)/);
+  assert.match(cash,/document\.body\.classList\.add\('table-themed', 'table-style-' \+ style, 'table-intensity-' \+ intensity\)/);
+  assert.match(cash,/function clearTableTheme\(\)/);
+  assert.match(cash,/function visualTableStyle\(\)/);
+  for(const style of ['casino','comic','underground','wonderland','arcana','clockwork','grimoire','dystopia']) assert.match(css,new RegExp('body\\.table-style-'+style));
+  assert.match(css,/body\.table-themed \.toprow/);
+  assert.match(css,/body\.table-themed \.pc\.back/);
+  assert.match(css,/body\.table-themed #btnFold[\s\S]*rgba\(168,56,53/);
+  assert.match(css,/body\.table-themed #btnCheck,body\.table-themed #btnCall[\s\S]*#e5eee9/);
+  assert.match(css,/prefers-reduced-motion:reduce[\s\S]*body\.table-themed/);
+});
+
+
+test('table style starts at Mild and scales with local intensity', async()=>{
+  const cash=await text('cash.html'),css=await text('cash-v3.css');
+  assert.match(cash,/!game\.dealt \|\| !\(game\.chaos > 0\)/);
+  assert.match(cash,/table-intensity-' \+ intensity/);
+  assert.match(cash,/Math\.max\(0, Math\.min\(3, chaosPick\(\)\)\)/);
+  assert.match(css,/body\.table-intensity-0[\s\S]*animation:none/);
+  assert.match(css,/body\.table-intensity-1 \.toprow::before[\s\S]*opacity:\.22/);
+  assert.match(css,/body\.table-intensity-2 \.toprow::before[\s\S]*opacity:\.4/);
+  assert.match(css,/body\.table-intensity-3 \.toprow::before[\s\S]*opacity:\.58/);
+  assert.match(css,/prefers-reduced-motion:reduce[\s\S]*table-intensity-3/);
 });

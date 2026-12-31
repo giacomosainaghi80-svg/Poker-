@@ -838,3 +838,231 @@ body.cx-style-dystopia { --scenic-border:#ff334f;--scenic-panel:#20242b; }
 @keyframes atmoGlitch { 50%{translate:18px 3px;filter:hue-rotate(80deg)} }
 
 @media (prefers-reduced-motion:reduce) { .cx-atmo,.cx-theme-beat { display:none; } body.cx-scenic-active { transition:none; } }
+
+
+/* Immersive table skins: the chosen style changes the whole table while control meaning and geometry stay fixed. */
+body.table-themed { --gold:var(--theme-accent,#e9bd62); background:var(--theme-page,#030806) !important; background-size:180% 180% !important; animation:tableThemeDrift 22s ease-in-out infinite alternate; }
+body.table-themed .topbar { color:var(--theme-muted,#aab5af); }
+body.table-themed .topbar .title { color:var(--theme-fg,#f7f4ea);text-shadow:0 0 16px color-mix(in srgb,var(--theme-accent) 35%,transparent); }
+body.table-themed .toprow { position:relative;isolation:isolate;background:var(--theme-felt) !important;border-color:color-mix(in srgb,var(--theme-accent) 44%,transparent);box-shadow:inset 0 0 0 5px var(--theme-rail),inset 0 0 46px rgba(0,0,0,.38),0 14px 38px rgba(0,0,0,.3); }
+body.table-themed .toprow::before { content:"";position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.34;background:var(--theme-motion);background-size:160% 160%;animation:tableSurfaceFlow 16s linear infinite; }
+body.table-themed .toprow>* { position:relative;z-index:1; }
+body.table-themed .card:not(.toprow) { background:var(--theme-panel);border-color:color-mix(in srgb,var(--theme-accent) 20%,transparent); }
+body.table-themed .seat { background:var(--theme-seat);border-color:color-mix(in srgb,var(--theme-accent) 18%,transparent);box-shadow:inset 0 0 18px rgba(0,0,0,.12); }
+body.table-themed .seat.me { background:var(--theme-me);border-color:color-mix(in srgb,var(--theme-accent) 46%,transparent); }
+body.table-themed .bar { background:var(--theme-bar);border-top-color:color-mix(in srgb,var(--theme-accent) 42%,transparent);box-shadow:inset 0 2px 0 color-mix(in srgb,var(--theme-accent) 20%,transparent),0 -14px 36px rgba(0,0,0,.28); }
+body.table-themed .raisebox,body.table-themed .mycards .cardstack { background:var(--theme-deep);border-color:color-mix(in srgb,var(--theme-accent) 24%,transparent); }
+body.table-themed #tabs button { background:var(--theme-deep);border-color:color-mix(in srgb,var(--theme-accent) 18%,transparent);color:var(--theme-muted); }
+body.table-themed #tabs button.on { background:color-mix(in srgb,var(--theme-accent) 18%,var(--theme-deep));border-color:var(--theme-accent);color:var(--theme-highlight);box-shadow:inset 0 -3px 0 var(--theme-accent),0 0 18px color-mix(in srgb,var(--theme-accent) 22%,transparent); }
+body.table-themed .potrow .pot,body.table-themed .handname,body.table-themed .state { color:var(--theme-highlight);text-shadow:0 0 16px color-mix(in srgb,var(--theme-accent) 42%,transparent); }
+body.table-themed .dialbox circle:first-of-type { fill:var(--theme-deep);stroke:color-mix(in srgb,var(--theme-accent) 42%,transparent); }
+body.table-themed .pc.back { background:var(--theme-cardback);border-color:var(--theme-cardedge);box-shadow:0 4px 14px rgba(0,0,0,.42),inset 0 0 0 2px color-mix(in srgb,var(--theme-cardedge) 35%,transparent); }
+body.table-themed #btnFold,body.table-themed #btnAllIn,body.table-themed button.danger { background:rgba(168,56,53,.42);border-color:rgba(239,117,111,.38);color:#ffb6b0; }
+body.table-themed #btnCheck,body.table-themed #btnCall { background:#e5eee9;color:#07130f;border-color:rgba(255,255,255,.4); }
+body.table-themed #btnRaise { background:color-mix(in srgb,var(--theme-accent) 15%,#111);border-color:color-mix(in srgb,var(--theme-accent) 48%,transparent);color:var(--theme-highlight); }
+@keyframes tableThemeDrift { from{background-position:0% 0%} to{background-position:100% 100%} }
+@keyframes tableSurfaceFlow { to{transform:translate3d(8%,5%,0) rotate(8deg)} }
+
+/* Casino broadcast */
+body.table-style-casino { --theme-accent:#e9bd62;--theme-highlight:#ffe7a0;--theme-fg:#fff8e8;--theme-muted:#c8bd9e;--theme-page:radial-gradient(circle at 50% -10%,#0b6848 0,#031a12 45%,#020806 78%);--theme-felt:radial-gradient(ellipse at 45% 48%,#159267,#075037 66%,#02291c);--theme-motion:linear-gradient(110deg,transparent 28%,rgba(255,238,181,.22) 48%,transparent 64%),repeating-radial-gradient(ellipse,rgba(255,255,255,.035) 0 1px,transparent 1px 6px);--theme-rail:rgba(78,39,15,.48);--theme-panel:linear-gradient(145deg,rgba(25,43,35,.97),rgba(7,18,14,.98));--theme-seat:rgba(13,35,27,.96);--theme-me:#123e2d;--theme-bar:linear-gradient(#183429,#06100c);--theme-deep:#07150f;--theme-cardback:repeating-linear-gradient(45deg,#5b1017 0 7px,#d9b86b 7px 10px,#851b26 10px 17px);--theme-cardedge:#f0d38c; }
+/* Comic poker */
+body.table-style-comic { --theme-accent:#ffe047;--theme-highlight:#fff176;--theme-fg:#fff;--theme-muted:#d6cce5;--theme-page:radial-gradient(circle,rgba(255,255,255,.07) 0 2px,transparent 2px) 0 0/13px 13px,linear-gradient(135deg,#391050,#151025 62%,#07060c);--theme-felt:radial-gradient(circle,rgba(0,0,0,.22) 0 2px,transparent 2px) 0 0/10px 10px,linear-gradient(145deg,#7a28a0,#40155f);--theme-motion:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,224,71,.16) 0 7deg,transparent 7deg 17deg);--theme-rail:#111;--theme-panel:linear-gradient(145deg,rgba(70,29,88,.98),rgba(22,12,35,.98));--theme-seat:#2b1639;--theme-me:#4a205e;--theme-bar:linear-gradient(#321743,#0c0712);--theme-deep:#170b20;--theme-cardback:radial-gradient(circle,#ffe047 0 2px,transparent 2px) 0 0/8px 8px,#6b20a0;--theme-cardedge:#fff; }
+body.table-style-comic .seat,body.table-style-comic .card:not(.toprow),body.table-style-comic .bar { border-width:2px;box-shadow:5px 5px 0 rgba(0,0,0,.35); }
+/* Underground */
+body.table-style-underground { --theme-accent:#00f5d4;--theme-highlight:#8ffff0;--theme-fg:#e9ffff;--theme-muted:#9dc4c8;--theme-page:repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,255,255,.018) 3px 4px),radial-gradient(circle at 50% 10%,#12303c,#03080b 68%);--theme-felt:linear-gradient(145deg,#123c46,#06151c 72%);--theme-motion:linear-gradient(transparent 43%,rgba(0,245,212,.32) 49%,transparent 55%),linear-gradient(90deg,transparent 49%,rgba(255,43,214,.12) 50%,transparent 51%);--theme-rail:rgba(0,245,212,.26);--theme-panel:linear-gradient(145deg,rgba(10,38,45,.98),rgba(3,13,18,.98));--theme-seat:#0a252c;--theme-me:#10353b;--theme-bar:linear-gradient(#0c2c31,#030b0d);--theme-deep:#031114;--theme-cardback:repeating-linear-gradient(90deg,#07151b 0 5px,#00a894 5px 7px,#07151b 7px 12px,#b41b91 12px 14px);--theme-cardedge:#00f5d4; }
+/* Wonderland */
+body.table-style-wonderland { --theme-accent:#d86cff;--theme-highlight:#aaffef;--theme-fg:#fff5ff;--theme-muted:#cbb4da;--theme-page:conic-gradient(from 35deg at 50% 15%,#2e1746,#123449,#561d55,#2e1746);--theme-felt:repeating-conic-gradient(from 45deg at 50% 50%,#54236e 0 12deg,#173f51 12deg 24deg);--theme-motion:radial-gradient(circle at 50% 50%,transparent 0 17%,rgba(216,108,255,.33) 18% 20%,transparent 21% 33%,rgba(143,255,234,.2) 34% 36%,transparent 37%);--theme-rail:rgba(216,108,255,.3);--theme-panel:linear-gradient(145deg,rgba(52,27,71,.98),rgba(18,14,35,.98));--theme-seat:#301c3d;--theme-me:#3b2a57;--theme-bar:linear-gradient(#321c46,#0c0815);--theme-deep:#170d25;--theme-cardback:repeating-linear-gradient(45deg,#5b2875 0 8px,#82e8d7 8px 12px,#2a193c 12px 20px);--theme-cardedge:#dffef8; }
+/* Midnight Arcana */
+body.table-style-arcana { --theme-accent:#b994ff;--theme-highlight:#ffe5a3;--theme-fg:#fbf8ff;--theme-muted:#bcb2d3;--theme-page:radial-gradient(circle at 20% 20%,rgba(255,255,255,.45) 0 1px,transparent 2px) 0 0/83px 83px,radial-gradient(circle at 50% 5%,#32205e,#070716 65%);--theme-felt:radial-gradient(circle at 50% 42%,#423170,#171232 72%);--theme-motion:conic-gradient(from 0deg at 50% 50%,transparent 0 10deg,rgba(185,148,255,.19) 10deg 12deg,transparent 12deg 30deg);--theme-rail:rgba(255,229,163,.24);--theme-panel:linear-gradient(145deg,rgba(31,24,60,.98),rgba(8,8,24,.98));--theme-seat:#201a3c;--theme-me:#302552;--theme-bar:linear-gradient(#201944,#080816);--theme-deep:#0c0a22;--theme-cardback:radial-gradient(circle at 50% 45%,#ffe5a3 0 4px,transparent 5px),conic-gradient(#221944,#6d4ca8,#221944);--theme-cardedge:#ffe5a3; }
+/* Clockwork */
+body.table-style-clockwork { --theme-accent:#f0b44d;--theme-highlight:#fff0bd;--theme-fg:#fff7e0;--theme-muted:#cbb990;--theme-page:repeating-linear-gradient(90deg,rgba(255,255,255,.016) 0 2px,transparent 2px 8px),radial-gradient(circle at 50% 10%,#5b421f,#120d07 68%);--theme-felt:radial-gradient(circle,#6b4a22,#24170c 74%);--theme-motion:repeating-conic-gradient(from 0deg at 50% 50%,rgba(240,180,77,.21) 0 4deg,transparent 4deg 20deg);--theme-rail:rgba(240,180,77,.34);--theme-panel:linear-gradient(145deg,rgba(61,42,21,.98),rgba(20,14,8,.98));--theme-seat:#382817;--theme-me:#4a351c;--theme-bar:linear-gradient(#352617,#100b07);--theme-deep:#171008;--theme-cardback:repeating-linear-gradient(90deg,#291b0e 0 8px,#b77c27 8px 11px,#503214 11px 19px);--theme-cardedge:#f0c36c; }
+/* Elemental Grimoire */
+body.table-style-grimoire { --theme-accent:#75f4c8;--theme-highlight:#d7ff94;--theme-fg:#f9f8ff;--theme-muted:#b9b0d1;--theme-page:conic-gradient(from 10deg at 50% 15%,#30185d,#12394c,#552139,#1c4b2d,#30185d);--theme-felt:conic-gradient(from 20deg at 50% 50%,#4c2160,#1b4960,#693044,#28583b,#4c2160);--theme-motion:radial-gradient(circle at 50% 50%,transparent 0 20%,rgba(117,244,200,.28) 21% 22%,transparent 23% 35%,rgba(255,204,102,.18) 36% 38%,transparent 39%);--theme-rail:rgba(117,244,200,.28);--theme-panel:linear-gradient(145deg,rgba(38,25,73,.98),rgba(11,9,31,.98));--theme-seat:#281b48;--theme-me:#31305a;--theme-bar:linear-gradient(#241a46,#0b091c);--theme-deep:#110d29;--theme-cardback:conic-gradient(from 45deg,#7c5cff,#75f4c8,#ffcc66,#ff5a68,#7c5cff);--theme-cardedge:#e8ffbb; }
+/* Dystopian Signal */
+body.table-style-dystopia { --theme-accent:#ff334f;--theme-highlight:#ffe95c;--theme-fg:#f7f7f4;--theme-muted:#aeb3ba;--theme-page:repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,255,255,.025) 3px 4px),linear-gradient(#171b22,#040506 72%);--theme-felt:linear-gradient(145deg,#30353d,#11141a 72%);--theme-motion:repeating-linear-gradient(0deg,transparent 0 11px,rgba(255,51,79,.19) 11px 14px,transparent 14px 30px);--theme-rail:rgba(255,51,79,.3);--theme-panel:linear-gradient(145deg,rgba(38,42,49,.98),rgba(10,11,14,.98));--theme-seat:#20242b;--theme-me:#302831;--theme-bar:linear-gradient(#24282e,#08090b);--theme-deep:#0d0f12;--theme-cardback:repeating-linear-gradient(135deg,#111 0 10px,#ffe95c 10px 18px,#111 18px 28px,#ff334f 28px 31px);--theme-cardedge:#ffe95c; }
+body.table-style-dystopia .toprow,body.table-style-dystopia .seat { border-radius:5px; }
+
+@media (prefers-reduced-motion:reduce) { body.table-themed,body.table-themed .toprow::before { animation:none !important; } }
+
+@media (max-width:380px) { body.table-themed .seats.cols3 .seat.tile .tbot .st { font-size:9px;letter-spacing:-.02em; } }
+
+@media (max-width:380px) { body.v3-active-hand.table-themed .toprow .lastact { font-size:11px;margin-top:1px;line-height:1.15; } }
+
+/* Intensity controls depth, while the selected style remains the table identity from Mild upward. */
+body.table-intensity-0 { animation:none; }
+body.table-intensity-0 .toprow::before { opacity:.1;animation:none; }
+body.table-intensity-1 { animation-duration:28s; }
+body.table-intensity-1 .toprow::before { opacity:.22;animation-duration:22s; }
+body.table-intensity-2 { animation-duration:16s; }
+body.table-intensity-2 .toprow::before { opacity:.4;animation-duration:12s; }
+body.table-intensity-2 .seat,body.table-intensity-2 .card:not(.toprow) { box-shadow:inset 0 0 18px rgba(0,0,0,.16),0 0 16px color-mix(in srgb,var(--theme-accent) 10%,transparent); }
+body.table-intensity-3 { animation-duration:9s; }
+body.table-intensity-3 .toprow::before { opacity:.58;animation-duration:6s; }
+body.table-intensity-3 .toprow { box-shadow:inset 0 0 0 5px var(--theme-rail),inset 0 0 55px rgba(0,0,0,.42),0 0 32px color-mix(in srgb,var(--theme-accent) 28%,transparent),0 16px 40px rgba(0,0,0,.34); }
+body.table-intensity-3 .seat,body.table-intensity-3 .card:not(.toprow) { box-shadow:inset 0 0 22px rgba(0,0,0,.2),0 0 19px color-mix(in srgb,var(--theme-accent) 16%,transparent); }
+body.table-intensity-3 .bar { box-shadow:inset 0 2px 0 color-mix(in srgb,var(--theme-accent) 34%,transparent),0 -16px 40px rgba(0,0,0,.34); }
+@media (prefers-reduced-motion:reduce) { body.table-intensity-1,body.table-intensity-2,body.table-intensity-3,body.table-intensity-1 .toprow::before,body.table-intensity-2 .toprow::before,body.table-intensity-3 .toprow::before { animation:none !important; } }
+
+/* ==== Table worlds (Wonderland, Private Casino, Clockwork) ====================================
+   Spec: v3/THEME_WORLDS_SPEC.md. Art: v3/themes/*.svg, drawn by tools/make-theme-art.js.
+   One continuous scene sits behind the whole table (#tableArt, fixed, under #app, never takes taps);
+   the felt and the bottom bar of these worlds are partly see-through so the world shows behind them.
+   TUNE HERE: --ta-art (how strong the backdrop is), --ta-motion (motion layers), --ta-speed (1 = normal,
+   bigger = slower), --ta-veil (darkening over the art so cards and numbers stay readable). */
+#tableArt { position:fixed; inset:0; z-index:-1; overflow:hidden; pointer-events:none; contain:strict; --ta-art:.9; --ta-motion:.75; --ta-speed:1; --ta-veil:.28; }
+#tableArt > i { position:absolute; display:block; background:no-repeat center/contain; opacity:var(--ta-motion); will-change:transform,opacity; animation-duration:calc(var(--ta-dur,20s) * var(--ta-speed)); animation-iteration-count:infinite; animation-timing-function:ease-in-out; }
+#tableArt > i.ta-back { inset:0; opacity:var(--ta-art); background-size:cover; background-position:50% 30%; animation:none; will-change:auto; }
+#tableArt::after { content:""; position:absolute; inset:0; background:rgba(0,0,0,var(--ta-veil)); }
+body.table-intensity-0 #tableArt { --ta-motion:.45; } body.table-intensity-0 #tableArt > i { animation-play-state:paused; }
+body.table-intensity-1 #tableArt { --ta-speed:1.35; --ta-motion:.62; }
+body.table-intensity-2 #tableArt { --ta-speed:1; --ta-motion:.78; }
+body.table-intensity-3 #tableArt { --ta-speed:.65; --ta-motion:.9; --ta-veil:.2; }
+body.cx-scenic-active #tableArt { --ta-speed:.55; --ta-motion:1; --ta-veil:.14; }          /* building state during the All-in Show */
+@media (prefers-reduced-motion:reduce) { #tableArt > i { animation:none !important; } }
+
+/* Wonderland: the beautiful wrongness. Eyes arrive before the Cat, the grin outlasts it, cards fall upward. */
+body.table-style-wonderland { --theme-accent:#4ff2dc;--theme-highlight:#efe1c4;--theme-fg:#fbf3ff;--theme-muted:#c9b8d6;--theme-page:linear-gradient(#0a1230,#3a1d4a 55%,#1a0b22);--theme-felt:radial-gradient(ellipse at 50% 40%,rgba(58,29,74,.5),rgba(10,18,48,.72) 70%,rgba(18,9,26,.86));--theme-motion:repeating-conic-gradient(from 45deg at 50% 120%,rgba(239,225,196,.06) 0 6deg,transparent 6deg 12deg);--theme-rail:rgba(163,23,58,.42);--theme-panel:linear-gradient(145deg,rgba(36,16,46,.9),rgba(10,18,48,.92));--theme-seat:rgba(36,16,46,.88);--theme-me:rgba(58,29,74,.94);--theme-bar:linear-gradient(rgba(36,16,46,.7),rgba(10,8,22,.88));--theme-deep:#12091a;--theme-cardback:repeating-linear-gradient(45deg,#24102e 0 8px,#a3173a 8px 11px,#24102e 11px 16px,#efe1c4 16px 18px);--theme-cardedge:#efe1c4; }
+#tableArt[data-world=wonderland] > i.ta-back { background-image:url(themes/wonderland-back.svg); }
+#tableArt[data-world=wonderland] > i.ta-m1 { left:50%; top:9%; width:min(72vw,440px); aspect-ratio:3; margin-left:calc(min(72vw,440px) / -2); background-image:url(themes/wonderland-eyes.svg); --ta-dur:14s; animation-name:taWonderEyes; }
+#tableArt[data-world=wonderland] > i.ta-m2 { left:50%; top:17%; width:min(66vw,400px); aspect-ratio:2.77; margin-left:calc(min(66vw,400px) / -2); background-image:url(themes/wonderland-grin.svg); --ta-dur:14s; animation-name:taWonderGrin; }
+#tableArt[data-world=wonderland] > i.ta-m3 { left:0; right:0; top:0; height:200%; background:url(themes/wonderland-rise.svg) 50% 0/100% 50% repeat-y; --ta-dur:70s; animation-name:taRise; animation-timing-function:linear; }
+@keyframes taWonderEyes { 0%,8%{opacity:0;transform:scale(.92)} 18%,52%{opacity:var(--ta-motion);transform:scale(1)} 55%{opacity:var(--ta-motion);transform:scaleY(.08)} 58%,64%{opacity:var(--ta-motion);transform:scale(1)} 74%,100%{opacity:0;transform:scale(1.04)} }
+@keyframes taWonderGrin { 0%,26%{opacity:0;transform:translateY(6px) scaleX(.85)} 40%,88%{opacity:var(--ta-motion);transform:none} 100%{opacity:0;transform:translateY(-4px) scaleX(1.06)} }
+@keyframes taRise { from{transform:translateY(0)} to{transform:translateY(-50%)} }
+
+/* Private Casino: you made it, so did the sharks. Quiet light, heavy chips, fins at the edge of the dark. */
+body.table-style-casino { --theme-accent:#d9b56a;--theme-highlight:#f6e3b0;--theme-fg:#f6efe0;--theme-muted:#c2b79c;--theme-page:linear-gradient(#03050a,#0c1722 45%,#06070a 47%,#101114);--theme-felt:radial-gradient(ellipse at 50% 46%,rgba(20,92,67,.7),rgba(13,74,53,.78) 62%,rgba(5,27,20,.9));--theme-motion:linear-gradient(100deg,transparent 30%,rgba(255,236,190,.14) 48%,transparent 62%);--theme-rail:rgba(90,16,24,.62);--theme-panel:linear-gradient(145deg,rgba(16,17,20,.92),rgba(6,7,10,.94));--theme-seat:rgba(14,16,19,.9);--theme-me:rgba(40,16,20,.94);--theme-bar:linear-gradient(rgba(16,17,20,.74),rgba(6,7,10,.9));--theme-deep:#06070a;--theme-cardback:repeating-linear-gradient(45deg,#3d0b12 0 7px,#d9b56a 7px 9px,#5a1018 9px 16px);--theme-cardedge:#d9b56a; }
+#tableArt[data-world=casino] > i.ta-back { background-image:url(themes/casino-back.svg); }
+#tableArt[data-world=casino] > i.ta-m1 { left:50%; top:-2%; width:min(56vw,330px); height:105%; margin-left:calc(min(56vw,330px) / -2); background-size:100% 100%; transform-origin:50% 0; background-image:url(themes/casino-spot.svg); --ta-dur:18s; animation-name:taCasinoSpot; }
+#tableArt[data-world=casino] > i.ta-m2 { left:-6%; bottom:9%; width:min(34vw,200px); aspect-ratio:1.25; background-image:url(themes/casino-fin.svg); --ta-dur:26s; animation-name:taFinLeft; }
+#tableArt[data-world=casino] > i.ta-m3 { right:-6%; bottom:20%; width:min(26vw,160px); aspect-ratio:1.25; background-image:url(themes/casino-fin.svg); transform:scaleX(-1); --ta-dur:33s; animation-name:taFinRight; }
+@keyframes taCasinoSpot { 0%{transform:rotate(-17deg)} 50%{transform:rotate(15deg)} 100%{transform:rotate(-17deg)} }
+@keyframes taFinLeft { 0%{transform:translate(0,6px)} 45%{transform:translate(38vw,0)} 55%{transform:translate(38vw,10px)} 100%{transform:translate(0,6px)} }
+@keyframes taFinRight { 0%{transform:scaleX(-1) translate(0,0)} 50%{transform:scaleX(-1) translate(30vw,8px)} 100%{transform:scaleX(-1) translate(0,0)} }
+
+/* Clockwork: the machine knows the odds. Nested rings at different ratios; a small person inside. */
+body.table-style-clockwork { --theme-accent:#c8892f;--theme-highlight:#9fe3ea;--theme-fg:#efe6d2;--theme-muted:#a9b3ba;--theme-page:radial-gradient(circle at 50% 32%,#131a22,#07090c 60%,#030406);--theme-felt:radial-gradient(circle at 50% 50%,rgba(42,26,10,.6),rgba(10,8,6,.78) 60%,rgba(7,9,12,.9));--theme-motion:repeating-conic-gradient(from 0deg at 50% 50%,rgba(200,137,47,.12) 0 3deg,transparent 3deg 15deg);--theme-rail:rgba(35,56,74,.7);--theme-panel:linear-gradient(145deg,rgba(19,26,34,.92),rgba(7,9,12,.94));--theme-seat:rgba(19,26,34,.9);--theme-me:rgba(35,56,74,.94);--theme-bar:linear-gradient(rgba(19,26,34,.72),rgba(7,9,12,.9));--theme-deep:#07090c;--theme-cardback:repeating-linear-gradient(90deg,#131a22 0 7px,#c8892f 7px 9px,#23384a 9px 15px);--theme-cardedge:#f0c36c; }
+#tableArt[data-world=clockwork] > i.ta-back { background-image:url(themes/clockwork-back.svg); }
+#tableArt[data-world=clockwork] > i.ta-m1 { left:50%; top:34%; width:min(106vw,52vh); aspect-ratio:1; margin:calc(min(106vw,52vh) / -2) 0 0 calc(min(106vw,52vh) / -2); background-image:url(themes/clockwork-ring.svg); --ta-dur:240s; animation-name:taTurn; animation-timing-function:steps(240); }
+#tableArt[data-world=clockwork] > i.ta-m2 { left:50%; top:34%; width:min(74vw,36vh); aspect-ratio:1; margin:calc(min(74vw,36vh) / -2) 0 0 calc(min(74vw,36vh) / -2); background-image:url(themes/clockwork-orbit.svg); --ta-dur:55s; animation-name:taTurnBack; animation-timing-function:linear; }
+#tableArt[data-world=clockwork] > i.ta-m3 { left:-14vw; top:44%; width:min(42vw,26vh); aspect-ratio:1; background-image:url(themes/clockwork-gear.svg); --ta-dur:34s; animation-name:taTurn; animation-timing-function:linear; }
+#tableArt[data-world=clockwork] > i.ta-m4 { right:-10vw; top:56%; width:min(30vw,18vh); aspect-ratio:1; background-image:url(themes/clockwork-gear.svg); --ta-dur:24.3s; animation-name:taTurnBack; animation-timing-function:linear; }
+@keyframes taTurn { to{transform:rotate(360deg)} }
+@keyframes taTurnBack { to{transform:rotate(-360deg)} }
+@media (orientation:landscape) {
+  #tableArt[data-world=wonderland] > i.ta-m1 { top:4%; } #tableArt[data-world=wonderland] > i.ta-m2 { top:20%; }
+  #tableArt[data-world=clockwork] > i.ta-m1,#tableArt[data-world=clockwork] > i.ta-m2 { top:42%; }
+  #tableArt[data-world=clockwork] > i.ta-m3 { left:-4vw; top:30%; } #tableArt[data-world=clockwork] > i.ta-m4 { right:-2vw; top:52%; }
+}
+/* The world's own surfaces: let it show through the felt and the bar; keep text crisp. */
+body.table-world #app > .toprow,body.table-world .toprow { backdrop-filter:none; }
+body.table-world .toprow::before { opacity:.18; }
+body.table-world .toprow .potcard,body.table-world .toprow .pot { text-shadow:0 2px 12px rgba(0,0,0,.85); }
+body.table-world .bar { backdrop-filter:blur(2px); -webkit-backdrop-filter:blur(2px); }
+
+/* ---- the same worlds as the full-screen All-in Show stage (bigger, brighter, with one climax each) */
+.cx-scene .scene-world { position:absolute; inset:0; z-index:0; pointer-events:none; overflow:hidden; }
+.cx-scene .scene-world > * { position:absolute; display:block; background:no-repeat center/contain; }
+.cx-scene .scene-world > *.ta-back { inset:0; background-size:cover; background-position:50% 30%; opacity:.95; }
+.cx-scene.scene-wonderland,.cx-scene.scene-casino,.cx-scene.scene-clockwork { background:#05040a; }
+.cx-scene.scene-wonderland::before,.cx-scene.scene-wonderland::after,.cx-scene.scene-clockwork::before { opacity:.35; }
+.scene-wonderland .scene-world > *.ta-back { background-image:url(themes/wonderland-back.svg); }
+.scene-wonderland .scene-world > *.ta-m1 { left:50%; top:16%; width:min(86vw,520px); aspect-ratio:3; transform:translateX(-50%); background-image:url(themes/wonderland-eyes.svg); animation:sceneEyes var(--ms) ease-out both; }
+.scene-wonderland .scene-world > *.ta-m2 { left:50%; top:27%; width:min(80vw,480px); aspect-ratio:2.77; transform:translateX(-50%); background-image:url(themes/wonderland-grin.svg); animation:sceneGrin var(--ms) ease-out both; }
+.scene-wonderland .scene-world > *.ta-m3 { left:0; right:0; top:0; height:200%; background:url(themes/wonderland-rise.svg) 50% 0/100% 50% repeat-y; animation:taRise 9s linear infinite; opacity:.9; }
+.scene-wonderland .scene-cat,.scene-wonderland .scene-hole { display:none; }
+.scene-wonderland.creator-cat .scene-world > *.ta-m1 { top:10%; width:min(118vw,720px); }
+.scene-wonderland.creator-cat .scene-world > *.ta-m2 { top:25%; width:min(110vw,660px); }
+.scene-wonderland .scene-soldier { background:#efe1c4; color:#a3173a; border-color:#12091a; }
+.scene-wonderland .scene-label { color:#12091a; background:#efe1c4; box-shadow:5px 5px 0 #a3173a; }
+.scene-wonderland .scene-card { box-shadow:-8px 0 30px rgba(79,242,220,.7),8px 0 30px rgba(163,23,58,.7),0 16px 40px #000; }
+@keyframes sceneEyes { 0%{opacity:0;transform:translateX(-50%) scale(.6)} 22%,60%{opacity:1;transform:translateX(-50%) scale(1)} 64%{transform:translateX(-50%) scaleY(.1)} 68%{transform:translateX(-50%) scale(1)} 86%,100%{opacity:0;transform:translateX(-50%) scale(1.08)} }
+@keyframes sceneGrin { 0%,30%{opacity:0;transform:translateX(-50%) scaleX(.7)} 48%,100%{opacity:1;transform:translateX(-50%) scaleX(1)} }
+.scene-casino .scene-world > *.ta-back { background-image:url(themes/casino-back.svg); }
+.scene-casino .scene-world > *.ta-m1 { left:50%; top:-4%; width:min(70vw,400px); height:108%; margin-left:calc(min(70vw,400px) / -2); background-size:100% 100%; transform-origin:50% 0; background-image:url(themes/casino-spot.svg); animation:sceneSpot var(--ms) cubic-bezier(.3,.8,.25,1) both; }
+.scene-casino .scene-world > *.ta-m2 { left:-8%; bottom:10%; width:min(40vw,240px); aspect-ratio:1.25; background-image:url(themes/casino-fin.svg); animation:sceneFin var(--ms) ease-in-out both; }
+.scene-casino .scene-world > *.ta-m3 { right:-8%; bottom:22%; width:min(30vw,180px); aspect-ratio:1.25; background-image:url(themes/casino-fin.svg); animation:sceneFin2 var(--ms) ease-in-out both; }
+.scene-casino .scene-spot { display:none; }
+.scene-casino .scene-table { opacity:.55; border-color:rgba(217,181,106,.7); }
+.scene-casino.scene-final .scene-world::after { content:""; position:absolute; left:50%; top:58%; width:min(90vw,520px); height:min(30vw,170px); transform:translate(-50%,-50%); border-radius:50%; background:radial-gradient(ellipse,rgba(255,226,150,.55),rgba(217,181,106,.12) 55%,transparent 72%); animation:scenePool var(--ms) ease-out both; }
+@keyframes sceneSpot { 0%{transform:rotate(-26deg);opacity:.2} 55%{transform:rotate(9deg);opacity:1} 75%,100%{transform:rotate(0deg);opacity:1} }
+@keyframes sceneFin { 0%{transform:translateX(0)} 100%{transform:translateX(26vw)} }
+@keyframes sceneFin2 { 0%{transform:scaleX(-1) translateX(0)} 100%{transform:scaleX(-1) translateX(22vw)} }
+@keyframes scenePool { 0%,40%{opacity:0;transform:translate(-50%,-50%) scale(.4)} 70%,100%{opacity:1;transform:translate(-50%,-50%) scale(1)} }
+.scene-clockwork .scene-world > *.ta-back { background-image:url(themes/clockwork-back.svg); }
+.scene-clockwork .scene-world > *.ta-m1 { left:50%; top:34%; width:min(110vw,56vh); aspect-ratio:1; margin:calc(min(110vw,56vh) / -2) 0 0 calc(min(110vw,56vh) / -2); background-image:url(themes/clockwork-ring.svg); animation:sceneRing var(--ms) cubic-bezier(.5,0,.1,1) both; }
+.scene-clockwork .scene-world > *.ta-m2 { left:50%; top:34%; width:min(78vw,40vh); aspect-ratio:1; margin:calc(min(78vw,40vh) / -2) 0 0 calc(min(78vw,40vh) / -2); background-image:url(themes/clockwork-orbit.svg); animation:taTurnBack 4s linear infinite; }
+.scene-clockwork .scene-world > *.ta-m3 { left:-12vw; top:46%; width:min(46vw,28vh); aspect-ratio:1; background-image:url(themes/clockwork-gear.svg); animation:taTurn 3s linear infinite; }
+.scene-clockwork .scene-world > *.ta-m4 { right:-8vw; top:58%; width:min(32vw,20vh); aspect-ratio:1; background-image:url(themes/clockwork-gear.svg); animation:taTurnBack 2.15s linear infinite; }
+.scene-clockwork .scene-machine { display:none; }
+.scene-clockwork .scene-shutter { background:repeating-linear-gradient(0deg,#131a22 0 9px,#c8892f 9px 11px,#07090c 11px 20px); border-bottom-color:#9fe3ea; }
+.scene-clockwork .scene-gear { border-color:#c8892f; box-shadow:0 0 0 5px #23384a,inset 0 0 0 8px #07090c; }
+.scene-clockwork .scene-title { text-shadow:0 4px 0 #23384a,0 0 25px rgba(159,227,234,.6); }
+@keyframes sceneRing { 0%{transform:rotate(0)} 80%{transform:rotate(300deg)} 84%{transform:rotate(292deg)} 88%,100%{transform:rotate(296deg)} }   /* spins, overshoots, locks */
+@media (prefers-reduced-motion:reduce) { .cx-scene .scene-world > * { animation:none !important; } }
+
+
+/* ==== Story-driven immersive worlds (stable V3 candidate) ==================================== */
+body.table-world .toprow { width:88%;margin-left:auto;margin-right:auto;background-repeat:no-repeat!important;background-position:center!important;background-size:cover!important;transition:width .25s ease,filter .35s ease; }
+body.table-style-casino .toprow { background-image:linear-gradient(rgba(0,0,0,.16),rgba(0,0,0,.28)),url(themes/table-casino.svg)!important;border-radius:48%; }
+body.table-style-clockwork .toprow { background-image:linear-gradient(rgba(0,0,0,.2),rgba(0,0,0,.34)),url(themes/table-clockwork.svg)!important;border-radius:50%;box-shadow:inset 0 0 0 7px rgba(38,59,76,.82),inset 0 0 48px rgba(0,0,0,.68),0 13px 38px rgba(0,0,0,.45); }
+body.table-style-wonderland .toprow { background-image:linear-gradient(rgba(0,0,0,.14),rgba(0,0,0,.25)),url(themes/table-wonderland.svg)!important;border-radius:42% 54% 46% 50%/50% 42% 56% 48%; }
+@media(max-width:380px),(max-height:700px){body.table-world .toprow{width:94%}}
+
+/* Realistic chapter backdrops. Vector layers above them retain cheap, theme-specific motion. */
+#tableArt[data-world=casino][data-tone=cheerful]>.ta-back{background-image:url(themes/casino-arrival-real.webp)}
+#tableArt[data-world=casino][data-tone=mild]>.ta-back{background-image:url(themes/casino-highroller-real.webp)}
+#tableArt[data-world=casino][data-tone=dark]>.ta-back,#tableArt[data-world=casino][data-tone=horror]>.ta-back{background-image:url(themes/casino-predators-real.webp)}
+#tableArt[data-world=clockwork][data-tone=cheerful]>.ta-back,#tableArt[data-world=clockwork][data-tone=mild]>.ta-back{background-image:url(themes/clockwork-calibration-real.webp)}
+#tableArt[data-world=clockwork][data-tone=dark]>.ta-back,#tableArt[data-world=clockwork][data-tone=horror]>.ta-back{background-image:url(themes/clockwork-pressure-real.webp)}
+#tableArt[data-world=wonderland][data-tone=cheerful]>.ta-back,#tableArt[data-world=wonderland][data-tone=mild]>.ta-back{background-image:url(themes/wonderland-tea-real.webp)}
+#tableArt[data-world=wonderland][data-tone=dark]>.ta-back{background-image:url(themes/wonderland-queen-real.webp)}
+#tableArt[data-world=wonderland][data-tone=horror]>.ta-back{background-image:url(themes/wonderland-abyss-real.webp)}
+body.table-tone-cheerful #tableArt>.ta-back{filter:saturate(1.06) brightness(1.03)}
+body.table-tone-dark #tableArt>.ta-back{filter:saturate(.78) contrast(1.12) brightness(.8)}
+body.table-tone-horror #tableArt>.ta-back{filter:saturate(.64) contrast(1.22) brightness(.68)}
+
+/* Private Casino material anchors. */
+#tableArt[data-world=casino]>.ta-crystal{display:block;left:50%;top:7%;width:170px;height:58px;margin-left:-85px;background:linear-gradient(115deg,transparent 18%,rgba(255,255,255,.38) 42%,rgba(214,179,107,.24) 50%,transparent 72%);clip-path:polygon(10% 0,90% 0,72% 100%,28% 100%);filter:drop-shadow(0 0 18px rgba(255,226,160,.26));--ta-dur:13s;animation-name:taCrystal}
+#tableArt[data-world=casino]>.ta-chips{display:block;left:50%;bottom:11%;width:160px;height:64px;margin-left:-80px;background:repeating-linear-gradient(0deg,#5b0c16 0 5px,#f1d99d 5px 7px,#151515 7px 12px);border-radius:50% 50% 16px 16px;clip-path:polygon(8% 60%,30% 60%,30% 26%,52% 26%,52% 42%,74% 42%,74% 68%,94% 68%,94% 100%,8% 100%);filter:drop-shadow(0 10px 8px rgba(0,0,0,.55));--ta-dur:7s;animation-name:taChipWeight}
+#tableArt[data-world=casino][data-tone=cheerful]>.ta-m2,#tableArt[data-world=casino][data-tone=cheerful]>.ta-m3{opacity:.08}
+#tableArt[data-world=casino][data-tone=dark]>.ta-m2,#tableArt[data-world=casino][data-tone=dark]>.ta-m3,#tableArt[data-world=casino][data-tone=horror]>.ta-m2,#tableArt[data-world=casino][data-tone=horror]>.ta-m3{opacity:.72}
+@keyframes taCrystal{to{transform:translateX(28px);filter:drop-shadow(0 0 30px rgba(255,226,160,.42))}}
+@keyframes taChipWeight{to{transform:translateY(-8px) scale(1.04)}}
+
+/* Clockwork pistons, lever and pressure release. */
+#tableArt[data-world=clockwork]>.ta-piston{display:block;width:54px;height:32%;top:32%;background:linear-gradient(90deg,#05080b,#6b7c88 20%,#111820 50%,#7f909b 78%,#05080b);border:4px solid #bd7e2a;box-shadow:0 0 18px rgba(148,220,231,.25);transform-origin:50% 0;--ta-dur:5s;animation-name:taPiston}
+#tableArt[data-world=clockwork]>.ta-piston::after{content:"";position:absolute;left:50%;bottom:-66px;width:15px;height:70px;transform:translateX(-50%);background:linear-gradient(90deg,#17212a,#f0c36c,#17212a);border-radius:0 0 12px 12px}
+#tableArt[data-world=clockwork]>.ta-piston.p1{left:4%}#tableArt[data-world=clockwork]>.ta-piston.p2{right:4%;animation-delay:-2.5s}
+#tableArt[data-world=clockwork]>.ta-lever{display:block;right:15%;top:15%;width:11px;height:24%;background:linear-gradient(90deg,#4d2a08,#f0c36c,#4d2a08);transform-origin:50% 100%;--ta-dur:8s;animation-name:taLever;animation-timing-function:steps(4)}
+#tableArt[data-world=clockwork]>.ta-lever::before{content:"";position:absolute;left:50%;top:-20px;width:36px;height:36px;transform:translateX(-50%);border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffdf8f,#7d3b0c 70%)}
+#tableArt[data-world=clockwork]>.ta-steam{display:block;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,rgba(215,235,239,.28),rgba(120,150,160,.1) 45%,transparent 70%);filter:blur(9px);--ta-dur:5s;animation-name:taSteam}
+#tableArt[data-world=clockwork]>.ta-steam.s1{left:8%;bottom:16%}#tableArt[data-world=clockwork]>.ta-steam.s2{right:5%;top:31%;animation-delay:-2.5s}
+body.cx-scenic-active #tableArt[data-world=clockwork]>.ta-piston{--ta-dur:2.8s}body.cx-scenic-active #tableArt[data-world=clockwork]>.ta-steam{--ta-dur:3s}
+@keyframes taPiston{0%,20%,100%{transform:translateY(-16%)}45%,72%{transform:translateY(24%)}}
+@keyframes taLever{0%,22%{transform:rotate(-34deg)}40%,75%{transform:rotate(24deg)}100%{transform:rotate(-34deg)}}
+@keyframes taSteam{0%,100%{transform:scale(.5) translateY(28px);opacity:0}45%,75%{transform:scale(1.35) translateY(-18px);opacity:.55}}
+
+/* Rare restrained organic horror, selected only by the story model. */
+#tableArt[data-world=clockwork]>.ta-organic,#tableArt[data-world=clockwork]>.ta-oil{display:none}
+#tableArt[data-world=clockwork][data-tone=horror]>.ta-organic{display:block;left:50%;top:15%;width:88px;height:32px;margin-left:-44px;border-radius:65% 25%;background:#d9d3bd;box-shadow:0 0 20px rgba(255,245,220,.35);--ta-dur:6.4s;animation-name:taBlink;animation-timing-function:steps(1)}
+#tableArt[data-world=clockwork][data-tone=horror]>.ta-organic::after{content:"";position:absolute;left:48%;top:-12%;width:9px;height:124%;border-radius:50%;background:#511018;box-shadow:0 0 9px #a3192c}
+#tableArt[data-world=clockwork][data-tone=horror]>.ta-oil{display:block;left:67%;top:32%;width:5px;height:20%;border-radius:50% 50% 60% 60%;background:linear-gradient(#3a080b,#9e1721 65%,transparent);box-shadow:0 0 9px rgba(163,23,33,.45);--ta-dur:9s;animation-name:taOil}
+#tableArt[data-world=clockwork][data-tone=horror]>.ta-piston::after{border-radius:50% 50% 10px 10px;animation:taFinger 5.2s ease-in-out infinite}
+@keyframes taBlink{0%,44%,49%,100%{transform:scaleY(1)}46%,47%{transform:scaleY(.06)}}
+@keyframes taOil{0%,55%{transform:scaleY(.05);opacity:0}70%{transform:scaleY(1);opacity:.8}100%{transform:translateY(70px) scaleY(.4);opacity:0}}
+@keyframes taFinger{50%{transform:translateX(-50%) rotate(7deg) scaleY(.88)}}
+
+/* Full-screen chapters use the realistic route selected from shared poker history. */
+.scene-casino.v0 .scene-world>*.ta-back{background-image:url(themes/casino-arrival-real.webp)}
+.scene-casino.v1 .scene-world>*.ta-back{background-image:url(themes/casino-predators-real.webp)}
+.scene-casino.v2 .scene-world>*.ta-back{background-image:url(themes/casino-highroller-real.webp)}
+.scene-clockwork.v0 .scene-world>*.ta-back{background-image:url(themes/clockwork-calibration-real.webp)}
+.scene-clockwork.v1 .scene-world>*.ta-back{background-image:url(themes/clockwork-pressure-real.webp)}
+.scene-clockwork.v2 .scene-world>*.ta-back{background-image:url(themes/clockwork-verdict-real.webp)}
+.scene-wonderland.v0 .scene-world>*.ta-back{background-image:url(themes/wonderland-tea-real.webp)}
+.scene-wonderland.v1 .scene-world>*.ta-back{background-image:url(themes/wonderland-queen-real.webp)}
+.scene-wonderland.v2 .scene-world>*.ta-back{background-image:url(themes/wonderland-abyss-real.webp)}
+.cx-scene.tone-dark .scene-world>*.ta-back{filter:saturate(.78) contrast(1.12) brightness(.82)}
+.cx-scene.tone-horror .scene-world>*.ta-back{filter:saturate(.64) contrast(1.24) brightness(.68)}
+.cx-scene.tone-horror.scene-clockwork::after{background:linear-gradient(90deg,transparent 48%,rgba(130,12,20,.3) 50%,transparent 52%);box-shadow:inset 0 0 130px #000}
