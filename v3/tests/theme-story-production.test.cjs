@@ -43,7 +43,7 @@ test('stable table and full-screen scenes use realistic chapter art', () => {
 });
 
 test('PWA shell advances and caches the story module', () => {
-  assert.match(sw, /poker-score-v3-shell-38/);
+  assert.match(sw, /poker-score-v3-shell-39/);
   assert.match(sw, /\.\/src\/theme-story\.js/);
 });
 
@@ -84,4 +84,33 @@ test('new-table setup hides unpolished themes without breaking legacy tables', (
   assert.match(cash, /clockwork:'Clockwork'/);
   assert.match(cash, /game && SCENIC_STYLES\.includes\(game\.sceneStyle\)/);
   assert.doesNotMatch(cash, /\['random'\]\.concat\(SCENIC_STYLES\)/);
+});
+
+test('mid-hand swing events stay on the table and river shows use world assets', () => {
+  assert.match(cash, /case 'comeback': case 'suckout': case 'badbeat': case 'rivered':[\s\S]*scenicBeat\(m\.type\); scenicAmbient\(\); break/);
+  assert.doesNotMatch(cash, /case 'comeback':[\s\S]{0,240}scenicStage\('shock'/);
+  assert.match(cash, /river-theme-' \+ scenic\.family/);
+  for (const asset of ['casino-back.svg','casino-fin.svg','clockwork-ring.svg','clockwork-gear.svg','wonderland-eyes.svg','wonderland-grin.svg']) assert.match(css,new RegExp(asset.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+});
+
+test('Run it twice has a local animation skip without a new game event', () => {
+  assert.match(cash, /id:'btnSkipRunTwice'/);
+  assert.match(cash, /skipRunTwiceAnimations\(d\.handNo\)/);
+  assert.match(cash, /ui\.skipRunTwiceHand===hand/);
+  assert.doesNotMatch(cash, /act\('skipRunTwice|send\('skipRunTwice/);
+});
+
+test('Deal queued has a hard cap and a second-tap override', () => {
+  assert.match(cash, /const CHAOS_DEAL_CAP=\[0,10000,16000,25000\]/);
+  assert.match(cash, /if \(ui\.dealQueued === handNo\) \{ ui\.dealQueued=null;ui\.dealQueuedAt=null;CX\.skip\(true\)/);
+  assert.match(cash, /Date\.now\(\)<deadline/);
+  assert.match(cash, /Deal now \(queued\)/);
+});
+
+test('long modals hide the action bar and themed dials are world specific', () => {
+  assert.match(cash, /document\.body\.classList\.add\('modal-open'\)/);
+  assert.match(cash, /document\.body\.classList\.remove\('modal-open'\)/);
+  assert.match(css, /body\.modal-open #app>\.bar/);
+  for (const dial of ['dial-casino','dial-clockwork','dial-wonderland']) assert.match(css,new RegExp(dial));
+  assert.match(cash, /dialBox\.dataset\.dialTheme=dialTheme/);
 });

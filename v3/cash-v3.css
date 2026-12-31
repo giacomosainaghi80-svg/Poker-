@@ -368,7 +368,7 @@ body.v3-active-hand .bar.raising .barhead { margin-bottom:3px; }
 body.v3-active-hand .bar.raising .mystk .lab { display:none; }
 body.v3-active-hand .bar.raising .mystk .big { font-size:24px; line-height:1; }
 body.v3-active-hand .bar.raising .barright .state { font-size:16px; }
-body.v3-active-hand .bar.raising > #btnRaise { min-height:44px; margin-bottom:3px !important; padding:7px 10px; }
+body.v3-active-hand .bar.raising > #btnRaiseBack { min-height:44px; margin-bottom:3px !important; padding:7px 10px; }
 body.v3-active-hand .bar.raising .raisebox {
   width:min(100%, 530px);
   min-width:0;
@@ -468,6 +468,11 @@ body.v3-active-hand .bar.raising #btnRaiseAllIn { min-height:44px; padding:7px; 
 .syncstatus.pending,.syncstatus.connecting { border-color:rgba(233,189,98,.5); color:#ffd886; }
 .syncstatus.reconnecting,.syncstatus.rejected { border-color:rgba(239,117,111,.55); color:#ffb6b0; }
 
+
+@media (orientation:portrait) and (max-height:660px){
+  body.v3-active-hand .seats.cols2,body.v3-active-hand .seats.cols3{grid-auto-rows:minmax(42px,44px)!important;gap:3px 5px}
+  body.v3-active-hand #app>.bar{padding-top:6px}
+}
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline:3px solid #ffd886; outline-offset:2px; }
 
 /* The host's Deal button must never need scrolling: between hands the bar sticks to the bottom of the screen. */
@@ -1098,3 +1103,59 @@ body.table-style-wonderland .toprow { background-image:radial-gradient(ellipse a
 .scene-casino.scene-final .scene-world::after { top:70%;width:min(112vw,650px);height:min(55vw,300px);background:radial-gradient(ellipse,rgba(255,226,150,.72),rgba(217,181,106,.2) 48%,transparent 74%); }
 .scene-casino.tone-dark .scene-world>.ta-m2,.scene-casino.tone-dark .scene-world>.ta-m3,.scene-casino.tone-horror .scene-world>.ta-m2,.scene-casino.tone-horror .scene-world>.ta-m3 { opacity:.9;filter:drop-shadow(0 0 12px rgba(217,181,106,.38)); }
 @media(max-height:700px){.scene-wonderland .scene-sub,.scene-clockwork .scene-sub{max-width:82vw}}
+
+
+/* Theme-specific river-show worlds use existing local assets behind the generic reveal mechanism. */
+.cx-river .river-world{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;opacity:.9}
+.cx-river>:not(.river-world){position:relative;z-index:2}
+.cx-river .river-world>*{position:absolute;display:block;background:no-repeat center/contain;pointer-events:none}
+.cx-river .river-world.casino .rw-back{inset:0;background-image:url(themes/casino-back.svg);background-size:cover;opacity:.66}
+.cx-river .river-world.casino .rw-one{left:50%;top:-8%;width:min(80vw,460px);height:110%;transform:translateX(-50%);background-image:url(themes/casino-spot.svg);background-size:100% 100%;animation:riverCasinoSpot var(--ms) ease-in-out both}
+.cx-river .river-world.casino .rw-two{left:-5%;bottom:8%;width:min(42vw,240px);aspect-ratio:1.25;background-image:url(themes/casino-fin.svg);animation:riverCasinoFin var(--ms) ease-in-out both}
+.cx-river .river-world.clockwork .rw-back{left:50%;top:50%;width:min(118vw,680px);aspect-ratio:1;transform:translate(-50%,-50%);background-image:url(themes/clockwork-ring.svg);animation:taTurn 7s steps(90) infinite}
+.cx-river .river-world.clockwork .rw-one{left:50%;top:50%;width:min(82vw,460px);aspect-ratio:1;transform:translate(-50%,-50%);background-image:url(themes/clockwork-orbit.svg);animation:taTurnBack 4s linear infinite}
+.cx-river .river-world.clockwork .rw-two{right:-8%;bottom:4%;width:min(38vw,210px);aspect-ratio:1;background-image:url(themes/clockwork-gear.svg);animation:taTurn 3s linear infinite}
+.cx-river .river-world.wonderland .rw-back{inset:0;background:url(themes/wonderland-rise.svg) 50% 0/100% 100% repeat-y;opacity:.5;animation:taRise 9s linear infinite}
+.cx-river .river-world.wonderland .rw-one{left:50%;top:9%;width:min(90vw,520px);aspect-ratio:3;transform:translateX(-50%);background-image:url(themes/wonderland-eyes.svg);animation:sceneEyes var(--ms) ease-out both}
+.cx-river .river-world.wonderland .rw-two{left:50%;bottom:7%;width:min(84vw,480px);aspect-ratio:2.77;transform:translateX(-50%);background-image:url(themes/wonderland-grin.svg);animation:sceneGrin var(--ms) ease-out both}
+@keyframes riverCasinoSpot{0%{transform:translateX(-50%) rotate(-20deg);opacity:.2}65%,100%{transform:translateX(-50%) rotate(5deg);opacity:.9}}
+@keyframes riverCasinoFin{to{transform:translateX(34vw)}}
+@media(prefers-reduced-motion:reduce){.cx-river .river-world>*{animation:none!important}}
+
+
+/* Continuous world layer: above the body paint, below every poker surface. */
+body.table-world #tableArt{z-index:0!important;--ta-art:1;--ta-veil:.1}
+body.table-world #app,body.table-world>.topbar,body.table-world>.version-switch,body.table-world>#banner{position:relative;z-index:1}
+#tableArt[data-world=clockwork]>.ta-m1,#tableArt[data-world=clockwork]>.ta-m2{opacity:var(--ta-motion);filter:drop-shadow(0 0 12px rgba(159,227,234,.18))}
+#tableArt[data-world=clockwork]>.ta-m3,#tableArt[data-world=clockwork]>.ta-m4,#tableArt[data-world=clockwork]>.ta-piston,#tableArt[data-world=clockwork]>.ta-lever{opacity:var(--ta-motion)}
+#tableArt[data-world=clockwork]>.ta-steam{opacity:.5}
+@media(prefers-reduced-motion:reduce){body.table-world #tableArt{--ta-veil:.14}#tableArt[data-world=clockwork]>.ta-steam{display:none}}
+
+
+/* Long settings/menu sheets must own the viewport; the game bar cannot cover their last options. */
+.modal{z-index:1200!important;padding-top:calc(8px + env(safe-area-inset-top));}
+.modal .box{max-height:calc(100dvh - 8px - env(safe-area-inset-top))!important;padding-bottom:calc(22px + env(safe-area-inset-bottom))!important;overscroll-behavior:contain;scroll-padding-bottom:calc(70px + env(safe-area-inset-bottom));}
+body.modal-open{overflow:hidden}
+body.modal-open #app>.bar{visibility:hidden!important;pointer-events:none!important}
+
+
+/* The player-order indicator belongs to the selected world. */
+.dialbox[data-dial-theme]{position:relative;isolation:isolate;overflow:visible}
+.dialbox[data-dial-theme] svg{position:relative;z-index:2}
+.dialbox[data-dial-theme]::before,.dialbox[data-dial-theme]::after{content:"";position:absolute;pointer-events:none}
+.dialbox.dial-casino::before{z-index:0;inset:8%;border-radius:50%;background:repeating-conic-gradient(#841722 0 15deg,#111 15deg 30deg);box-shadow:inset 0 0 0 4px #d8b66f,0 0 0 2px #2c1309,0 0 12px rgba(216,182,111,.35)}
+.dialbox.dial-casino::after{z-index:3;width:7px;height:7px;border-radius:50%;right:12%;top:20%;background:#f7f1df;box-shadow:0 1px 5px #000}
+.dialbox.dial-casino circle:first-of-type{fill:rgba(2,5,4,.22)!important;stroke:#e2c77d!important}
+.dialbox.dial-clockwork::before{z-index:0;inset:7%;border-radius:50%;background:repeating-conic-gradient(#f0c36c 0 2deg,#17212a 2deg 15deg);box-shadow:inset 0 0 0 7px #090d11,0 0 0 3px #bd7e2a,0 0 14px rgba(159,227,234,.28)}
+.dialbox.dial-clockwork::after{z-index:3;left:50%;top:50%;width:4px;height:29%;border-radius:4px;background:#9fe3ea;transform-origin:50% 100%;transform:translate(-50%,-100%) rotate(38deg);box-shadow:0 0 7px rgba(159,227,234,.7)}
+.dialbox.dial-clockwork circle:first-of-type{fill:rgba(4,7,9,.7)!important;stroke:#c8892f!important}
+.dialbox.dial-wonderland::before{z-index:4;left:20%;right:20%;top:-9px;height:24px;background:linear-gradient(#130a1c,#2c1638);border:2px solid #4ff2dc;border-radius:4px 4px 1px 1px;box-shadow:0 7px 0 -3px #a3173a,0 0 10px rgba(79,242,220,.4);transform:rotate(-6deg);clip-path:polygon(12% 0,88% 0,82% 68%,100% 72%,100% 100%,0 100%,0 72%,18% 68%)}
+.dialbox.dial-wonderland::after{z-index:3;inset:10%;border-radius:45% 55% 48% 52%;background:radial-gradient(circle at 37% 42%,#4ff2dc 0 5%,transparent 6%),radial-gradient(circle at 63% 42%,#4ff2dc 0 5%,transparent 6%),#24102e;box-shadow:inset 0 0 0 3px #efe1c4,0 0 12px rgba(79,242,220,.35)}
+.dialbox.dial-wonderland circle:first-of-type{fill:rgba(36,16,46,.28)!important;stroke:#4ff2dc!important}
+@media(prefers-reduced-motion:no-preference){.dialbox.dial-casino::after{animation:rouletteBall 6s linear infinite}.dialbox.dial-clockwork::after{animation:clockHand 12s steps(12) infinite}}
+@keyframes rouletteBall{to{transform:rotate(360deg);transform-origin:-25px 25px}}
+@keyframes clockHand{to{transform:translate(-50%,-100%) rotate(398deg)}}
+
+.scene-casino.scene-final .scene-world::before{content:"";position:absolute;z-index:1;left:50%;bottom:-5%;width:118px;height:250px;transform:translateX(-50%);border-radius:52px 52px 18px 18px;background:radial-gradient(circle at 50% 18%,#19130d 0 16%,transparent 17%),linear-gradient(105deg,transparent 0 43%,#f4ead6 44% 48%,#17191b 49% 52%,#f4ead6 53% 57%,transparent 58%),linear-gradient(90deg,#090a0b,#351b1d 48%,#090a0b);border-left:2px solid rgba(233,189,98,.7);border-right:2px solid rgba(233,189,98,.7);box-shadow:0 0 34px rgba(255,226,150,.45);pointer-events:none}
+
+.scene-clockwork .scene-world::after{content:"";position:absolute;left:-10%;right:-10%;bottom:-18%;height:48%;background:repeating-conic-gradient(from 0deg at 50% 100%,rgba(200,137,47,.22) 0 3deg,transparent 3deg 13deg),radial-gradient(ellipse at 50% 100%,rgba(159,227,234,.18),transparent 66%);filter:drop-shadow(0 0 22px rgba(159,227,234,.2));pointer-events:none}

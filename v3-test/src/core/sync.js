@@ -113,6 +113,7 @@
     const events = new Map();          // push key -> wire event
     const listeners = new Set();
     let meta = null, status = 'connecting', error = null, cache = null;
+    let fullReplays = 0, incrementalApplies = 0;
     let wasLive = false, resolveReady, priv = null, unsubPriv = null;
     const ready = new Promise(r => { resolveReady = r; });
 
@@ -125,15 +126,15 @@
       readyQueued = true;
       setTimeout(() => { readyQueued = false; if (isReady) return; if (status === 'notfound' || status === 'ended' || status === 'error' || compute().state) { isReady = true; resolveReady(); } }, 0);
     };
-    const notify = () => { cache = null; listeners.forEach(f => { try { f(); } catch (e) { /* a listener must not break syncing */ } }); checkReady(); };
+    const notify = keepCache => { if (!keepCache) cache = null; listeners.forEach(f => { try { f(); } catch (e) { /* a listener must not break syncing */ } }); checkReady(); };
     const unsubscribe = backend.subscribe(gid, {
       onMeta(m) {
         if (m === null) status = wasLive ? 'ended' : 'notfound'; else { status = 'live'; wasLive = true; }
-        meta = m; notify();
+        meta = m; notify(false);
       },
-      onEvent(key, w) { events.set(key, w); notify(); },
-      onRemoved(key) { events.delete(key); notify(); },
-      onError(e) { status = 'error'; error = e; notify(); },
+      onEvent(key, w) { const existed=events.has(key);events.set(key, w);notify(!existed&&appendEvent(key)); },
+      onRemoved(key) { events.delete(key); notify(false); },
+      onError(e) { status = 'error'; error = e; notify(false); },
     });
     // dealt cards: this player's two cards arrive privately (only this user can read them)
     let privRetry = null;
@@ -142,7 +143,7 @@
       if (unsubPriv) { try { unsubPriv(); } catch (e) { /* already gone */ } }
       unsubPriv = backend.subscribePrivate(gid, backend.uid(), v => {
         if (v === undefined) { clearTimeout(privRetry); privRetry = setTimeout(subPriv, 3000); return; }   // the database dropped it: try again
-        priv = typeof v === 'string' ? v : null; notify();
+        priv = typeof v === 'string' ? v : null; notify(true);
       });
     };
     subPriv();
@@ -151,13 +152,10 @@
       if (cache) return cache;
       // Order = the time the server recorded each event (push keys come from each phone's own clock, which may be wrong).
       // A phone's own unconfirmed event carries an estimate until the server's time arrives, then it moves into place.
-      const tOf = k => { const t = events.get(k).t; return Number.isFinite(t) ? t : Infinity; };
-      const keys = [...events.keys()].sort((x, y) => (tOf(x) - tOf(y)) || (x < y ? -1 : x > y ? 1 : 0));
-      let initKey = null;
-      if (meta) initKey = keys.find(k => events.get(k).type === 'init' && events.get(k).by === (meta.creator || meta.host)) || null;
-      if (!meta || !initKey) { cache = { status, error, meta, state: null, init: null, effective: [], ignored: [], keys: [] }; return cache; }
-      const list = [fromWire(events.get(initKey), meta)], used = [initKey];
-      for (const k of keys) if (k !== initKey) { list.push(fromWire(events.get(k), meta)); used.push(k); }
+      const order=orderedLog(),initKey=order.initKey,used=order.used;
+      if (!meta || !initKey) { cache = { status, error, meta, state: null, init: null, effective: [], ignored: [], keys: [], list:[] }; return cache; }
+      const list=used.map(k=>fromWire(events.get(k),meta));
+      fullReplays++;
       const res = E.replay(list);
       cache = {
         status, error, meta, state: res.state, init: res.init, effective: res.effective,
@@ -166,6 +164,27 @@
       return cache;
     }
 
+    function orderedLog(){
+      const tOf=k=>{const t=events.get(k).t;return Number.isFinite(t)?t:Infinity;};
+      const sorted=[...events.keys()].sort((x,y)=>(tOf(x)-tOf(y))||(x<y?-1:x>y?1:0));
+      const initKey=meta?sorted.find(k=>events.get(k).type==='init'&&events.get(k).by===(meta.creator||meta.host))||null:null;
+      return {initKey,used:initKey?[initKey].concat(sorted.filter(k=>k!==initKey)):[]};
+    }
+    function appendEvent(key){
+      if(!cache||!cache.state||!cache.init||!meta)return false;
+      const order=orderedLog(),used=order.used;
+      if(!order.initKey||used.length!==cache.keys.length+1||used[used.length-1]!==key)return false;
+      for(let i=0;i<cache.keys.length;i++)if(cache.keys[i]!==used[i])return false;
+      const ev=fromWire(events.get(key),meta);
+      if(!ev||ev.type==='init'||ev.type==='undo')return false;
+      const effective=cache.effective.slice(),ignored=cache.ignored.slice(),list=cache.list.concat([ev]);
+      const applied=E.apply(cache.state,ev);
+      let state=cache.state;
+      if(applied.error)ignored.push({key,error:applied.error});else{state=applied.state;effective.push(ev);}
+      cache={status,error,meta,state,init:cache.init,effective,ignored,keys:used,list};
+      incrementalApplies++;
+      return true;
+    }
     function send(type, fields) {
       const snap = compute();
       const uid = backend.uid();
@@ -186,6 +205,7 @@
 
     return {
       gid, ready: () => ready, snapshot: compute, send,
+      replayMetrics:()=>({fullReplays,incrementalApplies}),
       uid: () => backend.uid(), status: () => status,
       isHost: () => !!meta && backend.uid() === meta.host,
       isCreator: () => !!meta && !!meta.creator && backend.uid() === meta.creator,

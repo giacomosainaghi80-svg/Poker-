@@ -2457,6 +2457,7 @@
     const events = new Map();          // push key -> wire event
     const listeners = new Set();
     let meta = null, status = 'connecting', error = null, cache = null;
+    let fullReplays = 0, incrementalApplies = 0;
     let wasLive = false, resolveReady, priv = null, unsubPriv = null;
     const ready = new Promise(r => { resolveReady = r; });
 
@@ -2469,15 +2470,15 @@
       readyQueued = true;
       setTimeout(() => { readyQueued = false; if (isReady) return; if (status === 'notfound' || status === 'ended' || status === 'error' || compute().state) { isReady = true; resolveReady(); } }, 0);
     };
-    const notify = () => { cache = null; listeners.forEach(f => { try { f(); } catch (e) { /* a listener must not break syncing */ } }); checkReady(); };
+    const notify = keepCache => { if (!keepCache) cache = null; listeners.forEach(f => { try { f(); } catch (e) { /* a listener must not break syncing */ } }); checkReady(); };
     const unsubscribe = backend.subscribe(gid, {
       onMeta(m) {
         if (m === null) status = wasLive ? 'ended' : 'notfound'; else { status = 'live'; wasLive = true; }
-        meta = m; notify();
+        meta = m; notify(false);
       },
-      onEvent(key, w) { events.set(key, w); notify(); },
-      onRemoved(key) { events.delete(key); notify(); },
-      onError(e) { status = 'error'; error = e; notify(); },
+      onEvent(key, w) { const existed=events.has(key);events.set(key, w);notify(!existed&&appendEvent(key)); },
+      onRemoved(key) { events.delete(key); notify(false); },
+      onError(e) { status = 'error'; error = e; notify(false); },
     });
     // dealt cards: this player's two cards arrive privately (only this user can read them)
     let privRetry = null;
@@ -2486,7 +2487,7 @@
       if (unsubPriv) { try { unsubPriv(); } catch (e) { /* already gone */ } }
       unsubPriv = backend.subscribePrivate(gid, backend.uid(), v => {
         if (v === undefined) { clearTimeout(privRetry); privRetry = setTimeout(subPriv, 3000); return; }   // the database dropped it: try again
-        priv = typeof v === 'string' ? v : null; notify();
+        priv = typeof v === 'string' ? v : null; notify(true);
       });
     };
     subPriv();
@@ -2495,13 +2496,10 @@
       if (cache) return cache;
       // Order = the time the server recorded each event (push keys come from each phone's own clock, which may be wrong).
       // A phone's own unconfirmed event carries an estimate until the server's time arrives, then it moves into place.
-      const tOf = k => { const t = events.get(k).t; return Number.isFinite(t) ? t : Infinity; };
-      const keys = [...events.keys()].sort((x, y) => (tOf(x) - tOf(y)) || (x < y ? -1 : x > y ? 1 : 0));
-      let initKey = null;
-      if (meta) initKey = keys.find(k => events.get(k).type === 'init' && events.get(k).by === (meta.creator || meta.host)) || null;
-      if (!meta || !initKey) { cache = { status, error, meta, state: null, init: null, effective: [], ignored: [], keys: [] }; return cache; }
-      const list = [fromWire(events.get(initKey), meta)], used = [initKey];
-      for (const k of keys) if (k !== initKey) { list.push(fromWire(events.get(k), meta)); used.push(k); }
+      const order=orderedLog(),initKey=order.initKey,used=order.used;
+      if (!meta || !initKey) { cache = { status, error, meta, state: null, init: null, effective: [], ignored: [], keys: [], list:[] }; return cache; }
+      const list=used.map(k=>fromWire(events.get(k),meta));
+      fullReplays++;
       const res = E.replay(list);
       cache = {
         status, error, meta, state: res.state, init: res.init, effective: res.effective,
@@ -2510,6 +2508,27 @@
       return cache;
     }
 
+    function orderedLog(){
+      const tOf=k=>{const t=events.get(k).t;return Number.isFinite(t)?t:Infinity;};
+      const sorted=[...events.keys()].sort((x,y)=>(tOf(x)-tOf(y))||(x<y?-1:x>y?1:0));
+      const initKey=meta?sorted.find(k=>events.get(k).type==='init'&&events.get(k).by===(meta.creator||meta.host))||null:null;
+      return {initKey,used:initKey?[initKey].concat(sorted.filter(k=>k!==initKey)):[]};
+    }
+    function appendEvent(key){
+      if(!cache||!cache.state||!cache.init||!meta)return false;
+      const order=orderedLog(),used=order.used;
+      if(!order.initKey||used.length!==cache.keys.length+1||used[used.length-1]!==key)return false;
+      for(let i=0;i<cache.keys.length;i++)if(cache.keys[i]!==used[i])return false;
+      const ev=fromWire(events.get(key),meta);
+      if(!ev||ev.type==='init'||ev.type==='undo')return false;
+      const effective=cache.effective.slice(),ignored=cache.ignored.slice(),list=cache.list.concat([ev]);
+      const applied=E.apply(cache.state,ev);
+      let state=cache.state;
+      if(applied.error)ignored.push({key,error:applied.error});else{state=applied.state;effective.push(ev);}
+      cache={status,error,meta,state,init:cache.init,effective,ignored,keys:used,list};
+      incrementalApplies++;
+      return true;
+    }
     function send(type, fields) {
       const snap = compute();
       const uid = backend.uid();
@@ -2530,6 +2549,7 @@
 
     return {
       gid, ready: () => ready, snapshot: compute, send,
+      replayMetrics:()=>({fullReplays,incrementalApplies}),
       uid: () => backend.uid(), status: () => status,
       isHost: () => !!meta && backend.uid() === meta.host,
       isCreator: () => !!meta && !!meta.creator && backend.uid() === meta.creator,
@@ -3260,7 +3280,7 @@
       case 'famous': if (scenic.family === 'wonderland' && m.fam && m.fam.key === 'J5h') scenicStage('creator', 'THE CREATOR', 'WE ARE ALL MAD HERE', level === 1 ? 2600 : 4200, m.cards); break;
       case 'card': scenicBeat(m.street === 5 ? 'river' : m.street === 4 ? 'turn' : 'flop'); break;
       case 'comeback': case 'suckout': case 'badbeat': case 'rivered':
-        scenicStage('shock', m.type === 'badbeat' ? 'BAD BEAT' : m.type === 'rivered' ? 'RIVERED' : m.type === 'suckout' ? 'THE TABLE TURNS' : 'COMEBACK', m.name || m.loser || 'THE ODDS JUST MOVED', level === 1 ? 1900 : 2600); break;
+        scenicBeat(m.type); scenicAmbient(); break;
       case 'chop': scenicStage('final', 'SPLIT POT', 'THE CHIPS DIVIDE', 2300); break;
       case 'final': scenicStage('final', (m.name || 'WINNER') + ' WINS', m.tier ? m.tier.name : 'POT AWARDED', level === 1 ? 2300 : level === 2 ? 3200 : 4000, m.cards); break;
       case 'rare': scenicStage('rare', m.title || 'RARE MOMENT', 'FILED UNDER: YOU HAD TO BE HERE', level === 1 ? 2400 : 3600); break;
@@ -3471,8 +3491,9 @@
   function river(card, ms) {
     if (!level || !ensure()) return;
     const v = nextRiver || (riverMs(), nextRiver); nextRiver = null;
-    const box = node('cx-river l' + level + ' v-' + v.key + (level >= 3 && !card.quick ? ' big' : '') + (card.quick ? ' quick' : ''), '', '--ms:' + ms + 'ms', ms + 450);
+    const box = node('cx-river l' + level + ' v-' + v.key + ' river-theme-' + scenic.family + (level >= 3 && !card.quick ? ' big' : '') + (card.quick ? ' quick' : ''), '', '--ms:' + ms + 'ms', ms + 450);
     if (!box) return;
+    const riverWorld=el('river-world '+scenic.family,'',box);el('rw-back','',riverWorld);el('rw-one','',riverWorld);el('rw-two','',riverWorld);
     const stage = el('rstage', v.stage ? v.stage[0] : ''), cap = el('rcap', v.text), card0 = el('rcard' + (card.red ? ' red' : ''), card.text);
     box.append(stage, cap);
     const outs = (card.outs || []).filter(c => c !== card.c), isOut = (card.outs || []).includes(card.c);
@@ -4123,7 +4144,7 @@ function banner(msg, isErr) {
 }
 
 // ------------------------------------------------------------ modal helper
-function closeModal() { document.getElementById('modal').classList.add('hidden'); }
+function closeModal() { document.getElementById('modal').classList.add('hidden'); document.body.classList.remove('modal-open'); }
 function modal(title, build) {
   const box = document.getElementById('modalBox');
   box.replaceChildren(el('h2', {}, title));
@@ -4131,6 +4152,7 @@ function modal(title, build) {
   const close = el('button', { className: 'sec' }, 'Close');
   close.onclick = closeModal;
   box.append(close);
+  document.body.classList.add('modal-open');
   document.getElementById('modal').classList.remove('hidden');
 }
 document.getElementById('modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
@@ -5108,7 +5130,7 @@ function tabLocked(k, d) {
 // down for a few seconds of suspense on this phone (5 s at a river showdown, 3.5 s when all-in hands are turned up),
 // then the effects react to what the cards mean. Display only: the game itself never waits.
 const CHAOS_PHONE = 'pokerV3TestChaosPhone', CHAOS_MUTE = 'pokerV3TestChaosMute';
-const CHAOS_NAMES = ['Off', 'Mild', 'Spicy', 'Acid trip 🍄'];
+const CHAOS_NAMES = ['Off', 'Mild', 'Spicy', 'Acid trip'];
 const CHAOS_HELP = [
   '',
   'Important all-ins only: polished card reveals, short premium-hand intros, river tension and concise showdown moments.',
@@ -5225,7 +5247,9 @@ function themeContextFromHand(hand, index, history, rivalry, family, table) {
 }
 function productionStorySelection(d, hand, result) {
   const family = visualTableStyle(), table = link && link.gid ? link.gid : gameId();
-  const cacheKey=[family,hand,(d&&d.phase)||'',effNow.len,result?'final':'base'].join(':');
+  const activeAllIn=!!(d&&(d.runout||d.players.some(player=>player.inHand&&!player.folded&&player.allIn)));
+  const resultHand=game&&game.lastResult?game.lastResult.hand:0;
+  const cacheKey=[family,hand,activeAllIn?'allin':'base',resultHand,result?'final':'story'].join(':');
   ui.themeStoryCache=ui.themeStoryCache||{};
   if(ui.themeStoryCache[cacheKey])return Object.assign({},ui.themeStoryCache[cacheKey]);
   const remember=value=>(ui.themeStoryCache={[cacheKey]:Object.assign({},value)},value);
@@ -5234,7 +5258,6 @@ function productionStorySelection(d, hand, result) {
   const completed = ((stats && stats.hands) || []).filter(themeAllInHand), history = { previousTone:null, seenToneCounts:{ cheerful:0,mild:0,dark:0,horror:0 } }, rivalry = {};
   let lastStory = null;
   completed.forEach((past,index) => { const selected = TS.select(family,themeContextFromHand(past,index,history,rivalry,family,table)); Object.assign(history,TS.nextHistory(history,selected)); lastStory=selected; });
-  const activeAllIn = d && (d.runout || d.players.some(player => player.inHand && !player.folded && player.allIn));
   if (!activeAllIn) {
     if (lastStory) { lastStory.allInsSeen=completed.length; return remember(Object.assign({ family, hand }, lastStory)); }
     const opening = TS.select(family,{ seed:table+':'+family, handNo:hand||0, allInsSeen:0, equitySpread:.1, stackRatio:1.2, previousTone:null, seenToneCounts:history.seenToneCounts }); opening.allInsSeen=0;
@@ -5315,6 +5338,8 @@ function chaosMask(d) {
   if (!ui.cx || ui.cx.hand !== hand) ui.cx = { hand, scenic: scenicSelection(hand,d), seen: new Set(shownNow), hold: {}, prev: null, lastPhase: d.phase, lastRunout: !!d.runout, queueEnd: 0, boardSeen: idle ? 0 : d.board.length, riverUntil: 0 };
   const cx = ui.cx;
   CX.setScenic(cx.scenic);
+  const skipTwice=!!(d.runTwice&&d.runTwice.resolved===true&&ui.skipRunTwiceHand===hand);
+  if(skipTwice){shownNow.forEach(seat=>cx.seen.add(seat));cx.hold={};cx.queueEnd=now;cx.riverUntil=now;cx.riverShown=true;CX.skip(true);CX.ambient(false);syncChaosSkipButton(false);}
   // newly shown hands are turned up one at a time on this phone: a lead-in, then each hand, with longer intros for famous hands
   const fresh = shownNow.filter(s => !cx.seen.has(s));
   if (fresh.length) {
@@ -5412,6 +5437,7 @@ function syncChaosSkipButton(force) {
     document.body.append(button);
   }
 }
+function skipRunTwiceAnimations(hand){ui.skipRunTwiceHand=hand;skipChaosPresentation();}
 // Tap to fast-forward on Mild; every intensity also has the explicit Skip button.
 // A tap on a button still does what the button does and skips nothing.
 document.addEventListener('pointerdown', e => {
@@ -5517,10 +5543,11 @@ function chaosScene(d) {
   const moments = CX.scene(ui.cx.prev, snap);
   ui.cx.prev = snap;
   // hands turned up by a tap to skip come up quietly: no intro, no suspense
-  const shown = ui.cx.skipUntil && chaosNow() < ui.cx.skipUntil ? moments.filter(m => !/^(famous|premium|suspense)$/.test(m.type)) : moments;
+  const skipTwice=!!(d.runTwice&&d.runTwice.resolved===true&&ui.skipRunTwiceHand===ui.cx.hand);
+  const shown = skipTwice ? [] : ui.cx.skipUntil && chaosNow() < ui.cx.skipUntil ? moments.filter(m => !/^(famous|premium|suspense)$/.test(m.type)) : moments;
   CX.play(shown, { cardName: c => PokerOdds.cardName(c) });
   syncChaosSkipButton();
-  CX.ambient((snap.allin || snap.showdown || chaosHolding()) && !(d.phase === 'betting' && d.toAct === mySeat()) && !(d.phase === 'show' && d.showTurn === mySeat()));
+  CX.ambient(!skipTwice && (snap.allin || snap.showdown || chaosHolding()) && !(d.phase === 'betting' && d.toAct === mySeat()) && !(d.phase === 'show' && d.showTurn === mySeat()));
 }
 function chaosSelect(id, value) {
   const sel = el('select', { id, style: 'width:100%' });
@@ -5531,7 +5558,7 @@ function dialogChaosPhone() {
   modal('All-in Show on this phone', box => {
     box.append(el('div', { className: 'mhead' }, 'Intensity'));
     const cur = localStorage.getItem(CHAOS_PHONE) || 'table';
-    [['table', 'As the table (' + CHAOS_NAMES[Math.max(0, Math.min(3, game.chaos || 0))] + ')'], ['0', 'Off'], ['1', 'Mild'], ['2', 'Spicy'], ['3', 'Acid trip 🍄']].forEach(([k, t]) => {
+    [['table', 'As the table (' + CHAOS_NAMES[Math.max(0, Math.min(3, game.chaos || 0))] + ')'], ['0', 'Off'], ['1', 'Mild'], ['2', 'Spicy'], ['3', 'Acid trip']].forEach(([k, t]) => {
       const b = el('button', { className: k === cur ? '' : 'sec', id: 'chaos_' + k, style: 'width:100%;margin-bottom:8px' }, t);
       b.onclick = () => { if (k === 'table') localStorage.removeItem(CHAOS_PHONE); else localStorage.setItem(CHAOS_PHONE, k); closeModal(); render(); };
       box.append(b);
@@ -5787,7 +5814,9 @@ function renderTable(d) {
     if (d.lastAction) left.append(el('div', { className: 'lastact', id: 'lastAction' }, pname(d.lastAction.seat) + ' ' + actionText(d.lastAction) + (d.lastAction.timeout ? ' (time ran out)' : '')));
   }
   top.append(left);
-  const dialBox = el('div', { className: 'dialbox' });
+  const dialTheme=game.dealt&&game.chaos>0?visualTableStyle():'';
+  const dialBox = el('div', { className: 'dialbox' + (dialTheme ? ' dial-' + dialTheme : '') });
+  if(dialTheme)dialBox.dataset.dialTheme=dialTheme;
   dialBox.append(dialSvg(d));
   top.append(dialBox);
   app.append(top);
@@ -6080,7 +6109,7 @@ function makeDealButton(id, className) {
   const b = el('button', { id, className }, game.handNo ? 'Deal next hand' : 'Deal first hand');
   b.onclick = wait > 0 || queued ? queueDealNext : dealNext;
   if (wait > 0 || queued) {
-    b.textContent = queued ? 'Deal queued…' : 'Deal after the show';
+    b.textContent = queued ? 'Deal now (queued)' : 'Deal after the show';
     setTimeout(() => { if (document.getElementById(id)) render(); }, Math.min(Math.max(wait, 100), 1000) + 20);
   }
   return b;
@@ -6212,6 +6241,10 @@ function renderBar(d) {
       const b = el('button', { className: 'gold wide', id: 'btnRunNext' }, 'Deal the ' + next + runLabel);
       b.onclick = () => { ui.runTap = d.handNo + ':' + activeRun + ':' + activeBoard.length; b.disabled = true; dealerStep(); };
       bar.append(b);
+    }
+    if(d.runTwice&&d.runTwice.resolved===true){
+      if(ui.skipRunTwiceHand===d.handNo)bar.append(el('div',{className:'muted small',id:'runTwiceSkipped'},'Run it twice animations skipped on this phone.'));
+      else{const skip=el('button',{className:'sec wide',id:'btnSkipRunTwice'},'Skip Run it twice animations');skip.onclick=()=>skipRunTwiceAnimations(d.handNo);bar.append(skip);}
     }
     dealerTrouble(d, bar);
   } else if (d.phase === 'show') {
@@ -6413,7 +6446,7 @@ function renderButtons(d, L, bar) {
   const seat = d.toAct;
   if (ui.raise && (L.canBet || L.canRaise) && L.minTo < L.maxTo) {
     bar.classList.add('raising');
-    const back = el('button', { className: 'sec', id: 'btnRaise', style: 'width:100%;margin-bottom:6px' }, '← Back to Fold / Call');
+    const back = el('button', { className: 'sec', id: 'btnRaiseBack', style: 'width:100%;margin-bottom:6px' }, '← Back to Fold / Call');
     back.onclick = () => { ui.raise = null; render(); };
     bar.append(back, raisePanel(L, seat));
     return;
@@ -7451,17 +7484,22 @@ function chaosRunExtra(h, pace) {
   const intros = Object.keys(cards).reduce((a, s) => a + (cards[s] && cards[s].length === 2 ? CX.introMs(cards[s], lvl) : 0), 2000 * (lvl === 1 ? 0.6 : 1));
   return Math.max(4200, intros + 600 - (pace || 0) * 1000);
 }
+const CHAOS_DEAL_CAP=[0,10000,16000,25000];
 function queueDealNext() {
   if (!game || game.hand || game.ended) return false;
   const handNo = game.handNo;
-  if (ui.dealQueued === handNo) return true;
+  if (ui.dealQueued === handNo) { ui.dealQueued=null;ui.dealQueuedAt=null;CX.skip(true);CX.ambient(false);return dealNext(); }
   ui.dealQueued = handNo;
+  ui.dealQueuedAt=Date.now();
+  const level=Math.max(0,Math.min(3,chaosLevel()||0)),deadline=Math.max(ui.idleSince||Date.now(),ui.dealQueuedAt)+CHAOS_AFTER_MS+(CHAOS_DEAL_CAP[level]||0);
   render();
   const go = () => {
-    if (!game || game.hand || game.ended || game.handNo !== handNo) { if (ui.dealQueued === handNo) ui.dealQueued = null; return; }
+    if (!game || game.hand || game.ended || game.handNo !== handNo) { if (ui.dealQueued === handNo) ui.dealQueued = null;ui.dealQueuedAt=null; return; }
     const wait = chaosBusyMs();
-    if (wait > 0) { setTimeout(go, Math.min(wait + 40, 1000)); return; }
+    if (wait > 0 && Date.now()<deadline) { setTimeout(go, Math.min(wait + 40, 1000)); return; }
+    if(wait>0){CX.skip(true);CX.ambient(false);}
     if (ui.dealQueued === handNo) ui.dealQueued = null;
+    ui.dealQueuedAt=null;
     dealNext();
   };
   setTimeout(go, 20);
