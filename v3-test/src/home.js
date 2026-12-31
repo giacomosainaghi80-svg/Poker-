@@ -28,6 +28,12 @@ const modes = [
     title: 'Test with three bots',
     description: 'Try actions, all-ins, Run it twice, and straddles locally. Nothing is saved to Firebase.',
   },
+  {
+    href: 'theme-lab.html',
+    icon: '◈',
+    title: 'All-in Show Theme Lab',
+    description: 'Compare Casino and Clockwork art, variants, intensity, copy, motion and sound without creating a table.',
+  },
 ];
 
 app.innerHTML = `
