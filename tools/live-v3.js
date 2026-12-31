@@ -57,6 +57,7 @@ async function phone(browser, label, url, size) {
   if (process.env.LOCAL) await ctx.route(SITE + '**', serveLocal);
   if (process.env.TOAST_PASS === '1') await ctx.addInitScript(() => { window.__toastPass = true; });
   await ctx.addInitScript(initScript);
+  if (process.env.RITSKIP) await ctx.addInitScript(() => { setInterval(() => { const b = document.getElementById('btnSkipRunTwice'); if (b && !b.__done) { b.__done = 1; window.__ritSkips = (window.__ritSkips || 0) + 1; b.click(); } }, 300); });
   const page = await ctx.newPage();
   page.__label = label; page.__size = size.join('x');
   if (process.env.NAVLOG) { const t0n = Date.now(); page.on('framenavigated', f => { if (f === page.mainFrame()) console.log('NAV ' + label + ' +' + ((Date.now() - t0n) / 1000).toFixed(1) + 's ' + f.url().replace(/^https:\/\/[^/]+/, '').slice(0, 110)); }); page.on('console', m => { if (/service worker|reload|update/i.test(m.text())) console.log('CONSOLE ' + label + ': ' + m.text().slice(0, 140)); }); }
@@ -115,7 +116,7 @@ async function anonToken() {
   await host.fill('#inHostName', names[0]);
   const opened = await host.$('#moreOptions'); if (opened) await host.evaluate(() => { const d = document.getElementById('moreOptions'); if (d && d.tagName === 'DETAILS') d.open = true; });
   const setBox = async (id, on) => { const cb = await host.$('#' + id); if (!cb) { if (on) note('setup option #' + id + ' not found'); return; } if ((await cb.isChecked()) !== on) { await cb.evaluate(e => e.scrollIntoView({ block: 'center' })); await cb.click(); } };
-  if (DEALT) { await setBox('inRunTwice', RIT); const cs = await host.$('#inChaos'); if (cs) await host.selectOption('#inChaos', CHAOS); else if (CHAOS !== '0') note('#inChaos not found'); }
+  if (DEALT) { await setBox('inRunTwice', RIT); const cs = await host.$('#inChaos'); if (cs) await host.selectOption('#inChaos', CHAOS); else if (CHAOS !== '0') note('#inChaos not found'); if (process.env.STYLE) { await host.waitForSelector('#inSceneStyle', { timeout: 5000 }).catch(() => {}); const ss = await host.$('#inSceneStyle'); if (ss) await host.selectOption('#inSceneStyle', process.env.STYLE); else note('#inSceneStyle not found'); } }
   await setBox('inStraddle', STRADDLE);
   await shot(host, 'setup');
   await host.click('#btnStartGame');
@@ -314,6 +315,7 @@ async function anonToken() {
   await host.waitForSelector('#btnFinish', { timeout: 30000 }).catch(() => note('Finish button did not appear'));
   await click(host, '#btnFinish'); await sleep(500); const ok = await host.$('#dlgOk'); if (ok && await ok.isVisible()) await ok.click().catch(() => {});
   try { await Promise.all(ps.map(p => p.waitForSelector('#finalCard', { timeout: 20000 }))); await shot(ps[ps.length - 1], 'final'); } catch (e) { note('final screen did not appear on every phone'); }
+  counts.ritSkips = 0; for (const p of ps) counts.ritSkips += await p.evaluate(() => window.__ritSkips || 0).catch(() => 0);
   const settlement = await host.evaluate(() => (document.getElementById('settlement') || {}).textContent || '').catch(() => '');
   for (const p of ps) { const ch = await p.evaluate(() => window.__cardChanges || []).catch(() => []); ch.forEach(c => note(p.__label + ' card changed during hand ' + c)); }
   await sleep(17000);                                           // the host deletes the table 15 s after the finish

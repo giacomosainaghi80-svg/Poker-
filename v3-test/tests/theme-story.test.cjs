@@ -67,10 +67,14 @@ test('theme chapters map tone to distinct visual variants', () => {
   assert.equal(Story.CHAPTERS.clockwork.dark.variant, 1);
   assert.equal(Story.CHAPTERS.wonderland.horror.variant, 2);
   assert.equal(Story.CHAPTERS.casino.mild.variant, 2);
+  assert.equal(Story.CHAPTERS.skybound.cheerful.variant, 0);
+  assert.equal(Story.CHAPTERS.skybound.horror.variant, 2);
+  assert.equal(Story.CHAPTERS.dystopia.dark.variant, 1);
+  assert.equal(Story.CHAPTERS.dystopia.horror.variant, 2);
 });
 
 test('card backs rotate after completed all-ins and agree across phones', () => {
-  for (const theme of ['casino','clockwork','wonderland']) {
+  for (const theme of ['casino','clockwork','wonderland','skybound','dystopia']) {
     const sequence=[];
     for(let count=0;count<7;count++){
       const first=Story.cardBack(theme,'TABLE-ABC',count),second=Story.cardBack(theme,'TABLE-ABC',count);

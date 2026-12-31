@@ -43,7 +43,7 @@ test('stable table and full-screen scenes use realistic chapter art', () => {
 });
 
 test('PWA shell advances and caches the story module', () => {
-  assert.match(sw, /poker-score-v3-shell-39/);
+  assert.match(sw, /poker-score-v3-shell-40/);
   assert.match(sw, /\.\/src\/theme-story\.js/);
 });
 
@@ -62,7 +62,7 @@ test('production sequence keeps normal all-in view and restores the dedicated ri
 });
 
 test('stable V3 derives card backs from shared table identity and completed all-ins', () => {
-  assert.match(cash, /TS\.cardBack\(style,table,story\.allInsSeen\|\|0\)/);
+  assert.match(cash, /TS\.cardBack\(style==='neonlab'\?'dystopia':style,table,story\.allInsSeen\|\|0\)/);
   assert.match(cash, /dataset\.cardBack=back\.key/);
   assert.match(css, /data-card-back=casino-prestige/);
   assert.match(css, /data-card-back=clockwork-brass/);
@@ -77,7 +77,7 @@ test('stable visual fixes protect ordinary-play readability', () => {
 });
 
 test('new-table setup hides unpolished themes without breaking legacy tables', () => {
-  assert.match(cash, /const POLISHED_SCENIC_STYLES = \['casino', 'wonderland', 'clockwork'\]/);
+  assert.match(cash, /const POLISHED_SCENIC_STYLES = \['casino', 'wonderland', 'clockwork', 'skybound', 'neonlab'\]/);
   assert.match(cash, /\['random'\]\.concat\(POLISHED_SCENIC_STYLES\)/);
   assert.match(cash, /return POLISHED_SCENIC_STYLES\[n\[0\] % POLISHED_SCENIC_STYLES\.length\]/);
   assert.match(cash, /casino:'Private Casino'/);
@@ -113,4 +113,44 @@ test('long modals hide the action bar and themed dials are world specific', () =
   assert.match(css, /body\.modal-open #app>\.bar/);
   for (const dial of ['dial-casino','dial-clockwork','dial-wonderland']) assert.match(css,new RegExp(dial));
   assert.match(cash, /dialBox\.dataset\.dialTheme=dialTheme/);
+});
+
+
+test('Skybound Oath and Neon Labyrinth are fully wired into stable V3', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const root = path.join(__dirname, '..');
+  const cash = fs.readFileSync(path.join(root, 'cash.html'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'cash-v3.css'), 'utf8');
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const engine = require('../src/core/engine.js');
+  assert.ok(['skybound', 'neonlab', 'dystopia'].every(style => engine.SCENIC_STYLES.includes(style)), 'legacy dystopia stays valid');
+  assert.equal(engine.VERSION, 15);
+  assert.match(cash, /skybound:\['ta-back'\]/);
+  assert.match(cash, /neonlab:\['ta-back'\]/);
+  assert.match(cash, /\['casino','clockwork','wonderland','skybound','neonlab'\]\.includes\(style\)/);
+  const files = [
+    'table-skybound.svg', 'table-dystopia.svg',
+    'cardback-skybound-sapphire.svg', 'cardback-skybound-ember.svg', 'cardback-skybound-ivory.svg',
+    'cardback-dystopia-cyan.svg', 'cardback-dystopia-surveillance.svg', 'cardback-dystopia-signal.svg',
+    'skybound-dawn-real.webp', 'skybound-ruins-real.webp', 'skybound-depths-real.webp',
+    'dystopia-market-real.webp', 'dystopia-broadcast-real.webp', 'dystopia-maze-real.webp',
+  ];
+  files.forEach(file => {
+    assert.ok(fs.existsSync(path.join(root, 'themes', file)), file + ' exists');
+    assert.ok(sw.includes("'./themes/" + file + "'"), file + ' is precached');
+    assert.ok(css.includes('themes/' + file), file + ' is used by the stable CSS');
+  });
+  ['skybound', 'neonlab'].forEach(world => {
+    [0, 1, 2].forEach(v => assert.ok(css.includes('.scene-' + world + '.v' + v + ' .scene-world>*.ta-back'), world + ' scene variant ' + v));
+    ['cheerful', 'mild', 'dark', 'horror'].forEach(tone => assert.ok(css.includes('#tableArt[data-world=' + world + '][data-tone=' + tone + ']'), world + ' tone ' + tone));
+    assert.ok(css.includes('.dialbox.dial-' + world + '::before'), world + ' dial');
+    assert.ok(css.includes('.river-world.' + world + ' .rw-back'), world + ' river');
+  });
+});
+
+
+test('winner title uses the right verb for You and shared pots', () => {
+  const cash = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'cash.html'), 'utf8');
+  assert.match(cash, /m\.name === 'You'/);
+  assert.match(cash, /' WIN' : ' WINS'/);
 });

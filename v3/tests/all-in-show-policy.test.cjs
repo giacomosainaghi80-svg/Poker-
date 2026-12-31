@@ -47,5 +47,5 @@ test('scenic style is stored at creation and immutable for the table', () => {
   assert.equal(legacy.sceneStyle, null);
   assert.match(E.apply(state, { type:'settings', by:'H', t:2, json:'{"sceneStyle":"comic"}' }).error, /fixed for this table/);
   assert.throws(() => E.createGame({ ...init, sceneStyle:'television-copy' }), /unknown All-in Show style/);
-  assert.deepEqual(E.SCENIC_STYLES, ['casino','comic','underground','wonderland','arcana','clockwork','grimoire','dystopia']);
+  assert.deepEqual(E.SCENIC_STYLES, ['casino','comic','underground','wonderland','arcana','clockwork','grimoire','dystopia','skybound','neonlab']);
 });

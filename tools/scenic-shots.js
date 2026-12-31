@@ -17,7 +17,7 @@ const serve = route => {
   const rel = decodeURIComponent(url.pathname.replace(/^\/Poker-\/v3\//, '')) || 'index.html';
   const file = path.join(DIR, rel);
   if (!file.startsWith(DIR + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return route.fulfill({ status: 404, body: '' });
-  const type = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript', '.png':'image/png', '.webmanifest':'application/manifest+json' }[path.extname(file)] || 'application/octet-stream';
+  const type = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript', '.png':'image/png','.svg':'image/svg+xml', '.webmanifest':'application/manifest+json' }[path.extname(file)] || 'application/octet-stream';
   return route.fulfill({ contentType:type, body:fs.readFileSync(file) });
 };
 (async () => {

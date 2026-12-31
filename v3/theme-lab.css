@@ -164,7 +164,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
 .actions #status { display:block;min-height:18px;margin-top:9px;color:#9fe5bd;font-size:11px;text-align:center; }
 
 /* Explicit and automatic fallback */
-#lab.reduced *,#lab.fallback-static * { animation:none!important;transition:none!important; }
+#lab.reduced *,#lab.reduced *::before,#lab.reduced *::after,#lab.fallback-static *,#lab.fallback-static *::before,#lab.fallback-static *::after { animation:none!important;transition:none!important; }
 #lab.reduced .ambient,#lab.fallback-static .ambient { display:none; }
 #lab.fallback-reduced .decorative-symbol,#lab.fallback-reduced .predator,#lab.fallback-reduced .gear-two,#lab.fallback-reduced .spot-two { display:none!important; }
 #lab.fallback-reduced { --particles:.15!important;--motion:.35!important; }
@@ -321,3 +321,176 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
 #lab[data-theme=casino][data-moment=winner] .scene::before,#lab[data-theme=casino][data-moment=showdown] .scene::before { content:"";position:absolute;z-index:2;left:8%;right:8%;bottom:7%;height:42%;border-radius:50%;background:radial-gradient(ellipse,rgba(255,222,143,.52),rgba(214,179,107,.13) 52%,transparent 72%);filter:blur(3px);pointer-events:none; }
 #lab[data-theme=wonderland] .demo-felt { background-image:radial-gradient(ellipse at 50% 48%,rgba(10,5,18,.78) 0 38%,rgba(10,5,18,.2) 68%,transparent 76%),var(--table-image); }
 @media(max-height:680px){.scene-copy{padding-top:7vh}.scene-copy::before{top:2%;height:28%}.scene-copy p{max-width:82vw}}
+
+
+/* ==== Expansion worlds: Skybound Oath and Neon Labyrinth ================================ */
+#lab[data-theme=skybound] { --accent:#69bee4;--accent-2:#ffe6a0;--panel:rgba(5,12,22,.9);--seat:rgba(7,20,31,.86);--felt:rgba(6,24,38,.76);--rail:rgba(74,127,153,.72); }
+#lab[data-theme=dystopia] { --accent:#35efff;--accent-2:#ffe85f;--panel:rgba(5,5,20,.91);--seat:rgba(13,8,31,.88);--felt:rgba(8,12,35,.78);--rail:rgba(255,48,173,.7); }
+#lab[data-theme=skybound] .world-motion { background:radial-gradient(circle at 72% 18%,rgba(255,223,142,calc(var(--glow)*.3)),transparent 19%),linear-gradient(118deg,transparent 20%,rgba(95,196,231,calc(var(--glow)*.12)) 48%,transparent 71%);animation:skyCurrent calc(24s / var(--speed)) ease-in-out infinite alternate; }
+#lab[data-theme=dystopia] .world-motion { background:repeating-linear-gradient(90deg,transparent 0 8%,rgba(39,239,255,calc(var(--glow)*.075)) 8.2% 8.5%,transparent 8.7% 14%),linear-gradient(150deg,rgba(255,43,170,calc(var(--glow)*.12)),transparent 38%,rgba(38,238,255,calc(var(--glow)*.13)));animation:cityPhase calc(15s / var(--speed)) steps(24) infinite; }
+@keyframes skyCurrent { from{transform:translate3d(-4%,-1%,0) skewX(-3deg)} to{transform:translate3d(5%,2%,0) skewX(4deg)} }
+@keyframes cityPhase { 0%,100%{transform:translateX(0);filter:hue-rotate(0)} 38%{transform:translateX(1.5%);filter:hue-rotate(12deg)} 40%{transform:translateX(-1%);filter:hue-rotate(-22deg)} 73%{transform:translateY(-1.2%);filter:hue-rotate(28deg)} }
+
+/* New table surfaces are transparent image-backed silhouettes; cards remain outside clipping. */
+#lab[data-theme=skybound] .demo-felt,#lab[data-theme=dystopia] .demo-felt { border:0!important;border-radius:0!important;background-color:transparent!important;background-image:var(--table-image)!important;box-shadow:0 18px 38px rgba(0,0,0,.48)!important;filter:drop-shadow(0 0 calc(20px * var(--glow)) color-mix(in srgb,var(--accent) 22%,transparent)); }
+#lab[data-theme=skybound] .demo-felt::before,#lab[data-theme=dystopia] .demo-felt::before { display:none; }
+#lab[data-theme=skybound] .demo-felt .pot,#lab[data-theme=dystopia] .demo-felt .pot { padding:7px 18px;border-radius:999px;background:rgba(2,5,12,.64);backdrop-filter:blur(5px); }
+#lab[data-theme=dystopia] .demo-felt { transform:perspective(900px) rotateX(1.8deg); }
+
+/* Skybound: the dragon is a character. Fire, eye contact and wings are earned moments. */
+#lab[data-theme=skybound] .dragon-wing,#lab[data-theme=skybound] .dragon-rune,#lab[data-theme=skybound] .dragon-shadow { display:block; }
+.dragon-wing { top:1%;width:49%;height:44%;opacity:calc(.18 + var(--particles)*.28);background:linear-gradient(142deg,rgba(125,205,230,.55),rgba(6,25,44,.08) 68%);filter:drop-shadow(0 0 18px rgba(104,198,229,.22));transform-origin:50% 12%;clip-path:polygon(1% 8%,88% 20%,100% 95%,70% 69%,45% 91%,36% 59%,9% 72%); }
+.dragon-wing-left { left:-13%;transform:rotate(-11deg);animation:wingLeft calc(8s / var(--speed)) cubic-bezier(.55,0,.3,1) infinite; }
+.dragon-wing-right { right:-13%;transform:scaleX(-1) rotate(-11deg);animation:wingRight calc(8s / var(--speed)) cubic-bezier(.55,0,.3,1) infinite; }
+.dragon-rune { left:50%;top:33%;width:min(64vw,360px);aspect-ratio:1;translate:-50% -50%;border:5px solid rgba(137,226,255,.35);border-radius:50%;box-shadow:inset 0 0 0 12px rgba(255,228,147,.06),0 0 calc(36px * var(--glow)) rgba(105,198,231,.25);background:repeating-conic-gradient(from 0deg,rgba(255,230,155,.48) 0 1deg,transparent 1deg 13deg);opacity:calc(.15 + var(--story-pressure)*.58);animation:dragonRunes calc(34s / var(--speed)) linear infinite; }
+.dragon-shadow { left:-35%;top:12%;width:42%;height:16%;border-radius:65% 30% 60% 18%;background:#02050b;box-shadow:78px 20px 0 -13px #02050b;opacity:calc(.14 + var(--particles)*.22);filter:blur(3px);animation:dragonPass calc(29s / var(--speed)) ease-in-out infinite; }
+.dragon-eye { display:none;left:50%;top:11%;width:150px;height:62px;translate:-50% 0;border-radius:70% 20%;background:radial-gradient(ellipse at 55% 50%,#07030a 0 7%,#fff2a6 8% 17%,#5cb8d8 18% 34%,#08131e 36% 70%,transparent 72%);filter:drop-shadow(0 0 calc(28px * var(--glow)) #7dd9f2); }
+.dragon-eye::after { content:"";position:absolute;left:53%;top:13%;width:9px;height:74%;border-radius:50%;background:#06040a; }
+.dragon-fire { display:none;right:-8%;top:36%;width:68%;height:18%;transform:rotate(-7deg);transform-origin:100% 50%;background:radial-gradient(ellipse at 90% 50%,#fff7ad 0 8%,#ffc13d 9% 22%,#f04a21 31%,rgba(104,7,18,.3) 58%,transparent 72%);clip-path:polygon(100% 37%,72% 10%,83% 41%,42% 4%,64% 43%,0 54%,63% 58%,36% 94%,81% 62%,70% 92%,100% 64%);filter:drop-shadow(0 0 22px rgba(255,113,32,.72));animation:dragonFire calc(1.8s / var(--speed)) ease-in-out infinite alternate; }
+.dragon-bones { display:none;left:4%;bottom:10%;width:36%;height:14%;border-top:13px solid rgba(220,213,192,.55);border-radius:50%;transform:rotate(9deg); }
+.dragon-bones::before { content:"";position:absolute;left:12%;right:4%;top:-5px;height:70px;background:repeating-linear-gradient(90deg,transparent 0 22px,rgba(220,213,192,.48) 23px 29px,transparent 30px 45px);clip-path:polygon(0 0,100% 0,92% 100%,84% 0,75% 100%,66% 0,57% 100%,48% 0,39% 100%,30% 0,20% 100%,10% 0); }
+#lab[data-theme=skybound][data-tone=dark] .dragon-eye,#lab[data-theme=skybound][data-tone=horror] .dragon-eye { display:block;animation:dragonBlink calc(7s / var(--speed)) steps(1) infinite; }
+#lab[data-theme=skybound][data-tone=horror] .dragon-bones { display:block; }
+#lab[data-theme=skybound][data-moment=river] .dragon-fire,#lab[data-theme=skybound][data-moment=showdown] .dragon-fire,#lab[data-theme=skybound][data-moment=winner] .dragon-fire { display:block; }
+#lab[data-theme=skybound][data-moment=winner] .dragon-rune { opacity:.9;filter:brightness(1.35); }
+@keyframes wingLeft { 0%,100%{transform:rotate(-15deg) scaleY(.9)} 48%{transform:rotate(-4deg) scaleY(1.06)} }
+@keyframes wingRight { 0%,100%{transform:scaleX(-1) rotate(-15deg) scaleY(.9)} 48%{transform:scaleX(-1) rotate(-4deg) scaleY(1.06)} }
+@keyframes dragonRunes { to{rotate:360deg} }
+@keyframes dragonPass { 0%,8%{translate:-20vw -5vh;opacity:0} 25%{opacity:.34} 64%{opacity:.28} 82%,100%{translate:155vw 14vh;opacity:0} }
+@keyframes dragonFire { from{transform:rotate(-7deg) scaleX(.72);opacity:.7} to{transform:rotate(-4deg) scaleX(1.05);opacity:1} }
+@keyframes dragonBlink { 0%,42%,48%,100%{scale:1 1} 45%,46%{scale:1 .06} }
+
+/* Neon Labyrinth: the watcher is always present; the crowd stops being human gradually. */
+#lab[data-theme=dystopia] .watch-camera,#lab[data-theme=dystopia] .watch-beam,#lab[data-theme=dystopia] .city-maze,#lab[data-theme=dystopia] .city-rail,#lab[data-theme=dystopia] .morph,#lab[data-theme=dystopia] .city-glitch { display:block; }
+.watch-camera { right:4%;top:8%;width:105px;height:58px;border:6px solid #8f9aaa;border-radius:14px 35px 35px 14px;background:linear-gradient(135deg,#0a0d18,#50596a 45%,#0b0d16);box-shadow:0 0 calc(28px * var(--glow)) rgba(255,44,147,.3);transform:rotate(-12deg); }
+.watch-camera::before { content:"";position:absolute;right:8px;top:8px;width:33px;height:33px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff 0 7%,#ff386f 9% 35%,#110513 38% 62%,#69727e 64%); }
+.watch-camera::after { content:"";position:absolute;left:14px;bottom:-39px;width:12px;height:45px;background:#727e8b;transform:rotate(26deg);transform-origin:50% 0; }
+.watch-beam { right:-8%;top:13%;width:72%;height:68%;transform:rotate(8deg);transform-origin:100% 0;background:linear-gradient(140deg,rgba(255,39,137,.18),rgba(255,39,137,.025) 48%,transparent 72%);clip-path:polygon(100% 0,78% 0,0 100%,100% 72%);opacity:calc(.14 + var(--story-pressure)*.45);animation:watchSweep calc(12s / var(--speed)) ease-in-out infinite alternate; }
+.city-maze { left:50%;top:37%;width:min(96vw,610px);aspect-ratio:1;translate:-50% -50%;background:repeating-radial-gradient(square,transparent);border:6px solid rgba(47,239,255,.28);box-shadow:inset 0 0 0 25px rgba(255,49,183,.04),inset 0 0 0 54px rgba(47,239,255,.04),0 0 calc(28px * var(--glow)) rgba(50,239,255,.16);clip-path:polygon(12% 0,82% 4%,100% 26%,93% 84%,68% 100%,8% 91%,0 44%);opacity:calc(.12 + var(--particles)*.32);animation:mazeFold calc(18s / var(--speed)) steps(12) infinite; }
+.city-maze::before,.city-maze::after { content:"";position:absolute;inset:13%;border:5px solid #ff38b6;border-left-color:transparent;clip-path:polygon(0 0,100% 0,100% 35%,55% 35%,55% 100%,0 100%); }.city-maze::after{inset:30%;rotate:90deg;border-color:#ffe75a;border-right-color:transparent}
+.city-rail { left:-15%;right:-15%;bottom:29%;height:18px;background:linear-gradient(180deg,#293752,#8aa0ad 45%,#0c1120 50%);transform:rotate(-6deg);box-shadow:0 -10px 0 -7px #32ecff; }
+.city-rail::after { content:"";position:absolute;left:4%;top:-28px;width:140px;height:34px;border:4px solid #36efff;border-radius:20px 28px 8px 8px;background:linear-gradient(90deg,#12192e,#472054,#101729);box-shadow:0 0 14px #35eefa;animation:railRun calc(10s / var(--speed)) linear infinite; }
+.morph { bottom:11%;width:46px;height:130px;background:#08050f;clip-path:polygon(50% 0,68% 18%,96% 100%,4% 100%,32% 18%);filter:drop-shadow(0 0 8px rgba(255,56,183,.35)); }
+.morph::after { content:"";position:absolute;left:50%;top:18%;width:11px;height:7px;translate:-50% 0;border-radius:50%;background:#ffe85d;box-shadow:0 0 12px #ffe85d; }
+.morph-one { left:12%;animation:morphOne calc(11s / var(--speed)) steps(5) infinite; }.morph-two{left:48%;height:102px;animation:morphTwo calc(13s / var(--speed)) steps(6) infinite}.morph-three{right:11%;height:158px;animation:morphOne calc(17s / var(--speed)) steps(4) infinite reverse}
+.city-glitch { inset:0;background:repeating-linear-gradient(0deg,transparent 0 19px,rgba(255,255,255,.04) 20px,transparent 21px);mix-blend-mode:screen;opacity:calc(.08 + var(--story-pressure)*.22);animation:screenTear calc(8s / var(--speed)) steps(1) infinite; }
+#lab[data-theme=dystopia][data-tone=dark] .morph,#lab[data-theme=dystopia][data-tone=horror] .morph { background:#030107;filter:drop-shadow(0 0 13px rgba(255,238,93,.5)); }
+#lab[data-theme=dystopia][data-tone=horror] .city-maze { opacity:.68;animation-duration:calc(8s / var(--speed)); }
+#lab[data-theme=dystopia][data-tone=horror] .world-image { animation-name:cityImpossible;animation-timing-function:steps(10); }
+@keyframes watchSweep { from{transform:rotate(3deg)} to{transform:rotate(21deg)} }
+@keyframes mazeFold { 0%,100%{transform:perspective(700px) rotateX(0) rotateZ(0)} 48%{transform:perspective(700px) rotateX(24deg) rotateZ(7deg)} 52%{transform:perspective(700px) rotateX(-14deg) rotateZ(-5deg)} }
+@keyframes railRun { from{translate:-30vw 0} to{translate:135vw 0} }
+@keyframes morphOne { 0%,100%{clip-path:polygon(50% 0,68% 18%,96% 100%,4% 100%,32% 18%)} 40%{clip-path:polygon(25% 0,78% 11%,62% 42%,100% 100%,0 100%,38% 42%)} 70%{clip-path:polygon(50% 0,94% 40%,67% 49%,83% 100%,17% 100%,33% 49%,6% 40%)} }
+@keyframes morphTwo { 0%,100%{transform:scaleX(.8)} 45%{transform:scaleX(1.7) skewY(8deg)} 70%{transform:scaleX(.4) skewY(-11deg)} }
+@keyframes screenTear { 0%,91%,100%{transform:none} 92%{transform:translateX(9px)} 94%{transform:translateX(-13px)} 96%{transform:translateY(7px)} }
+@keyframes cityImpossible { 0%,78%,100%{transform:scale(1.05) rotate(0)} 80%{transform:scale(1.08) rotate(.7deg)} 84%{transform:scale(1.12) rotate(-1.1deg)} 89%{transform:scale(1.07) rotate(180deg)} 92%{transform:scale(1.05) rotate(0)} }
+
+/* Full-screen grammar for the new worlds. */
+#lab[data-theme=skybound] .scene-mechanics i { width:42%;height:17%;right:-6%;top:30%;background:radial-gradient(ellipse at 88% 50%,#fff7ac 0 8%,#ffbc37 11% 26%,#e84122 35%,transparent 72%);clip-path:polygon(100% 37%,70% 6%,82% 42%,40% 3%,63% 47%,0 55%,63% 61%,38% 96%,82% 64%,72% 92%,100% 66%);filter:drop-shadow(0 0 24px rgba(255,93,25,.72));animation:sceneDragonFire calc(2.4s / var(--speed)) ease-in-out infinite alternate; }
+#lab[data-theme=skybound] .scene-mechanics i:nth-child(2){top:52%;right:auto;left:-10%;transform:scaleX(-1);opacity:.38;animation-delay:-.6s}#lab[data-theme=skybound] .scene-mechanics i:nth-child(3){top:69%;scale:.7;opacity:.28;animation-delay:-1.1s}#lab[data-theme=skybound] .scene-mechanics i:nth-child(4){top:13%;scale:.52;opacity:.32;animation-delay:-1.6s}
+#lab[data-theme=dystopia] .scene-mechanics i { inset:auto;width:110px;height:110px;border:6px solid #35efff;background:rgba(6,4,19,.62);clip-path:polygon(14% 0,100% 12%,84% 100%,0 82%);box-shadow:inset 0 0 0 16px rgba(255,48,180,.08),0 0 24px rgba(49,239,255,.35);animation:sceneCityBlock calc(5s / var(--speed)) steps(12) infinite; }
+#lab[data-theme=dystopia] .scene-mechanics i:nth-child(1){left:3%;top:13%}#lab[data-theme=dystopia] .scene-mechanics i:nth-child(2){right:2%;top:29%;width:145px;height:145px;animation-direction:reverse}#lab[data-theme=dystopia] .scene-mechanics i:nth-child(3){left:8%;bottom:5%;width:82px;height:82px;animation-delay:-2s}#lab[data-theme=dystopia] .scene-mechanics i:nth-child(4){right:9%;bottom:7%;width:98px;height:98px;animation-delay:-3s}
+#lab[data-theme=skybound] .scene-copy::before { background:radial-gradient(ellipse,rgba(2,7,16,.8),rgba(6,19,31,.48) 53%,transparent 77%); }
+#lab[data-theme=dystopia] .scene-copy::before { background:radial-gradient(ellipse,rgba(3,2,14,.84),rgba(23,3,36,.5) 52%,transparent 77%); }
+#lab[data-theme=dystopia] .showdown-pot,#lab[data-theme=dystopia] .scene-fact,#lab[data-theme=dystopia] .showdown-players article { background:rgba(3,3,16,.91);border-color:color-mix(in srgb,var(--accent) 58%,#ff37b8); }
+@keyframes sceneDragonFire { from{transform:scaleX(.65);opacity:.54} to{transform:scaleX(1.08);opacity:1} }
+@keyframes sceneCityBlock { 0%,100%{transform:perspective(500px) rotateY(0) rotateZ(0)} 45%{transform:perspective(500px) rotateY(55deg) rotateZ(13deg)} 52%{transform:perspective(500px) rotateY(-35deg) rotateZ(-8deg)} }
+
+/* Expansion card backs. */
+#lab[data-card-back=skybound-sapphire] .hidden-card{background:url(themes/cardback-skybound-sapphire.svg) center/cover no-repeat!important;color:transparent!important}
+#lab[data-card-back=skybound-ember] .hidden-card{background:url(themes/cardback-skybound-ember.svg) center/cover no-repeat!important;color:transparent!important}
+#lab[data-card-back=skybound-ivory] .hidden-card{background:url(themes/cardback-skybound-ivory.svg) center/cover no-repeat!important;color:transparent!important}
+#lab[data-card-back=dystopia-cyan] .hidden-card{background:url(themes/cardback-dystopia-cyan.svg) center/cover no-repeat!important;color:transparent!important}
+#lab[data-card-back=dystopia-surveillance] .hidden-card{background:url(themes/cardback-dystopia-surveillance.svg) center/cover no-repeat!important;color:transparent!important}
+#lab[data-card-back=dystopia-signal] .hidden-card{background:url(themes/cardback-dystopia-signal.svg) center/cover no-repeat!important;color:transparent!important}
+
+@media(max-height:680px){.dragon-eye{top:8%;scale:.78}.watch-camera{top:5%;scale:.8}.morph{bottom:7%;scale:.8}.dragon-rune{top:28%;scale:.82}.city-maze{top:31%;scale:.82}}
+@media(orientation:landscape) and (max-height:520px){.dragon-wing{height:68%;width:35%}.dragon-eye{left:12%;top:16%;translate:0}.dragon-rune{left:25%;top:52%;width:30vw}.watch-camera{right:2%;top:5%}.city-maze{left:25%;top:54%;width:42vw}.morph{bottom:2%;scale:.64}.city-rail{bottom:18%}}
+
+
+/* ==== Expansion release optimization pass ================================================ */
+/* Full-screen scenes are opaque. Do not keep the ordinary world compositing underneath them. */
+#lab:has(.scene:not([hidden])) .ambient { display:none!important; }
+
+/* Skybound quiet motion keeps the bond visible without animating every discovery at once. */
+#lab[data-theme=skybound] .dragon-shadow,#lab[data-theme=skybound] .dragon-eye,#lab[data-theme=skybound] .dragon-fire,#lab[data-theme=skybound] .dragon-bones { display:none; }
+#lab[data-theme=skybound][data-tone=mild] .dragon-shadow,#lab[data-theme=skybound][data-tone=dark] .dragon-shadow,#lab[data-theme=skybound][data-tone=horror] .dragon-shadow { display:block; }
+#lab[data-theme=skybound][data-tone=dark] .dragon-eye,#lab[data-theme=skybound][data-tone=horror] .dragon-eye { display:block; }
+#lab[data-theme=skybound][data-tone=horror] .dragon-bones { display:block;opacity:.42;scale:.72;transform-origin:0 100%; }
+.dragon-wing { filter:none;will-change:transform; }
+.dragon-rune { will-change:rotate;contain:paint; }
+.dragon-shadow { will-change:translate,opacity; }
+
+/* Dystopia is a sequence: invitation, observation, lock, then impossible architecture. */
+#lab[data-theme=dystopia] .watch-beam,#lab[data-theme=dystopia] .city-maze,#lab[data-theme=dystopia] .city-rail,#lab[data-theme=dystopia] .morph-two,#lab[data-theme=dystopia] .morph-three,#lab[data-theme=dystopia] .city-glitch { display:none; }
+#lab[data-theme=dystopia] .watch-camera,#lab[data-theme=dystopia] .morph-one { display:block; }
+#lab[data-theme=dystopia][data-tone=mild] .watch-beam,#lab[data-theme=dystopia][data-tone=dark] .watch-beam,#lab[data-theme=dystopia][data-tone=horror] .watch-beam,#lab[data-theme=dystopia][data-tone=mild] .city-rail,#lab[data-theme=dystopia][data-tone=dark] .city-rail,#lab[data-theme=dystopia][data-tone=horror] .city-rail { display:block; }
+#lab[data-theme=dystopia][data-tone=dark] .city-maze,#lab[data-theme=dystopia][data-tone=horror] .city-maze,#lab[data-theme=dystopia][data-tone=dark] .morph-two,#lab[data-theme=dystopia][data-tone=horror] .morph-two,#lab[data-theme=dystopia][data-tone=dark] .city-glitch,#lab[data-theme=dystopia][data-tone=horror] .city-glitch { display:block; }
+#lab[data-theme=dystopia][data-tone=horror] .morph-three { display:block; }
+.watch-camera,.watch-beam,.city-maze,.city-rail,.morph,.city-glitch { contain:paint; }
+.watch-beam { rotate:var(--watch-start,8deg);animation-name:watchTarget; }
+#lab[data-watch-seat="0"] { --watch-start:3deg;--watch-end:10deg; }
+#lab[data-watch-seat="1"] { --watch-start:17deg;--watch-end:24deg; }
+@keyframes watchTarget { from{rotate:var(--watch-start);opacity:.16} to{rotate:var(--watch-end);opacity:calc(.2 + var(--story-pressure)*.4)} }
+
+/* Automatic fallback removes secondary motion, not the identity or poker information. */
+#lab.fallback-reduced[data-theme=skybound] .dragon-wing-right,#lab.fallback-reduced[data-theme=skybound] .dragon-shadow,#lab.fallback-reduced[data-theme=skybound] .dragon-bones { display:none!important; }
+#lab.fallback-reduced[data-theme=skybound] .dragon-rune { animation-duration:80s;opacity:.24; }
+#lab.fallback-reduced[data-theme=dystopia] .watch-beam,#lab.fallback-reduced[data-theme=dystopia] .city-rail,#lab.fallback-reduced[data-theme=dystopia] .morph-two,#lab.fallback-reduced[data-theme=dystopia] .morph-three,#lab.fallback-reduced[data-theme=dystopia] .city-glitch { display:none!important; }
+#lab.fallback-reduced[data-theme=dystopia] .city-maze { animation:none!important;opacity:.24; }
+
+/* One authored dragon-fire action: flame ribbon, pressure smoke, embers, then the bond rune. */
+#lab[data-theme=skybound] .scene-mechanics i { display:block;border:0;box-shadow:none; }
+#lab[data-theme=skybound] .scene-mechanics i:nth-child(1) { right:-5%;left:auto;top:39%;width:76%;height:19%;border-radius:68% 8% 52% 22%;background:radial-gradient(ellipse at 91% 50%,#fff8b0 0 7%,#ffc23f 10% 21%,#ef4d22 31%,rgba(111,8,18,.42) 55%,transparent 74%);clip-path:polygon(100% 35%,78% 19%,57% 29%,31% 12%,0 47%,29% 62%,57% 54%,79% 72%,100% 62%);filter:drop-shadow(0 0 15px rgba(255,96,29,.55));animation:fireRibbon calc(2.8s / var(--speed)) ease-in-out infinite alternate; }
+#lab[data-theme=skybound] .scene-mechanics i:nth-child(2) { left:8%;right:auto;top:44%;width:48%;height:12%;border-radius:50%;background:radial-gradient(ellipse,rgba(178,197,205,.22),rgba(85,105,120,.08) 48%,transparent 72%);clip-path:none;filter:none;opacity:.55;animation:fireSmoke calc(5s / var(--speed)) ease-out infinite; }
+#lab[data-theme=skybound] .scene-mechanics i:nth-child(3) { left:22%;right:auto;top:52%;width:7px;height:7px;border-radius:50%;background:#ffd76c;clip-path:none;filter:none;box-shadow:42px -28px 0 #f27832,96px 10px 0 #ffce55,152px -17px 0 #e54b2e,209px 12px 0 #ffea8a;animation:embers calc(3.4s / var(--speed)) ease-out infinite; }
+#lab[data-theme=skybound] .scene-mechanics i:nth-child(4) { left:50%;right:auto;top:66%;width:180px;height:180px;translate:-50% -50%;border:3px dashed rgba(151,226,255,.48);border-radius:50%;background:transparent;clip-path:none;filter:none;opacity:.38;animation:dragonRunes calc(28s / var(--speed)) linear infinite; }
+@keyframes fireRibbon { from{transform:scaleX(.76) scaleY(.84);opacity:.68} to{transform:scaleX(1.04) scaleY(1.05);opacity:1} }
+@keyframes fireSmoke { 0%{transform:translateX(45%) scale(.55);opacity:0} 42%{opacity:.46} 100%{transform:translateX(-38%) translateY(-22px) scale(1.4);opacity:0} }
+@keyframes embers { 0%{transform:translate(120px,20px);opacity:0} 25%{opacity:1} 100%{transform:translate(-90px,-75px);opacity:0} }
+
+/* The full dystopian WebP stays stable. Impossible motion belongs to smaller city layers. */
+#lab[data-theme=dystopia][data-tone=horror] .world-image { animation-name:worldBreathe;animation-timing-function:ease-in-out; }
+
+
+/* Release performance tier: quiet chapters breathe; they do not run the climax machinery continuously. */
+#lab[data-theme=skybound][data-tone=cheerful] .dragon-wing-right,#lab[data-theme=skybound][data-tone=cheerful] .dragon-shadow { display:none!important; }
+#lab[data-theme=skybound][data-tone=cheerful] .dragon-rune { animation:none;opacity:.18; }
+#lab[data-theme=dystopia][data-tone=cheerful] .morph-one { display:none!important; }
+#lab[data-theme=dystopia][data-tone=cheerful] .watch-camera { transform:rotate(-12deg); }
+
+/* The chapter background carries depth; two authored foreground actions are enough for a climax. */
+#lab[data-theme=skybound] .scene-mechanics i:nth-child(3),#lab[data-theme=skybound] .scene-mechanics i:nth-child(4) { display:none; }
+#lab[data-theme=skybound] .scene-mechanics i:nth-child(1) { filter:none; }
+#lab[data-theme=dystopia] .scene-mechanics i:nth-child(3),#lab[data-theme=dystopia] .scene-mechanics i:nth-child(4) { display:none; }
+#lab[data-theme=dystopia] .scene-mechanics i { box-shadow:inset 0 0 0 10px rgba(255,48,180,.06); }
+
+
+/* Final release budget: the dystopian art already contains its architecture; avoid duplicate animated blocks. */
+#lab[data-theme=dystopia] .scene-mechanics { display:none; }
+#lab[data-theme=dystopia] .world-motion { animation:cityDrift calc(28s / var(--speed)) ease-in-out infinite alternate; }
+#lab[data-theme=skybound] .scene-mechanics i:nth-child(1) { animation-duration:calc(5.6s / var(--speed)); }
+#lab[data-theme=skybound] .scene-mechanics i:nth-child(2) { animation-duration:calc(8.5s / var(--speed)); }
+@keyframes cityDrift { from{transform:translate3d(-1.2%,0,0)} to{transform:translate3d(1.2%,-.7%,0)} }
+
+
+/* Reduced detail freezes large raster layers first; core chapter art and primary effects remain. */
+#lab.fallback-reduced[data-theme=skybound] .world-image,#lab.fallback-reduced[data-theme=skybound] .world-motion,#lab.fallback-reduced[data-theme=dystopia] .world-image,#lab.fallback-reduced[data-theme=dystopia] .world-motion { animation:none!important; }
+#lab.fallback-reduced[data-theme=skybound] .scene-mechanics i:nth-child(2) { display:none; }
+
+
+/* ==== Cross-agent thematic review refinements ============================================ */
+/* Protect cards and facts from dragons, windows and neon bars without flattening the world. */
+#lab[data-theme=skybound] .scene-copy::after,#lab[data-theme=dystopia] .scene-copy::after { content:"";position:absolute;z-index:0;left:2%;right:2%;top:31%;height:49%;border-radius:28px;background:radial-gradient(ellipse at 50% 45%,rgba(1,4,10,.78),rgba(2,5,13,.62) 58%,transparent 78%);filter:blur(5px);pointer-events:none; }
+
+/* Neon streets fill the lower stage; the information remains above the city. */
+#lab[data-theme=dystopia] .scene-background::before { content:"";position:absolute;z-index:1;left:-8%;right:-8%;bottom:-5%;height:38%;background:linear-gradient(180deg,transparent,rgba(4,4,18,.35) 22%,rgba(3,3,14,.82)),repeating-linear-gradient(92deg,transparent 0 10%,rgba(42,239,255,.14) 10.3% 10.8%,transparent 11% 18%);clip-path:polygon(0 34%,100% 4%,100% 100%,0 100%);pointer-events:none; }
+
+/* Keep the angular table ribbons outside the hand and turn text rows. */
+#lab[data-theme=dystopia] .demo-felt::after { content:"";display:block;position:absolute;z-index:1;inset:0;background:linear-gradient(180deg,rgba(2,4,15,.82) 0 15%,transparent 24% 76%,rgba(2,4,15,.84) 88% 100%);clip-path:polygon(8% 7%,92% 7%,97% 89%,82% 96%,18% 96%,3% 83%);pointer-events:none; }
+#lab[data-theme=dystopia] .demo-felt .hand-meta,#lab[data-theme=dystopia] .demo-felt .pot,#lab[data-theme=dystopia] .demo-felt .board,#lab[data-theme=dystopia] .demo-felt .last-action { position:relative;z-index:3; }
+#lab[data-theme=dystopia] .demo-felt .board,#lab[data-theme=dystopia] .demo-felt .last-action { position:absolute; }
+
+/* Warm reflected fire and dawn gold keep Skybound from collapsing into grey/teal. */
+#lab[data-theme=skybound] .world-motion { background:radial-gradient(circle at 78% 36%,rgba(255,154,54,calc(var(--glow)*.24)),transparent 22%),radial-gradient(circle at 72% 18%,rgba(255,223,142,calc(var(--glow)*.34)),transparent 19%),linear-gradient(118deg,transparent 20%,rgba(95,196,231,calc(var(--glow)*.11)) 48%,transparent 71%); }
+#lab[data-theme=skybound][data-tone=dark] .scene-background,#lab[data-theme=skybound][data-tone=horror] .scene-background { box-shadow:inset -22vw 0 30vw rgba(222,91,30,.12); }

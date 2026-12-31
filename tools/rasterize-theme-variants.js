@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Converts the six original realistic SVG sources from make-theme-variants.js to WebP.
+// Converts the original realistic SVG sources from the theme art generators to WebP.
 // No network access or external media is used. Requires the project's existing Playwright/Chromium setup.
 
 const fs = require('node:fs');
@@ -19,6 +19,12 @@ const NAMES = [
   'wonderland-tea-real',
   'wonderland-queen-real',
   'wonderland-abyss-real',
+  'skybound-dawn-real',
+  'skybound-ruins-real',
+  'skybound-depths-real',
+  'dystopia-market-real',
+  'dystopia-broadcast-real',
+  'dystopia-maze-real',
 ];
 const check = process.argv.includes('--check');
 

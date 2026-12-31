@@ -26,11 +26,25 @@
       dark: { name: 'The Queen’s Verdict', variant: 1, line: 'The roses change colour before judgement.' },
       horror: { name: 'The Cheshire Abyss', variant: 2, line: 'The eyes arrive before the world understands why.' },
     },
+    skybound: {
+      cheerful: { name: 'First Flight', variant: 0, line: 'Two lives rise on the same current.' },
+      mild: { name: 'The Bond', variant: 1, line: 'Ancient stone answers the dragon’s fire.' },
+      dark: { name: 'The Last Oath', variant: 1, line: 'The sky remembers what the riders sacrificed.' },
+      horror: { name: 'The Nameless Depth', variant: 2, line: 'The dragon turns outward to protect the table.' },
+    },
+    dystopia: {
+      cheerful: { name: 'Night Market', variant: 0, line: 'The city is beautiful enough to trust.' },
+      mild: { name: 'The Divide', variant: 0, line: 'The upper city notices the game below.' },
+      dark: { name: 'The Broadcast', variant: 1, line: 'Every screen has chosen the same hand.' },
+      horror: { name: 'No Exit', variant: 2, line: 'The city has calculated one player too many.' },
+    },
   };
   const CARD_BACKS = {
     casino: ['casino-red', 'casino-blue'],
     clockwork: ['clockwork-brass', 'clockwork-cyan', 'clockwork-enamel'],
     wonderland: ['wonderland-checker', 'wonderland-queen', 'wonderland-cat'],
+    skybound: ['skybound-sapphire', 'skybound-ember', 'skybound-ivory'],
+    dystopia: ['dystopia-cyan', 'dystopia-surveillance', 'dystopia-signal'],
   };
 
   function hash(value) {

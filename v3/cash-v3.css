@@ -1159,3 +1159,75 @@ body.modal-open #app>.bar{visibility:hidden!important;pointer-events:none!import
 .scene-casino.scene-final .scene-world::before{content:"";position:absolute;z-index:1;left:50%;bottom:-5%;width:118px;height:250px;transform:translateX(-50%);border-radius:52px 52px 18px 18px;background:radial-gradient(circle at 50% 18%,#19130d 0 16%,transparent 17%),linear-gradient(105deg,transparent 0 43%,#f4ead6 44% 48%,#17191b 49% 52%,#f4ead6 53% 57%,transparent 58%),linear-gradient(90deg,#090a0b,#351b1d 48%,#090a0b);border-left:2px solid rgba(233,189,98,.7);border-right:2px solid rgba(233,189,98,.7);box-shadow:0 0 34px rgba(255,226,150,.45);pointer-events:none}
 
 .scene-clockwork .scene-world::after{content:"";position:absolute;left:-10%;right:-10%;bottom:-18%;height:48%;background:repeating-conic-gradient(from 0deg at 50% 100%,rgba(200,137,47,.22) 0 3deg,transparent 3deg 13deg),radial-gradient(ellipse at 50% 100%,rgba(159,227,234,.18),transparent 66%);filter:drop-shadow(0 0 22px rgba(159,227,234,.2));pointer-events:none}
+
+
+/* ==== Skybound Oath + Neon Labyrinth worlds (original art, painted backdrops, no moving-piece layers) ==== */
+body.table-style-skybound { --theme-accent:#69bee4;--theme-highlight:#ffe6a0;--theme-fg:#f3f8fb;--theme-muted:#a9c0cd;--theme-page:linear-gradient(#07182a,#0d2a3d 55%,#050a12);--theme-felt:radial-gradient(ellipse at 50% 40%,rgba(10,40,62,.55),rgba(5,12,22,.78) 72%);--theme-motion:linear-gradient(118deg,transparent 20%,rgba(105,190,228,.08) 48%,transparent 71%);--theme-rail:rgba(74,127,153,.6);--theme-panel:linear-gradient(145deg,rgba(7,20,31,.92),rgba(5,12,22,.94));--theme-seat:rgba(7,20,31,.88);--theme-me:rgba(14,43,64,.94);--theme-bar:linear-gradient(rgba(7,20,31,.72),rgba(3,8,14,.9));--theme-deep:#050c14;--theme-cardback:linear-gradient(135deg,#0d2a3d,#69bee4 48%,#0d2a3d);--theme-cardedge:#ffe6a0; }
+body.table-style-neonlab { --theme-accent:#35efff;--theme-highlight:#ffe85f;--theme-fg:#f4f2ff;--theme-muted:#b2aed2;--theme-page:linear-gradient(#10052a,#1a0a3c 52%,#05030f);--theme-felt:radial-gradient(ellipse at 50% 40%,rgba(18,22,60,.55),rgba(8,12,35,.8) 72%);--theme-motion:repeating-linear-gradient(90deg,transparent 0 8%,rgba(39,239,255,.06) 8.2% 8.5%,transparent 8.7% 14%);--theme-rail:rgba(255,48,173,.55);--theme-panel:linear-gradient(145deg,rgba(13,8,31,.93),rgba(5,5,20,.95));--theme-seat:rgba(13,8,31,.9);--theme-me:rgba(34,14,66,.94);--theme-bar:linear-gradient(rgba(13,8,31,.74),rgba(4,3,14,.92));--theme-deep:#05040f;--theme-cardback:linear-gradient(135deg,#120a2e,#35efff 48%,#ff30ad);--theme-cardedge:#ffe85f; }
+body.table-style-neonlab .toprow,body.table-style-neonlab .seat { border-radius:14px; }
+body.table-style-skybound .toprow { background-image:radial-gradient(ellipse at 50% 48%,rgba(2,7,14,.7) 0 36%,rgba(2,7,14,.16) 68%,transparent 77%),url(themes/table-skybound.svg)!important; }
+body.table-style-neonlab .toprow { background-image:radial-gradient(ellipse at 50% 48%,rgba(3,2,14,.74) 0 36%,rgba(3,2,14,.16) 68%,transparent 77%),url(themes/table-dystopia.svg)!important;border-radius:30px!important; }
+
+/* Painted backdrops follow the story tone (table) and the chosen chapter variant (All-in Show). */
+#tableArt[data-world=skybound][data-tone=cheerful]>.ta-back{background-image:url(themes/skybound-dawn-real.webp)}
+#tableArt[data-world=skybound][data-tone=mild]>.ta-back,#tableArt[data-world=skybound][data-tone=dark]>.ta-back{background-image:url(themes/skybound-ruins-real.webp)}
+#tableArt[data-world=skybound][data-tone=horror]>.ta-back{background-image:url(themes/skybound-depths-real.webp)}
+#tableArt[data-world=neonlab][data-tone=cheerful]>.ta-back,#tableArt[data-world=neonlab][data-tone=mild]>.ta-back{background-image:url(themes/dystopia-market-real.webp)}
+#tableArt[data-world=neonlab][data-tone=dark]>.ta-back{background-image:url(themes/dystopia-broadcast-real.webp)}
+#tableArt[data-world=neonlab][data-tone=horror]>.ta-back{background-image:url(themes/dystopia-maze-real.webp)}
+.scene-skybound.v0 .scene-world>*.ta-back{background-image:url(themes/skybound-dawn-real.webp)}
+.scene-skybound.v1 .scene-world>*.ta-back{background-image:url(themes/skybound-ruins-real.webp)}
+.scene-skybound.v2 .scene-world>*.ta-back{background-image:url(themes/skybound-depths-real.webp)}
+.scene-neonlab.v0 .scene-world>*.ta-back{background-image:url(themes/dystopia-market-real.webp)}
+.scene-neonlab.v1 .scene-world>*.ta-back{background-image:url(themes/dystopia-broadcast-real.webp)}
+.scene-neonlab.v2 .scene-world>*.ta-back{background-image:url(themes/dystopia-maze-real.webp)}
+
+/* All-in Show text and chrome for the two new worlds. */
+.cx-scene.scene-skybound,.cx-scene.scene-neonlab{background:#05040a}
+.cx-scene.scene-skybound{--scene-accent:#69bee4;--scene-accent2:#ffe6a0}
+.cx-scene.scene-neonlab,.cx-scene.scene-neonlab.v1,.cx-scene.scene-neonlab.v2{--scene-accent:#35efff;--scene-accent2:#ffe85f}
+.cx-scene.scene-skybound::before,.cx-scene.scene-skybound::after,.cx-scene.scene-neonlab::before,.cx-scene.scene-neonlab::after{opacity:.28}
+.scene-skybound .scene-label,.scene-neonlab .scene-label{background:none;border:0;box-shadow:none;padding:0;transform:none;color:var(--scene-accent2);letter-spacing:.28em;text-shadow:0 2px 8px #000}
+.scene-skybound .scene-title,.scene-neonlab .scene-title{font-family:inherit;font-style:normal;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.85),0 0 28px color-mix(in srgb,var(--scene-accent) 55%,transparent)}
+.scene-skybound .scene-sub,.scene-neonlab .scene-sub{background:none;border:0;padding:0;color:var(--scene-accent2);max-width:76vw;line-height:1.25;text-wrap:balance;text-shadow:0 2px 8px #000}
+.scene-skybound .scene-card,.scene-neonlab .scene-card{box-shadow:-6px 0 24px color-mix(in srgb,var(--scene-accent) 70%,transparent),6px 0 24px color-mix(in srgb,var(--scene-accent2) 55%,transparent),0 14px 34px #000}
+.scene-skybound .scene-mark,.scene-neonlab .scene-mark{opacity:.14}
+@media(max-height:700px){.scene-skybound .scene-sub,.scene-neonlab .scene-sub{max-width:84vw}}
+body.cx-scenic-active.cx-style-skybound{background:linear-gradient(#07182a,#030911 72%)!important}
+body.cx-scenic-active.cx-style-neonlab{background:linear-gradient(#10052a,#030209 72%)!important}
+body.cx-style-skybound{--scenic-border:#69bee4;--scenic-panel:#07141f}
+body.cx-style-neonlab{--scenic-border:#35efff;--scenic-panel:#0d081f}
+#chaosLayer[data-scene="skybound"] .cx-intro,#chaosLayer[data-scene="skybound"] .cx-river{background:linear-gradient(#07182a,#030911)}
+#chaosLayer[data-scene="neonlab"] .cx-intro,#chaosLayer[data-scene="neonlab"] .cx-river{background:linear-gradient(#10052a,#030209)}
+.cx-theme-beat.beat-skybound{background:radial-gradient(circle at 74% 20%,rgba(255,230,160,.34),transparent 24%),linear-gradient(118deg,transparent 25%,rgba(105,190,228,.2) 50%,transparent 74%)}
+.cx-theme-beat.beat-neonlab{background:repeating-linear-gradient(90deg,transparent 0 9%,rgba(53,239,255,.2) 9.2% 9.6%,transparent 9.8% 16%),linear-gradient(150deg,rgba(255,48,173,.16),transparent 40%,rgba(53,239,255,.16))}
+.cx-atmo.atmo-skybound{width:calc(var(--s)*1.4);height:calc(var(--s)*.34);border-radius:60% 40% 55% 45%;background:linear-gradient(90deg,transparent,rgba(255,230,160,.5),transparent);filter:blur(2px)}
+.cx-atmo.atmo-neonlab{width:calc(var(--s)*1.5);height:3px;background:#35efff;box-shadow:0 0 13px #35efff,0 9px 0 rgba(255,48,173,.6)}
+
+/* Card backs rotate per table like the other worlds. */
+body[data-card-back=skybound-sapphire] .pc.back{background:url(themes/cardback-skybound-sapphire.svg) center/cover no-repeat!important}
+body[data-card-back=skybound-ember] .pc.back{background:url(themes/cardback-skybound-ember.svg) center/cover no-repeat!important}
+body[data-card-back=skybound-ivory] .pc.back{background:url(themes/cardback-skybound-ivory.svg) center/cover no-repeat!important}
+body[data-card-back=dystopia-cyan] .pc.back{background:url(themes/cardback-dystopia-cyan.svg) center/cover no-repeat!important}
+body[data-card-back=dystopia-surveillance] .pc.back{background:url(themes/cardback-dystopia-surveillance.svg) center/cover no-repeat!important}
+body[data-card-back=dystopia-signal] .pc.back{background:url(themes/cardback-dystopia-signal.svg) center/cover no-repeat!important}
+
+/* River shows: the painted backdrop drifts behind the generic river mechanics. */
+.cx-river .river-world.skybound .rw-back{inset:-4%;background:url(themes/skybound-ruins-real.webp) 50% 30%/cover no-repeat;opacity:.5}
+.cx-river .river-world.neonlab .rw-back{inset:-4%;background:url(themes/dystopia-broadcast-real.webp) 50% 30%/cover no-repeat;opacity:.5}
+
+/* Player-order indicators: a dragon-eye medallion in Skybound, a surveillance eye in the Labyrinth. */
+.dialbox.dial-skybound::before{z-index:0;inset:7%;border-radius:50%;background:conic-gradient(from 20deg,#0d2a3d,#69bee4,#ffe6a0,#69bee4,#0d2a3d);box-shadow:inset 0 0 0 5px #06121c,0 0 0 2px #ffe6a0,0 0 14px rgba(105,190,228,.4)}
+.dialbox.dial-skybound::after{z-index:3;right:13%;top:21%;width:7px;height:15px;border-radius:50%;background:#ffbc37;box-shadow:0 0 8px #ff7a1c;transform:rotate(18deg)}
+.dialbox.dial-skybound circle:first-of-type{fill:rgba(5,12,22,.5)!important;stroke:#ffe6a0!important}
+.dialbox.dial-neonlab::before{z-index:0;inset:7%;border-radius:50%;background:radial-gradient(circle,#05040f 0 32%,transparent 33%),conic-gradient(#35efff,#ff30ad,#ffe85f,#35efff);box-shadow:inset 0 0 0 5px #05040f,0 0 0 2px #35efff,0 0 14px rgba(255,48,173,.45)}
+.dialbox.dial-neonlab::after{z-index:3;left:50%;top:50%;width:19%;height:19%;border-radius:50%;background:radial-gradient(circle,#ff30ad 0 38%,#05040f 40%);box-shadow:0 0 9px #35efff;transform:translate(-50%,-50%)}
+.dialbox.dial-neonlab circle:first-of-type{fill:rgba(5,4,15,.55)!important;stroke:#35efff!important}
+@media(prefers-reduced-motion:no-preference){.dialbox.dial-skybound::after{animation:dragonSpark 5s ease-in-out infinite}.dialbox.dial-neonlab::after{animation:eyeScan 4s steps(8) infinite}}
+@keyframes dragonSpark{50%{opacity:.35;transform:rotate(18deg) scale(.7)}}
+@keyframes eyeScan{50%{transform:translate(-50%,-50%) translateX(3px)}}
+
+/* Soft reading scrim behind the show text so painted detail (dragon body, lit windows) never competes with it. */
+.scene-skybound .scene-frame,.scene-neonlab .scene-frame{isolation:isolate}
+.scene-skybound .scene-frame::before{content:"";position:absolute;z-index:-1;inset:-14% -10%;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,rgba(2,7,16,.66) 0 38%,rgba(2,7,16,.3) 62%,transparent 78%)}
+.scene-neonlab .scene-frame::before{content:"";position:absolute;z-index:-1;inset:-14% -10%;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,rgba(3,2,14,.7) 0 38%,rgba(3,2,14,.32) 62%,transparent 78%)}

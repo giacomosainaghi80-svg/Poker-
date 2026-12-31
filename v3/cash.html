@@ -823,11 +823,11 @@
 })(typeof self !== 'undefined' ? self : this, function (OD) {
   'use strict';
 
-  const VERSION = 14;   // 14: immutable table scenic style. 13: optional one-hand UTG straddles. 12: unanimous Run it twice consent state. 10: cash out chips during the game (paidOut, payouts), chip reset that pays out. 9: a chip fix counts as a buy-in (chips added) or a cash-out (chips taken off). 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack. 7: rebuy choice, chip value. 8: showdown choice
+  const VERSION = 15;   // 15: Skybound and Neon Labyrinth All-in Show styles (older phones show the reload notice). 14: immutable table scenic style. 13: optional one-hand UTG straddles. 12: unanimous Run it twice consent state. 10: cash out chips during the game (paidOut, payouts), chip reset that pays out. 9: a chip fix counts as a buy-in (chips added) or a cash-out (chips taken off). 2: seat-return requests, last actions. 3: arrange (seating order) and setDealer. 4: setHost. 5: dealt cards. 6: coming back keeps your stack. 7: rebuy choice, chip value. 8: showdown choice
   // Dealt cards, river showdown: 'choose' (each player shows or mucks in turn), 'all' (the dealer's phone turns up every hand),
   // 'auto' (as 'choose', but a hand that cannot win against the best hand shown is mucked for the player by their phone)
   const SHOWDOWNS = ['choose', 'all', 'auto'];
-  const SCENIC_STYLES = ['casino', 'comic', 'underground', 'wonderland', 'arcana', 'clockwork', 'grimoire', 'dystopia'];
+  const SCENIC_STYLES = ['casino', 'comic', 'underground', 'wonderland', 'arcana', 'clockwork', 'grimoire', 'dystopia', 'skybound', 'neonlab'];
   const FRESH_MS = 30000;   // how long an all-in waits for the dealer's phone before anyone may deal the rest
   const MAX_PLAYERS = 9;
   const STREET_NAMES = ['preflop', 'flop', 'turn', 'river'];
@@ -3163,8 +3163,8 @@
   // ------------------------------------------------------------------ custom scenic direction
   // One family stays with the hand from all-in through payout. Selection is supplied by the page from shared hand history,
   // so all phones use the same family without adding anything to Firebase.
-  const SCENIC_FAMILIES = ['casino', 'comic', 'underground', 'wonderland', 'arcana', 'clockwork', 'grimoire', 'dystopia'];
-  const SCENIC_LABELS = { casino: 'CASINO NIGHT', comic: 'PANEL BREAK', underground: 'NEON AFTER DARK', wonderland: 'DOWN THE RABBIT HOLE', arcana: 'THE CARDS HAVE SPOKEN', clockwork: 'THE HOUSE IS IN MOTION', grimoire: 'THE GRIMOIRE OPENS', dystopia: 'THE SIGNAL OWNS THE TABLE' };
+  const SCENIC_FAMILIES = ['casino', 'comic', 'underground', 'wonderland', 'arcana', 'clockwork', 'grimoire', 'dystopia', 'skybound', 'neonlab'];
+  const SCENIC_LABELS = { casino: 'CASINO NIGHT', comic: 'PANEL BREAK', underground: 'NEON AFTER DARK', wonderland: 'DOWN THE RABBIT HOLE', arcana: 'THE CARDS HAVE SPOKEN', clockwork: 'THE HOUSE IS IN MOTION', grimoire: 'THE GRIMOIRE OPENS', skybound: 'THE OATH IS SWORN', neonlab: 'THE SIGNAL OWNS THE TABLE', dystopia: 'THE SIGNAL OWNS THE TABLE' };
   let scenic = { family: 'casino', variant: 0, hand: 0 };
   function setScenic(next) {
     const family = next && SCENIC_FAMILIES.includes(next.family) ? next.family : 'casino';
@@ -3201,7 +3201,11 @@
       add('circle', { cx:60, cy:60, r:39, class:'sm-ring' }); add('circle', { cx:60, cy:60, r:18, class:'sm-core' });
       for (let i=0;i<12;i++) add('path', { d:'M56 5 H64 L67 22 H53 Z', transform:'rotate('+(i*30)+' 60 60)', class:'sm-line' });
       add('path', { d:'M60 60 L60 34 M60 60 L81 70', class:'sm-line' });
-    } else if (family === 'dystopia') {
+    } else if (family === 'skybound') {
+      add('path', { d:'M60 14 L74 40 L104 30 L86 58 L108 84 L78 78 L60 106 L42 78 L12 84 L34 58 L16 30 L46 40 Z', class:'sm-ring' });
+      add('path', { d:'M60 34 Q82 52 60 84 Q38 52 60 34Z', class:'sm-core' });
+      add('path', { d:'M20 60 Q40 48 60 60 Q80 48 100 60', class:'sm-line' });
+    } else if (family === 'dystopia' || family === 'neonlab') {
       add('path', { d:'M8 92 L27 44 L45 66 L62 20 L78 58 L95 36 L112 92 Z', class:'sm-core' });
       add('path', { d:'M17 84 H103 M30 68 H91 M45 50 H76', class:'sm-line' });
       add('path', { d:'M35 28 Q60 9 85 28 Q60 48 35 28Z M60 20 A8 8 0 1 0 60 36 A8 8 0 1 0 60 20Z', class:'sm-line' });
@@ -3219,7 +3223,7 @@
     const box = node('cx-scene scene-' + scenic.family + ' scene-' + kind + ' v' + scenic.variant + ' l' + level + ' tone-' + scenic.tone, '', '--ms:' + ms + 'ms', ms);
     if (!box) return null;
     box.dataset.kind = kind;
-    const worldLayers = { wonderland: 3, casino: 3, clockwork: 4 }[scenic.family];   // same art as the table world, bigger
+    const worldLayers = { wonderland: 3, casino: 3, clockwork: 4, skybound: 1, neonlab: 1 }[scenic.family];   // same art as the table world, bigger
     if (worldLayers) { const world = el('scene-world', '', box); el('ta-back', '', world); for (let i = 1; i <= worldLayers; i++) el('ta-m' + i, '', world); }
     box.append(scenicMark(scenic.family));
     const frame = el('scene-frame', '', box), label = el('scene-label', SCENIC_LABELS[scenic.family], frame);
@@ -3253,6 +3257,8 @@
     } else if (scenic.family === 'dystopia') {
       el('scene-city', '', box); el('scene-warning w1', 'ALL WAGERS ARE FINAL', box); el('scene-warning w2', 'TABLE UNDER OBSERVATION', box); el('scene-surveillance', '', box);
       for (let i=0;i<Math.max(6,Math.floor(count/2));i++) { const glitch=el('scene-glitch', '', box); glitch.style.setProperty('--y',((i*31+9)%100)+'%'); glitch.style.setProperty('--d',(i%5*-.13)+'s'); }
+    } else if (scenic.family === 'neonlab' || scenic.family === 'skybound') {
+      /* the painted world behind the show is the whole set; no extra pieces */
     } else {
       el('scene-book', '', box); el('scene-sigil s1', '', box); el('scene-sigil s2', '', box);
       for (let i=0;i<Math.max(8,count);i++) { const rune=el('scene-rune', ['♠︎','♥︎','♦︎','♣︎'][i%4], box); rune.style.setProperty('--a',(i*360/Math.max(8,count))+'deg'); rune.style.setProperty('--r',(110+(i%3)*48)+'px'); rune.style.setProperty('--d',(i%7*-.18)+'s'); }
@@ -3282,7 +3288,7 @@
       case 'comeback': case 'suckout': case 'badbeat': case 'rivered':
         scenicBeat(m.type); scenicAmbient(); break;
       case 'chop': scenicStage('final', 'SPLIT POT', 'THE CHIPS DIVIDE', 2300); break;
-      case 'final': scenicStage('final', (m.name || 'WINNER') + ' WINS', m.tier ? m.tier.name : 'POT AWARDED', level === 1 ? 2300 : level === 2 ? 3200 : 4000, m.cards); break;
+      case 'final': scenicStage('final', (m.name || 'WINNER') + (m.name === 'You' || /\s&\s/.test(m.name || '') ? ' WIN' : ' WINS'), m.tier ? m.tier.name : 'POT AWARDED', level === 1 ? 2300 : level === 2 ? 3200 : 4000, m.cards); break;
       case 'rare': scenicStage('rare', m.title || 'RARE MOMENT', 'FILED UNDER: YOU HAD TO BE HERE', level === 1 ? 2400 : 3600); break;
       default: break;
     }
@@ -3476,6 +3482,8 @@
       clockwork: ['claw', 'wheel', 'slot', 'gacha', 'chest', 'scratch'],
       grimoire: ['magic', 'crystal', 'wheel', 'egg', 'curtain', 'ufo'],
       dystopia: ['ufo', 'claw', 'penalty', 'scratch', 'gacha', 'slot'],
+      skybound: ['magic', 'egg', 'crystal', 'curtain', 'chest', 'letter'],
+      neonlab: ['ufo', 'claw', 'penalty', 'scratch', 'gacha', 'slot'],
     }[scenic.family] || ['chest', 'letter', 'magic'];
     const allowance = L === 1 ? 2 : L === 2 ? 4 : directed.length;
     const keys = new Set(directed.slice(0, allowance));
@@ -4076,9 +4084,9 @@ document.getElementById('v2CashLink').href = '../v2/cash.html' + (DEALT_PAGE ? '
 const TEST_MODE = DEALT_PAGE && /(^|&)test=1(&|$)/.test(location.search.slice(1));
 const DECK_KEY = 'pokerV3Deck';                                              // the dealer's deck for the hand in progress (dealing phone only)
 const KEY = 'pokerV3Cash', SETUP_KEY = 'pokerV3CashSetup', BB_KEY = 'pokerV3BB', LAST_TABLE_KEY = 'pokerV3LastTable', NAME_KEY = 'pokerV3Name', HOSTED_KEY = 'pokerV3Hosting';
-const SCENIC_STYLES = E.SCENIC_STYLES || ['casino', 'comic', 'underground', 'wonderland', 'arcana', 'clockwork', 'grimoire', 'dystopia'];
-const POLISHED_SCENIC_STYLES = ['casino', 'wonderland', 'clockwork'];
-const SCENIC_STYLE_LABELS = { random:'Surprise me (random per table)', casino:'Private Casino', comic:'Comic poker', underground:'Cinematic underground', wonderland:'Wonderland', arcana:'Midnight Arcana', clockwork:'Clockwork', grimoire:'Elemental Grimoire', dystopia:'Dystopian Signal' };
+const SCENIC_STYLES = E.SCENIC_STYLES || ['casino', 'comic', 'underground', 'wonderland', 'arcana', 'clockwork', 'grimoire', 'dystopia', 'skybound', 'neonlab'];
+const POLISHED_SCENIC_STYLES = ['casino', 'wonderland', 'clockwork', 'skybound', 'neonlab'];
+const SCENIC_STYLE_LABELS = { random:'Surprise me (random per table)', casino:'Private Casino', comic:'Comic poker', underground:'Cinematic underground', wonderland:'Wonderland', arcana:'Midnight Arcana', clockwork:'Clockwork', grimoire:'Elemental Grimoire', dystopia:'Dystopian Signal', neonlab:'Neon Labyrinth', skybound:'Skybound Oath' };
 function randomScenicStyle() { try { const n = new Uint32Array(1); crypto.getRandomValues(n); return POLISHED_SCENIC_STYLES[n[0] % POLISHED_SCENIC_STYLES.length]; } catch (e) { return POLISHED_SCENIC_STYLES[Math.floor(Math.random() * POLISHED_SCENIC_STYLES.length)]; } }
 function resolvedScenicStyle(value) { return POLISHED_SCENIC_STYLES.includes(value) ? value : randomScenicStyle(); }
 const app = document.getElementById('app');
@@ -5242,21 +5250,21 @@ function themeContextFromHand(hand, index, history, rivalry, family, table) {
     previousTone:history.previousTone, seenToneCounts:history.seenToneCounts };
 }
 function productionStorySelection(d, hand, result) {
-  const family = visualTableStyle(), table = link && link.gid ? link.gid : gameId();
+  const family = visualTableStyle(), tsFamily = family === 'neonlab' ? 'dystopia' : family, table = link && link.gid ? link.gid : gameId();
   const activeAllIn=!!(d&&(d.runout||d.players.some(player=>player.inHand&&!player.folded&&player.allIn)));
   const resultHand=game&&game.lastResult?game.lastResult.hand:0;
   const cacheKey=[family,hand,activeAllIn?'allin':'base',resultHand,result?'final':'story'].join(':');
   ui.themeStoryCache=ui.themeStoryCache||{};
   if(ui.themeStoryCache[cacheKey])return Object.assign({},ui.themeStoryCache[cacheKey]);
   const remember=value=>(ui.themeStoryCache={[cacheKey]:Object.assign({},value)},value);
-  if (!['casino','clockwork','wonderland'].includes(family) || !TS) return remember({ family, variant:scenicHash(table+':'+hand+':'+family)%3, hand, tone:'mild' });
+  if (!['casino','clockwork','wonderland','skybound','neonlab'].includes(family) || !TS) return remember({ family, variant:scenicHash(table+':'+hand+':'+family)%3, hand, tone:'mild' });
   let stats = null; try { stats = currentStats(); } catch (e) { /* keep the table playable */ }
   const completed = ((stats && stats.hands) || []).filter(themeAllInHand), history = { previousTone:null, seenToneCounts:{ cheerful:0,mild:0,dark:0,horror:0 } }, rivalry = {};
   let lastStory = null;
-  completed.forEach((past,index) => { const selected = TS.select(family,themeContextFromHand(past,index,history,rivalry,family,table)); Object.assign(history,TS.nextHistory(history,selected)); lastStory=selected; });
+  completed.forEach((past,index) => { const selected = TS.select(tsFamily,themeContextFromHand(past,index,history,rivalry,family,table)); Object.assign(history,TS.nextHistory(history,selected)); lastStory=selected; });
   if (!activeAllIn) {
     if (lastStory) { lastStory.allInsSeen=completed.length; return remember(Object.assign({ family, hand }, lastStory)); }
-    const opening = TS.select(family,{ seed:table+':'+family, handNo:hand||0, allInsSeen:0, equitySpread:.1, stackRatio:1.2, previousTone:null, seenToneCounts:history.seenToneCounts }); opening.allInsSeen=0;
+    const opening = TS.select(tsFamily,{ seed:table+':'+family, handNo:hand||0, allInsSeen:0, equitySpread:.1, stackRatio:1.2, previousTone:null, seenToneCounts:history.seenToneCounts }); opening.allInsSeen=0;
     return remember(Object.assign({ family, hand }, opening));
   }
   const relevance = chaosRelevance(d), live = d.players.filter(player => player.inHand && !player.folded), bb = Math.max(1,game.bb||1);
@@ -5269,10 +5277,12 @@ function productionStorySelection(d, hand, result) {
     equitySpread:eq.length?Math.max(...eq)-Math.min(...eq):.2, rivered:!!(result&&result.eqTurn&&result.winners&&result.winners.some(seat=>result.eqTurn[seat]<.5)),
     lostWhileAhead:!!(result&&result.eqTurn&&result.inHand&&result.inHand.some(seat=>!result.winners.includes(seat)&&result.eqTurn[seat]>=.6)),
     previousTone:history.previousTone, seenToneCounts:history.seenToneCounts };
-  const selected = TS.select(family,context);
+  const selected = TS.select(tsFamily,context);
   if (result && family === 'casino') selected.variant = 2;
   if (result && family === 'clockwork' && ((result.cat||0)>=2 || selected.tone==='horror')) selected.variant = 2;
   if (result && family === 'wonderland' && selected.tone==='dark') selected.variant = 1;
+  if (result && family === 'skybound' && ((result.cat||0)>=5 || selected.tone==='horror')) selected.variant = 2;
+  if (result && family === 'neonlab' && (selected.tone==='horror' || (selected.tone==='dark' && selected.variant<1))) selected.variant = selected.tone==='horror' ? 2 : 1;
   if (result && family === 'wonderland' && (selected.tone==='horror' || Object.values(result.cards||{}).some(cards=>cards&&cards.length===2&&PokerChaos.famous&&PokerChaos.famous(cards)&&PokerChaos.famous(cards).key==='J5h'))) selected.variant = 2;
   selected.allInsSeen=completed.length;
   return remember(Object.assign({ family, hand }, selected));
@@ -5287,12 +5297,14 @@ function applyTableTheme() {
   document.body.classList.add('table-themed', 'table-style-' + style, 'table-intensity-' + intensity);
   document.body.classList.add('table-tone-' + story.tone);
   document.body.dataset.tableStyle = style; document.body.dataset.tableIntensity = String(intensity); document.body.dataset.tableTone=story.tone; document.body.dataset.tableChapter=story.chapter||'';
-  if(['casino','clockwork','wonderland'].includes(style)){const table=link&&link.gid?link.gid:gameId(),back=TS.cardBack(style,table,story.allInsSeen||0);document.body.dataset.cardBack=back.key;document.body.dataset.cardBackRare=back.rare?'1':'0';}else{delete document.body.dataset.cardBack;delete document.body.dataset.cardBackRare;}
+  if(['casino','clockwork','wonderland','skybound','neonlab'].includes(style)){const table=link&&link.gid?link.gid:gameId(),back=TS.cardBack(style==='neonlab'?'dystopia':style,table,story.allInsSeen||0);document.body.dataset.cardBack=back.key;document.body.dataset.cardBackRare=back.rare?'1':'0';}else{delete document.body.dataset.cardBack;delete document.body.dataset.cardBackRare;}
   syncTableWorld(style,story.tone);
 }
 // One continuous scene behind the table. Decorative layers are aria-hidden and never receive taps.
 const TABLE_WORLD_LAYERS = {
   wonderland:['ta-back','ta-m1','ta-m2','ta-m3'],
+  skybound:['ta-back'],
+  neonlab:['ta-back'],
   casino:['ta-back','ta-m1','ta-m2','ta-m3','ta-crystal','ta-chips'],
   clockwork:['ta-back','ta-m1','ta-m2','ta-m3','ta-m4','ta-piston p1','ta-piston p2','ta-lever','ta-steam s1','ta-steam s2','ta-organic','ta-oil'],
 };

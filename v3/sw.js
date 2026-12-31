@@ -1,4 +1,4 @@
-const CACHE = 'poker-score-v3-shell-39';
+const CACHE = 'poker-score-v3-shell-40';
 const SHELL = [
   './',
   './index.html',
@@ -41,6 +41,20 @@ const SHELL = [
   './themes/wonderland-tea-real.webp',
   './themes/wonderland-queen-real.webp',
   './themes/wonderland-abyss-real.webp',
+  './themes/table-skybound.svg',
+  './themes/table-dystopia.svg',
+  './themes/cardback-skybound-sapphire.svg',
+  './themes/cardback-skybound-ember.svg',
+  './themes/cardback-skybound-ivory.svg',
+  './themes/cardback-dystopia-cyan.svg',
+  './themes/cardback-dystopia-surveillance.svg',
+  './themes/cardback-dystopia-signal.svg',
+  './themes/skybound-dawn-real.webp',
+  './themes/skybound-ruins-real.webp',
+  './themes/skybound-depths-real.webp',
+  './themes/dystopia-market-real.webp',
+  './themes/dystopia-broadcast-real.webp',
+  './themes/dystopia-maze-real.webp',
   './themes/wonderland-back.svg',
   './themes/wonderland-eyes.svg',
   './themes/wonderland-grin.svg',

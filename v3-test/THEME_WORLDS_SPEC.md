@@ -225,3 +225,103 @@ Selection uses only the immutable table identity and shared completed-all-in cou
 ## New-table polish gate
 
 Until the remaining worlds receive the same art and story pass, new-table setup and **Surprise me** expose only Private Casino, Wonderland and Clockwork. The engine retains all eight historical identifiers so an existing table already fixed to Comic, Underground, Arcana, Grimoire or Dystopian Signal continues to render and replay correctly. Test tooling may still force a hidden legacy style by query parameter for compatibility checks; ordinary hosts cannot select one for a new table.
+
+
+## Experimental expansion: Skybound Oath
+
+Status: Theme Lab only. It is not available in stable table setup or Surprise me.
+
+### Original inspiration boundary
+
+The world uses broad fantasy themes: a profound bond between rider and dragon, ancient magic, wilderness, discovery, sacrifice and resistance. It does not reproduce protected characters, dragon designs, symbols, languages, locations or story events from any existing novel, film or game.
+
+### Emotional line
+
+Freedom → recognition → ancient responsibility → sacrifice → protection from something older.
+
+### Visual identity
+
+The three compositions deliberately use different dragons rather than recolouring one permanent mascot:
+
+1. **First Flight:** a sapphire dragon over mountains, sunrise and a sea of cloud. The game feels balanced, spacious and joyful.
+2. **The Elder Ruins:** an emerald dragon encounters a broken civilization whose ritual stone still answers fire and natural magic.
+3. **The Nameless Depth:** an obsidian dragon turns outward to protect the table while shapes move beneath the mountains. Old skeletons may establish danger and history, but there is no blood.
+
+The darkest chapter may use severe supernatural unease, skeletal remains, impossible shadows and a briefly threatening eye. The dragon remains a companion or guardian rather than a generic attacking monster.
+
+### Table and motion
+
+The table is an ancient ritual stone held visually between two wings and edged with scale-like sapphire material. The protected card area is dark and flat. Animated runes, distant wing shadows and atmospheric currents stay behind poker information.
+
+Fire, close eye contact and a full wing pass are reserved for special occasions such as a river reversal, elimination risk, an exceptional hand or the final winner. Fire originates at the dragon and travels across empty background space; it never crosses cards, names, odds, Skip or controls.
+
+### Card backs
+
+Sapphire scale, ember scale and ivory rune backs rotate deterministically after completed all-ins.
+
+### Sound
+
+Wind pressure, wing movement, low dragon resonance, distant stone, fire and a restrained paired-heartbeat motif. Sound remains optional and local.
+
+## Experimental expansion: Neon Labyrinth
+
+Status: Theme Lab only. It replaces the artistic direction of the hidden legacy dystopian world only after explicit owner approval. No stable legacy identifier or rendering is removed by this lab pass.
+
+### Original inspiration boundary
+
+The world combines broad themes of class division, seductive technological excess, authoritarian spectacle, survival architecture, rebellion and social control. It does not reproduce protected characters, logos, city layouts, costumes, props, terminology or compositions from existing films, series, novels or games.
+
+### Emotional line
+
+Seduction → sensory excess → visible division → compulsory spectacle → impossible surveillance.
+
+### Visual identity
+
+1. **Night Market:** a joyful vertical market beneath an ivory-and-gold upper city. Neon crowds include human silhouettes and shapes that may only be pretending to be human.
+2. **The Broadcast:** the hand becomes a citywide spectacle. Screens converge, the surveillance camera chooses a player and the city divides into territories.
+3. **No Exit:** buildings unfold into a maze, upper and lower districts exchange orientation, gravity becomes unreliable and the city appears to contain one player too many.
+
+The palette changes by district and chapter rather than using one fixed cyberpunk gradient. Cyan, magenta, ultraviolet, warning red, toxic green, ivory, gold and acid yellow may all dominate different moments.
+
+### Table and motion
+
+The table is an irregular translucent tactical map with a protected opaque card center. Moving routes, rail lines and districts remain below the poker surface. The active visual symbol is a large surveillance camera and scanning beam, not a generic technology ring.
+
+Crowd silhouettes may change shape between human, angular, insect-like and architecturally impossible forms. This can approach light biomechanical horror, without blood or explicit injury. Major rare events include a ninety-degree city rotation, buildings unfolding into a maze, upper and lower districts exchanging places, and a screen apparently predicting the hand. These are theatrical effects only and cannot alter poker state or reveal future cards.
+
+### Card backs
+
+Cyan circuit, warning-red surveillance and rare-looking unauthorized-signal backs rotate deterministically after completed all-ins.
+
+### Sound
+
+Elevated trains, electrical hum, public-address fragments without intelligible speech, surveillance clicks, structural movement, distorted bass pulses and deliberate signal loss. Sound remains optional and local.
+
+## Expansion acceptance rules
+
+- Skybound Oath and Neon Labyrinth remain Theme Lab experiments until separately approved.
+- Both use original SVG source and locally generated WebP files. No external or generated-at-runtime media is loaded.
+- The ordinary table retains normal controls and a protected card zone.
+- Flop and turn keep the normal probability interface while atmospheric pressure rises behind it.
+- Full compositions are reserved for commitment, card reveal, river tension, final showdown and payout.
+- Escalation follows the story model, but the emotional destination need not always be horror. Awe, sacrifice, rebellion, exposure or surreal transformation may carry the climax.
+- Moderate non-graphic fantasy or biomechanical horror is allowed. Skeletons and transformed silhouettes are allowed; blood is not part of the approved direction.
+
+
+## Expansion release optimization
+
+The optimized Theme Lab candidate applies these production constraints before stable integration:
+
+- Opaque full-screen scenes stop compositing the ordinary ambient world underneath.
+- Reduced Detail freezes large raster movement before removing the world identity.
+- Skybound quiet chapters animate one primary wing and a static rune; deeper discoveries unlock shadow, eye and nest details progressively.
+- Skybound uses a single fire-and-smoke ribbon instead of repeated fire bursts. The deepest realistic composition uses a clear dragon nest and eggs rather than foreground skeleton clutter. Skeletons remain available only as rare non-blood horror imagery.
+- Skybound cards and table use brighter sapphire, ivory and gold contrast. Dark chapters add warm reflected ember light.
+- Neon effects enter by tone rather than running together: market/camera, then beam/rail, then maze/glitch, then final unnatural silhouette.
+- Neon full-screen scenes do not duplicate animated architecture over architecture already present in the WebP.
+- Neon tables shade the top and bottom metadata rows so bright ribbons do not cross text.
+- Both expansion worlds use a soft dark information scrim behind cards, board, pot and results.
+- Neon’s lower stage contains a static street-floor treatment rather than an empty dark arc.
+- The surveillance target follows the at-risk player during pressure and the winner at resolution.
+
+The external review and resolution map are preserved under `theme-expansion-handoff-2026-12-31/reviews/` and `OTHER_AGENT_SUGGESTIONS.md`.

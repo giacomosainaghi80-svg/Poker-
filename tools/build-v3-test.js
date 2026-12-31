@@ -6,6 +6,7 @@ function walk(dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(entry
 function replaceOne(text,oldValue,newValue,label){if(!text.includes(oldValue))throw new Error('missing '+label);return text.replace(oldValue,newValue);}
 function build(dest){
  fs.rmSync(dest,{recursive:true,force:true});fs.cpSync(source,dest,{recursive:true});
+ fs.rmSync(path.join(dest,'theme-expansion-handoff-2026-12-31'),{recursive:true,force:true});
  for(const file of walk(dest)){
   if(binary.has(path.extname(file).toLowerCase()))continue;
   let text=fs.readFileSync(file,'utf8');

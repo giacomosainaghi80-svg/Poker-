@@ -24,6 +24,20 @@ const THEMES = {
     real: ['wonderland-tea-real.webp', 'wonderland-queen-real.webp', 'wonderland-abyss-real.webp'],
     table: 'table-wonderland.svg',
   },
+  skybound: {
+    name: 'Skybound Oath',
+    variants: ['First Flight', 'The Elder Ruins', 'The Nameless Depth'],
+    vector: ['skybound-dawn.svg', 'skybound-ruins.svg', 'skybound-depths.svg'],
+    real: ['skybound-dawn-real.webp', 'skybound-ruins-real.webp', 'skybound-depths-real.webp'],
+    table: 'table-skybound.svg',
+  },
+  dystopia: {
+    name: 'Neon Labyrinth',
+    variants: ['Night Market', 'The Broadcast', 'No Exit'],
+    vector: ['dystopia-market.svg', 'dystopia-broadcast.svg', 'dystopia-maze.svg'],
+    real: ['dystopia-market-real.webp', 'dystopia-broadcast-real.webp', 'dystopia-maze-real.webp'],
+    table: 'table-dystopia.svg',
+  },
 };
 
 const SCENARIOS = {
@@ -189,7 +203,12 @@ function applyState(){
   document.querySelector('#storyReason').textContent=story.tone+' · '+(story.reasons[0]||'seeded variation');
   document.querySelector('#decisionTone').textContent=story.tone[0].toUpperCase()+story.tone.slice(1)+' · '+story.chapter;
   document.querySelector('#decisionWhy').textContent=(story.reasons.length?story.reasons.join('; '):'Seeded variation keeps this chapter discoverable.')+(story.horrorUnlocked?' Horror is unlocked.':'');
-  updateOutputs(); updateSceneImage(); renderTableScenario(scenario);
+  updateOutputs(); updateSceneImage(); updateWatchTarget(state.moment,scenario); renderTableScenario(scenario);
+}
+function updateWatchTarget(moment=state.moment,scenario=scenarioData()){
+  const decisive=moment==='showdown'||moment==='winner';
+  const target=decisive?(winners(scenario)[0]||0):(scenario.context.atRisk?0:Math.min(1,scenario.players.length-1));
+  lab.dataset.watchSeat=String(target);
 }
 function finalCategory(scenario){const win=winners(scenario)[0];return Odds.category(Odds.evalHand(cardIds(scenario.players[win].cards).concat(cardIds(scenario.board))));}
 function momentVariant(moment){
@@ -198,6 +217,8 @@ function momentVariant(moment){
   if(state.theme==='casino'){if(moment==='river'&&(story.tone==='dark'||story.tone==='horror'))return 1;if(moment==='winner'||moment==='showdown')return 2;}
   if(state.theme==='clockwork'){if(moment==='river'&&(story.tone==='dark'||story.tone==='horror'))return 1;if((moment==='showdown'||moment==='winner')&&(finalCategory(scenario)>=2||story.tone==='horror'))return 2;}
   if(state.theme==='wonderland'){if(story.tone==='horror'||scenario.players.some(player=>player.cards.join('')==='J♥5♥'))return 2;if(story.tone==='dark'||moment==='showdown')return 1;}
+  if(state.theme==='skybound'){if(story.tone==='horror')return 2;if(story.tone==='dark'||moment==='showdown')return 1;if(moment==='winner'&&finalCategory(scenario)>=5)return 2;}
+  if(state.theme==='dystopia'){if(story.tone==='horror')return 2;if(story.tone==='dark'||moment==='river'||moment==='showdown')return 1;if(moment==='winner'&&scenario.context.rivered)return 2;}
   return base;
 }
 function updateSceneImage(moment=state.moment){const variant=momentVariant(moment),treatment=state.treatment==='vector'?'vector':'real';scene.style.setProperty('--scene-image',asset(state.theme,treatment,variant));}
@@ -249,10 +270,10 @@ function hideScene(){clearTimeout(sceneTimer);scene.hidden=true;document.querySe
 function showMoment(moment,fromSequence=false){
   clearTimeout(sceneTimer);if(moment==='quiet'||state.level==='0'){hideScene();return;}
   if(!fromSequence)applyState();
-  state.moment=moment;inputs.moment.value=moment;lab.dataset.moment=moment;updateSceneImage();setSceneCopy(moment);const duration=sceneDuration(moment);scene.style.setProperty('--scene-ms',duration+'ms');scene.hidden=true;void scene.offsetWidth;scene.hidden=false;document.querySelector('#skipScene').hidden=false;playSound(moment);sceneTimer=setTimeout(()=>{if(!fromSequence)hideScene();},duration+80);
+  state.moment=moment;inputs.moment.value=moment;lab.dataset.moment=moment;updateWatchTarget(moment);updateSceneImage();setSceneCopy(moment);const duration=sceneDuration(moment);scene.style.setProperty('--scene-ms',duration+'ms');scene.hidden=true;void scene.offsetWidth;scene.hidden=false;document.querySelector('#skipScene').hidden=false;playSound(moment);sceneTimer=setTimeout(()=>{if(!fromSequence)hideScene();},duration+80);
 }
 document.querySelector('#runMoment').addEventListener('click',()=>{openControls(false);showMoment(inputs.moment.value);});
-function showNormalRunout(stage){clearTimeout(sceneTimer);scene.hidden=true;document.querySelector('#skipScene').hidden=true;lab.dataset.moment=stage;renderTableScenario(scenarioData(),stage);}
+function showNormalRunout(stage){clearTimeout(sceneTimer);scene.hidden=true;document.querySelector('#skipScene').hidden=true;lab.dataset.moment=stage;updateWatchTarget(stage);renderTableScenario(scenarioData(),stage);}
 document.querySelector('#runSequence').addEventListener('click',()=>{
   clearTimers();openControls(false);activeVariant(true);applyState();
   const target=[0,12000,19000,28000][Number(state.level)]||12000;
@@ -273,7 +294,7 @@ document.querySelector('#skipScene').addEventListener('click',()=>{clearTimers()
 function audioContext(){if(!audio)audio=new(window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();return audio;}
 function tone(ctx,type,start,from,to,duration,gain){const oscillator=ctx.createOscillator(),volume=ctx.createGain();oscillator.type=type;oscillator.frequency.setValueAtTime(from,start);oscillator.frequency.exponentialRampToValueAtTime(Math.max(1,to),start+duration);volume.gain.setValueAtTime(.0001,start);volume.gain.exponentialRampToValueAtTime(Math.max(.0001,gain),start+.012);volume.gain.exponentialRampToValueAtTime(.0001,start+duration);oscillator.connect(volume).connect(ctx.destination);oscillator.start(start);oscillator.stop(start+duration+.02);}
 function noise(ctx,start,duration,gain,frequency){const length=Math.max(1,Math.floor(ctx.sampleRate*duration)),buffer=ctx.createBuffer(1,length,ctx.sampleRate),data=buffer.getChannelData(0);for(let i=0;i<length;i++)data[i]=(Math.random()*2-1)*Math.pow(1-i/length,2);const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),volume=ctx.createGain();source.buffer=buffer;filter.type='lowpass';filter.frequency.value=frequency;volume.gain.value=gain;source.connect(filter).connect(volume).connect(ctx.destination);source.start(start);}
-function playSound(moment){if(!state.sound||state.volume<=0)return;try{const ctx=audioContext(),now=ctx.currentTime+.015,v=state.volume/100,toneName=(currentStory||{}).tone;if(state.theme==='casino'){if(moment==='river'){tone(ctx,'sine',now,72,52,.8,.18*v);tone(ctx,'triangle',now+.55,900,520,1.1,.08*v);}else if(moment==='winner'){noise(ctx,now,.14,.18*v,1100);[0,.1,.2,.34].forEach((d,i)=>tone(ctx,'triangle',now+d,190+i*45,130,.18,.11*v));tone(ctx,'sine',now+.52,82,58,1.3,.22*v);}else{noise(ctx,now,.1,.12*v,850);tone(ctx,'sine',now+.04,110,74,.7,.15*v);}}else if(state.theme==='clockwork'){const count=moment==='winner'?8:moment==='river'?12:5;for(let i=0;i<count;i++)tone(ctx,'square',now+i*.1,1350-i*40,900-i*24,.035,.035*v);if(moment==='winner'||moment==='showdown'){noise(ctx,now+.65,.55,.12*v,650);tone(ctx,'triangle',now+.82,220,82,.65,.24*v);}if(toneName==='horror'){tone(ctx,'sine',now+.2,62,54,1.4,.16*v);tone(ctx,'sine',now+.72,58,49,1.2,.12*v);}}else{[0,.16,.39,.71].forEach((d,i)=>tone(ctx,'sine',now+d,[880,660,990,550][i],[660,440,770,330][i],.45,.075*v));if(moment==='winner')tone(ctx,'sine',now+.8,160,95,1.2,.16*v);}}catch(error){setStatus('Sound is unavailable on this browser.');}}
+function playSound(moment){if(!state.sound||state.volume<=0)return;try{const ctx=audioContext(),now=ctx.currentTime+.015,v=state.volume/100,toneName=(currentStory||{}).tone;if(state.theme==='casino'){if(moment==='river'){tone(ctx,'sine',now,72,52,.8,.18*v);tone(ctx,'triangle',now+.55,900,520,1.1,.08*v);}else if(moment==='winner'){noise(ctx,now,.14,.18*v,1100);[0,.1,.2,.34].forEach((d,i)=>tone(ctx,'triangle',now+d,190+i*45,130,.18,.11*v));tone(ctx,'sine',now+.52,82,58,1.3,.22*v);}else{noise(ctx,now,.1,.12*v,850);tone(ctx,'sine',now+.04,110,74,.7,.15*v);}}else if(state.theme==='clockwork'){const count=moment==='winner'?8:moment==='river'?12:5;for(let i=0;i<count;i++)tone(ctx,'square',now+i*.1,1350-i*40,900-i*24,.035,.035*v);if(moment==='winner'||moment==='showdown'){noise(ctx,now+.65,.55,.12*v,650);tone(ctx,'triangle',now+.82,220,82,.65,.24*v);}if(toneName==='horror'){tone(ctx,'sine',now+.2,62,54,1.4,.16*v);tone(ctx,'sine',now+.72,58,49,1.2,.12*v);}}else if(state.theme==='skybound'){noise(ctx,now,moment==='winner'?.9:.55,.12*v,moment==='river'?520:780);tone(ctx,'sine',now,110,54,1.6,.17*v);tone(ctx,'triangle',now+.18,620,210,.85,.1*v);if(moment==='river'||moment==='winner'){noise(ctx,now+.42,.7,.2*v,1700);tone(ctx,'sawtooth',now+.5,92,38,1.25,.13*v);}if(toneName==='horror')tone(ctx,'sine',now+.74,48,31,1.8,.19*v);}else if(state.theme==='dystopia'){const pulses=moment==='winner'?9:moment==='river'?7:4;for(let i=0;i<pulses;i++)tone(ctx,i%2?'square':'sawtooth',now+i*.105,180+i*32,72+i*11,.075,.045*v);noise(ctx,now,.35,.1*v,2400);if(moment==='river'||moment==='showdown')tone(ctx,'sine',now+.36,1240,84,1.1,.16*v);if(toneName==='horror'){tone(ctx,'square',now+.2,57,43,1.4,.12*v);tone(ctx,'sine',now+.9,880,55,.5,.09*v);}}else{[0,.16,.39,.71].forEach((d,i)=>tone(ctx,'sine',now+d,[880,660,990,550][i],[660,440,770,330][i],.45,.075*v));if(moment==='winner')tone(ctx,'sine',now+.8,160,95,1.2,.16*v);}}catch(error){setStatus('Sound is unavailable on this browser.');}}
 
 function configForExport(){const story=currentStory||chooseStory(false);return{schema:2,theme:state.theme,treatment:state.treatment,variantMode:state.variant,story,scenario:state.scenario,allInsSeen:state.allInsSeen,previousTone:state.previousTone,intensity:Number(state.level),table:{scale:state.tableScale,art:state.tableArt},theatricalCopy:state.copy,decorativeSuits:state.emoji,tuning:{art:state.art,darkness:state.dark,glow:state.glow,texture:state.texture,particles:state.particles,motion:state.motion,speed:state.speed},accessibility:{reducedMotion:state.reduced,autoPerformanceFallback:state.autoCalm},audio:{enabled:state.sound,volume:state.volume}};}
 function setStatus(message){status.textContent=message;clearTimeout(setStatus.timer);setStatus.timer=setTimeout(()=>{if(status.textContent===message)status.textContent='';},3500);}
